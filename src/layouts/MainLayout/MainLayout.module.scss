@@ -1,0 +1,288 @@
+.appFrame {
+  position: relative;
+  display: flex;
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+}
+
+.fixedChatBackground {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-image: url('/images/chibi/background-chatbot.png');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.sidebar {
+  position: relative;
+  height: 100%;
+  background-color: rgba(249, 250, 251, 0.78);
+  backdrop-filter: blur(14px);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: var(--z-sidebar);
+  user-select: none;
+}
+
+.sidebarExpanded {
+  width: 276px;
+}
+
+.sidebarCollapsed {
+  width: 68px;
+}
+
+.sidebarTop {
+  height: 64px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.brandBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  min-width: 0;
+
+  &:hover {
+    background-color: var(--bg-surface-hover);
+  }
+}
+
+.brandIcon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brandText {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  white-space: nowrap;
+
+  span {
+    color: var(--brand-primary);
+  }
+}
+
+.iconToggleBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  &:hover {
+    background-color: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+}
+
+.primaryActions {
+  padding: 12px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.newChatBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: var(--brand-primary);
+  box-shadow: 0 4px 12px rgba(215, 17, 19, 0.24);
+  transition: background-color 0.15s ease, transform 0.12s ease;
+
+  &:hover {
+    background-color: var(--brand-primary-hover);
+  }
+
+  &:active {
+    transform: scale(0.985);
+  }
+}
+
+.newChatBtnCollapsed {
+  justify-content: center;
+  padding: 0;
+}
+
+.navShortcutBtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  &:hover {
+    background-color: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+}
+
+.navShortcutActive {
+  background-color: var(--brand-primary-soft);
+  color: var(--text-primary);
+  border: 1px solid var(--border-brand);
+}
+
+.searchWrap {
+  padding: 4px 10px 8px;
+}
+
+.searchBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+
+  input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    outline: none;
+    color: var(--text-primary);
+
+    &::placeholder {
+      color: var(--text-muted);
+    }
+  }
+}
+
+.historyListArea {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.historyGroupLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 0 8px 4px;
+  letter-spacing: 0.04em;
+}
+
+.threadItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background-color 0.14s ease, color 0.14s ease;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--bg-surface-hover);
+    color: var(--text-primary);
+
+    .deleteThreadBtn {
+      opacity: 1;
+    }
+  }
+}
+
+.threadItemActive {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+}
+
+.threadTitle {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deleteThreadBtn {
+  opacity: 0;
+  color: var(--text-muted);
+  padding: 3px;
+  border-radius: 6px;
+  display: inline-flex;
+  transition: opacity 0.14s ease, color 0.14s ease;
+
+  &:hover {
+    color: var(--brand-danger);
+  }
+}
+
+.sidebarFooter {
+  padding: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.statusIndicatorRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.mainStage {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}

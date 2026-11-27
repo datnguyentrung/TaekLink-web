@@ -1,0 +1,26 @@
+:root {
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 9999px;
+
+  --brand-primary: #D71113;
+  --brand-primary-hover: #BD0E10;
+  --brand-primary-dark: #A21D22;
+  --brand-primary-soft: rgba(215, 17, 19, 0.12);
+  --brand-teal: #10A37F;
+  --brand-emerald: #16A34A;
+  --brand-amber: #F59E0B;
+  --brand-danger: #EF4444;
+
+  --z-sidebar: 20;
+  --z-header: 30;
+  --z-popover: 50;
+  --z-modal: 60;
+  --z-toast: 80;
+}
