@@ -6,16 +6,23 @@ import { useAuthStore } from '@/features/auth';
 export function AuthGuard({
   children,
   requireAuth = false,
+  allowSupabase = false,
 }: {
   children: ReactNode;
   requireAuth?: boolean;
+  allowSupabase?: boolean;
 }) {
   const authStatus = useAuthStore((state) => state.status);
+  const provider = useAuthStore((state) => state.provider);
 
   if (!requireAuth) return <>{children}</>;
 
   if (authStatus === 'bootstrapping') {
     return <div role="status" aria-live="polite">Đang khôi phục phiên đăng nhập...</div>;
+  }
+
+  if (allowSupabase && provider === 'supabase') {
+    return <>{children}</>;
   }
 
   if (authStatus === 'selecting-tenant' || authStatus === 'selecting-context') {

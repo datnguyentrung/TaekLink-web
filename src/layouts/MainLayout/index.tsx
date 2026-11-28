@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
 import { AvatarPopoverMenu } from '@/features/auth';
+import { useAuthStore } from '@/features/auth';
 import { useChatStore, type ChatThread } from '@/features/chat';
 import { GlobalSettingsAndProfileModals } from '@/features/settings';
 import { useAppStore } from '@/stores/app.store';
@@ -24,6 +25,7 @@ export function MainLayout() {
   const location = useLocation();
   const isSidebarOpen = useAppStore((state) => state.isSidebarOpen);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
+  const provider = useAuthStore((state) => state.provider);
 
   const threads = useChatStore((state) => state.threads);
   const activeThreadId = useChatStore((state) => state.activeThreadId);
@@ -121,19 +123,21 @@ export function MainLayout() {
             {isSidebarOpen ? <span>Cuộc trò chuyện mới</span> : null}
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate(ROUTES.KNOWLEDGE_CATALOG)}
-            className={clsx(
-              styles.navShortcutBtn,
-              !isSidebarOpen && styles.newChatBtnCollapsed,
-              isKnowledgeRoute && styles.navShortcutActive,
-            )}
-            title="Bộ sưu tập biểu mẫu (9)"
-          >
-            <Sparkles size={17} color="var(--brand-primary)" />
-            {isSidebarOpen ? <span>Bộ sưu tập biểu mẫu (9)</span> : null}
-          </button>
+          {provider !== 'supabase' ? (
+            <button
+              type="button"
+              onClick={() => navigate(ROUTES.KNOWLEDGE_CATALOG)}
+              className={clsx(
+                styles.navShortcutBtn,
+                !isSidebarOpen && styles.newChatBtnCollapsed,
+                isKnowledgeRoute && styles.navShortcutActive,
+              )}
+              title="Bộ sưu tập biểu mẫu (9)"
+            >
+              <Sparkles size={17} color="var(--brand-primary)" />
+              {isSidebarOpen ? <span>Bộ sưu tập biểu mẫu (9)</span> : null}
+            </button>
+          ) : null}
         </div>
 
         {isSidebarOpen ? (

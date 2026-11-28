@@ -2,8 +2,11 @@ import { create } from 'zustand';
 import type { AuthResponseDto } from '../api/auth.dto';
 import type {
   AuthSnapshot,
+  AuthMethod,
+  AuthProvider,
   AuthStatus,
   AuthUser,
+  SupabaseAuthUser,
   TenantInfo,
   UserContext,
 } from '../types/auth.types';
@@ -21,11 +24,15 @@ export type AuthState = {
   status: AuthStatus;
   recoveryMessage: string | null;
   isDemoSession: boolean;
+  provider: AuthProvider;
+  method: AuthMethod;
+  supabaseUser: SupabaseAuthUser | null;
   applyResponse: (response: AuthResponseDto, nextAccessToken?: string, isDemo?: boolean) => void;
   hydrate: (accessToken: string, snapshot: AuthSnapshot, isDemo?: boolean) => void;
   setAnonymous: () => void;
   setBootstrapping: () => void;
   setRecoverableError: (message: string) => void;
+  setSupabaseUser: (user: SupabaseAuthUser | null) => void;
 };
 
 const EMPTY_AUTH = {
@@ -39,6 +46,9 @@ const EMPTY_AUTH = {
   requiresContextSelection: false,
   recoveryMessage: null,
   isDemoSession: false,
+  provider: 'guest' as AuthProvider,
+  method: 'guest' as AuthMethod,
+  supabaseUser: null as SupabaseAuthUser | null,
 };
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
@@ -69,6 +79,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       status,
       recoveryMessage: null,
       isDemoSession: isDemo,
+      provider: 'legacy',
+      method: 'password',
     });
   },
 
@@ -94,13 +106,28 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       ),
       recoveryMessage: null,
       isDemoSession: isDemo,
+      provider: 'legacy',
+      method: 'password',
     });
   },
 
-  setAnonymous: () => set({ ...EMPTY_AUTH, status: 'anonymous' }),
+  setAnonymous: () =>
+    set((state) => ({
+      ...EMPTY_AUTH,
+      status: 'anonymous',
+      supabaseUser: state.supabaseUser,
+      provider: state.supabaseUser ? 'supabase' : 'guest',
+      method: state.supabaseUser ? 'google' : 'guest',
+    })),
   setBootstrapping: () => set({ status: 'bootstrapping', recoveryMessage: null }),
   setRecoverableError: (recoveryMessage) =>
     set({ status: 'recoverable-error', recoveryMessage }),
+  setSupabaseUser: (supabaseUser) =>
+    set((state) => ({
+      supabaseUser,
+      provider: state.accessToken ? 'legacy' : supabaseUser ? 'supabase' : 'guest',
+      method: state.accessToken ? 'password' : supabaseUser ? 'google' : 'guest',
+    })),
 }));
 
 export const selectIsAuthenticated = (state: AuthState) =>
@@ -115,4 +142,8 @@ export const selectCurrentUserId = (state: AuthState) =>
   state.user?.userId ?? 'guest_user';
 
 export const selectDisplayUserName = (state: AuthState) =>
-  state.activeContext?.displayName ?? state.user?.phoneNumber ?? 'Khách';
+  state.activeContext?.displayName ??
+  state.user?.phoneNumber ??
+  state.supabaseUser?.fullName ??
+  state.supabaseUser?.email ??
+  'Khách';

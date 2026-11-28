@@ -3,6 +3,8 @@
   flex-direction: column;
   height: 100%;
   width: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   background-color: transparent;
 }
@@ -83,13 +85,19 @@
 }
 
 .messageScrollArea {
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
   overflow-y: auto;
-  padding: 24px 20px 28px;
+  overflow-x: hidden;
+  padding: 24px 24px 28px;
 }
 
 .messageContainer {
-  max-width: 840px;
+  width: 100%;
+  max-width: 850px;
+  min-width: 0;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -197,14 +205,15 @@
 /* Message Bubbles */
 .msgWrapper {
   width: 100%;
+  min-width: 0;
 }
 
 .inClusterGap {
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .clusterEndGap {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .timeSeparator {
@@ -218,7 +227,9 @@
 .msgRow {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
 }
 
 .userRow {
@@ -230,10 +241,10 @@
 }
 
 .peerAvatar {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  margin-top: 18px;
+  margin-top: 2px;
   object-fit: cover;
   background-color: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
@@ -241,30 +252,34 @@
 }
 
 .peerAvatarSpacer {
-  width: 34px;
+  width: 28px;
   flex-shrink: 0;
 }
 
 .bubbleColumn {
-  max-width: min(74%, 640px);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .userColumn {
+  max-width: 80%;
   align-items: flex-end;
 }
 
 .peerColumn {
+  flex: 1 1 0%;
+  width: 100%;
+  max-width: 100%;
   align-items: flex-start;
 }
 
 .peerNameLabel {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--text-secondary);
-  margin-left: 4px;
+  line-height: 1.2;
 }
 
 .bubbleContainer {
@@ -280,9 +295,25 @@
   gap: 8px;
   font-size: 14.5px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
   word-break: break-word;
+  max-width: 100%;
   transition: transform 0.12s ease;
   cursor: pointer;
+}
+
+.assistantContent {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0;
+  font-size: 15px;
+  line-height: 1.68;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .userBubble {
@@ -290,10 +321,11 @@
   color: #ffffff;
 }
 
-.peerBubble {
-  background-color: var(--bg-peer-bubble);
-  color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
+.peerPlain {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .recalledBubble {
@@ -448,6 +480,177 @@
     animation-delay: 0.32s;
   }
 }
+
+.markdownMessage {
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 10px;
+    display: block;
+    margin: 10px 0;
+  }
+}
+
+.markdownParagraph {
+  margin: 0 0 12px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.markdownInlineCode {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.markdownCodeBlock {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 12px 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: #172033;
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre;
+
+  &::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.24);
+    border-radius: 999px;
+  }
+}
+
+.markdownLink {
+  color: var(--brand-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.markdownRule {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+}
+
+.markdownQuote {
+  margin: 12px 0;
+  padding: 6px 0 6px 12px;
+  border-left: 3px solid var(--brand-primary);
+  color: var(--text-secondary);
+}
+
+.markdownListRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.tableWrapper {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 14px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background-color: var(--bg-surface);
+
+  &::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+  }
+}
+
+.markdownTable {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.5;
+
+  th,
+  td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    background: var(--bg-surface-hover);
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  td {
+    max-width: 280px;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.markdownHeading1,
+.markdownHeading2,
+.markdownHeading3,
+.markdownHeading4,
+.markdownHeading5,
+.markdownHeading6 {
+  margin: 18px 0 10px;
+  color: inherit;
+  font-weight: 750;
+  line-height: 1.3;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.markdownHeading1 { font-size: 1.35em; }
+.markdownHeading2 { font-size: 1.22em; }
+.markdownHeading3 { font-size: 1.12em; }
+.markdownHeading4,
+.markdownHeading5,
+.markdownHeading6 { font-size: 1em; }
 
 @keyframes dot-bounce {
   0%,
@@ -644,13 +847,17 @@
 
 /* Floating Bottom Dock & ChatGPT-style Composer */
 .floatingBottomDock {
-  padding: 8px 20px 20px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 24px 20px;
   background: transparent;
   flex-shrink: 0;
 }
 
 .dockInner {
-  max-width: 780px;
+  width: 100%;
+  max-width: 850px;
+  min-width: 0;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -721,6 +928,7 @@
   resize: none;
   outline: none;
   max-height: 132px;
+  overflow-y: hidden;
   padding: 4px 0;
 
   &::placeholder {
@@ -790,5 +998,44 @@
 
   &:active {
     transform: scale(0.98);
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .chatHeader {
+    padding: 0 16px;
+  }
+
+  .messageScrollArea {
+    padding: 16px 16px 24px;
+  }
+
+  .floatingBottomDock {
+    padding: 8px 16px 16px;
+  }
+
+  .msgRow {
+    gap: 10px;
+  }
+
+  .peerAvatar,
+  .peerAvatarSpacer {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .messageScrollArea {
+    padding: 14px 12px 20px;
+  }
+
+  .floatingBottomDock {
+    padding: 6px 12px 14px;
+  }
+
+  .userColumn {
+    max-width: 85%;
   }
 }

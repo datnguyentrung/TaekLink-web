@@ -7,29 +7,12 @@ import {
   Reply,
   RotateCcw,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
 import type {
   ChatMessage,
   ChatRenderItem,
 } from '../types/chat.types';
 import styles from './chat.module.scss';
-
-function renderFormattedMarkdown(text: string): ReactNode {
-  const lines = text.split('\n');
-  return lines.map((line, lineIdx) => {
-    const parts = line.split(/(\*\*.*?\*\*)/g);
-    return (
-      <div key={lineIdx} style={{ minHeight: line.trim() ? undefined : '0.6em' }}>
-        {parts.map((part, partIdx) => {
-          if (part.startsWith('**') && part.endsWith('**')) {
-            return <strong key={partIdx}>{part.slice(2, -2)}</strong>;
-          }
-          return <span key={partIdx}>{part}</span>;
-        })}
-      </div>
-    );
-  });
-}
+import { MarkdownMessage } from './MarkdownMessage';
 
 export type ChatMessageBubbleProps = {
   item: ChatRenderItem;
@@ -103,8 +86,8 @@ export function ChatMessageBubble({
               }
             }}
             className={clsx(
-              styles.bubble,
-              isUser ? styles.userBubble : styles.peerBubble,
+              isUser ? styles.bubble : styles.assistantContent,
+              isUser ? styles.userBubble : styles.peerPlain,
               message.isRecalled && styles.recalledBubble,
             )}
             style={
@@ -113,10 +96,7 @@ export function ChatMessageBubble({
                     borderTopRightRadius: isClusterStart ? 20 : 8,
                     borderBottomRightRadius: isClusterEnd ? 20 : 8,
                   }
-                : {
-                    borderTopLeftRadius: isClusterStart ? 20 : 8,
-                    borderBottomLeftRadius: isClusterEnd ? 20 : 8,
-                  }
+                : undefined
             }
           >
             {message.replyTo && !message.isRecalled ? (
@@ -142,11 +122,7 @@ export function ChatMessageBubble({
             ) : null}
 
             {message.text ? (
-              <div>
-                {isUser || message.isRecalled
-                  ? message.text
-                  : renderFormattedMarkdown(message.text)}
-              </div>
+              isUser || message.isRecalled ? message.text : <MarkdownMessage>{message.text}</MarkdownMessage>
             ) : null}
           </div>
 

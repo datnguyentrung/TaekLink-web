@@ -11,7 +11,7 @@ import { AuthGuard } from './guards/AuthGuard';
 export const privateRoutes: RouteObject[] = [
   {
     element: (
-      <AuthGuard requireAuth>
+      <AuthGuard requireAuth allowSupabase>
         <MainLayout />
       </AuthGuard>
     ),
@@ -20,6 +20,15 @@ export const privateRoutes: RouteObject[] = [
         path: ROUTES.CHAT,
         element: <ChatPage />,
       },
+    ],
+  },
+  {
+    element: (
+      <AuthGuard requireAuth>
+        <MainLayout />
+      </AuthGuard>
+    ),
+    children: [
       {
         path: ROUTES.KNOWLEDGE_CATALOG,
         element: <KnowledgeCatalogPage />,

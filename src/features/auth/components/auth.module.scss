@@ -2,6 +2,17 @@
   position: relative;
 }
 
+.authViewport {
+  height: 100dvh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 2.2vh, 28px) clamp(14px, 2vw, 20px);
+  overflow: hidden;
+  background: url('/images/auth/background-1.png') center / cover no-repeat;
+}
+
 .triggerWrap {
   display: flex;
   align-items: center;
@@ -195,6 +206,8 @@
 .loginSplitContainer {
   width: 100%;
   max-width: 1240px;
+  height: 100%;
+  max-height: 100%;
   margin: 0 auto;
   display: grid;
   grid-template-columns: 1fr;
@@ -309,6 +322,7 @@
   display: flex;
   justify-content: center;
   width: 100%;
+  height: 100%;
 }
 
 .loginCard {
@@ -323,6 +337,7 @@
   padding: clamp(28px, 3.5vw, 44px);
   overflow: hidden;
   box-shadow: 0 20px 48px rgba(17, 19, 24, 0.08);
+  max-height: 100%;
 }
 
 .loginCardHeader {
@@ -482,6 +497,33 @@
     border-color: var(--brand-primary);
   }
 }
+
+.googleSignInBtn {
+  width: 100%; min-height: 54px; border: 1px solid #d6dae3; border-radius: 13px;
+  background: #fff; color: #272a35; font-size: 16px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  box-shadow: 0 1px 2px rgba(31, 42, 68, 0.06);
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  &:hover:not(:disabled) { background: #f8f9fa; border-color: #bcc3d0; }
+  &:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(66, 133, 244, 0.22); }
+  &:active:not(:disabled) { transform: scale(0.985); }
+  &:disabled { cursor: not-allowed; color: #737a8d; background: #f5f6f8; }
+}
+
+.googleAccountHint {
+  margin: -4px 0 0; color: #5b6272; font-size: 13px; text-align: center; line-height: 1.45;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  button { color: var(--brand-primary); font-weight: 700; &:hover:not(:disabled) { text-decoration: underline; } }
+}
+
+.callbackCard {
+  width: min(420px, 100%); padding: 36px 30px; border-radius: 24px; background: #fff;
+  box-shadow: 0 20px 48px rgba(84, 49, 64, 0.13); display: flex; flex-direction: column;
+  align-items: center; gap: 14px; text-align: center;
+  p { margin: 0; color: #626779; }
+}
+
+.callbackError { color: var(--brand-danger) !important; font-weight: 600; }
 
 .guestSubHint {
   font-size: 13px;
@@ -678,6 +720,35 @@
   .loginSplitContainer .loginCardSub {
     font-size: 15px;
   }
+}
+
+/* Login is an app screen, not a document: scale its rhythm down before it can overflow. */
+@media (min-width: 900px) and (max-height: 900px) {
+  .loginHeroCol { padding-bottom: 0; gap: 12px; }
+  .heroLogoImg { width: 58px; height: 58px; }
+  .heroWordmark { font-size: 44px; }
+  .heroTagline { font-size: 22px; }
+  .heroFeaturesGrid { gap: 12px; }
+  .heroFeatureIcon { width: 48px; height: 48px; border-radius: 13px; }
+  .heroFeatureLabel { font-size: 13px; }
+
+  .loginSplitContainer .loginCard {
+    padding: 24px clamp(24px, 4vw, 40px);
+    border-radius: 28px;
+  }
+  .loginLogoFrame { width: 68px; height: 68px; margin-bottom: 2px; border-radius: 20px; }
+  .loginLogoImg { width: 50px; height: 50px; }
+  .loginSplitContainer .loginCardHeader { gap: 4px; margin-bottom: 16px; }
+  .loginSplitContainer .loginCardTitle { font-size: 27px; }
+  .loginSplitContainer .loginCardSub { font-size: 14px; line-height: 1.35; }
+  .loginSplitContainer .loginFormStack { gap: 8px; }
+  .loginSplitContainer .loginInputShell { min-height: 48px; }
+  .loginSplitContainer .loginSubmitBtn,
+  .loginSplitContainer .guestOutlineBtn,
+  .googleSignInBtn { min-height: 46px; }
+  .loginSplitContainer .forgotRow { margin-top: 0; }
+  .loginSplitContainer .orDivider { margin: 0; font-size: 13px; }
+  .demoLoginWrap { margin-top: 0; }
 }
 
 /* Login & Context Selection Cards */

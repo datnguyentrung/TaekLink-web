@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { ArrowUp, FileText, Plus, Sparkles, X } from 'lucide-react';
-import { useRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import type { ChatReplyPreview } from '../types/chat.types';
 import styles from './chat.module.scss';
 
@@ -36,8 +36,20 @@ export function ChatComposerBar({
   allowAttachments = true,
 }: ChatComposerBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const canSend =
     value.trim().length > 0 || Boolean(pendingImageUri) || Boolean(pendingFileName);
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    // Reset first so the textarea can shrink again after text is removed.
+    textarea.style.height = '0px';
+    const nextHeight = Math.min(textarea.scrollHeight, 132);
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY = textarea.scrollHeight > 132 ? 'auto' : 'hidden';
+  }, [value]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -167,6 +179,7 @@ export function ChatComposerBar({
         /> : null}
 
         <textarea
+          ref={textareaRef}
           rows={1}
           value={value}
           onChange={(e) => onChangeText(e.target.value)}

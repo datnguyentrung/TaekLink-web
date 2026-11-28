@@ -56,6 +56,17 @@ export type AuthStatus =
   | 'authenticated'
   | 'recoverable-error';
 
+export type AuthProvider = 'legacy' | 'supabase' | 'guest';
+export type AuthMethod = 'password' | 'google' | 'guest';
+
+export type SupabaseAuthUser = {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  avatarUrl: string | null;
+  provider: string;
+};
+
 export type AuthTokens = {
   accessToken: string;
   refreshToken: string;

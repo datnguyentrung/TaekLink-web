@@ -10,6 +10,7 @@ import type {
   SwitchContextRequestDto,
 } from '../api/auth.dto';
 import { useAuthStore } from '../stores/auth.store';
+import { supabaseAuthService } from './supabase-auth.service';
 import type { AuthSnapshot, AuthTokens, TenantInfo, UserContext } from '../types/auth.types';
 
 const DEMO_TENANTS: TenantInfo[] = [
@@ -120,7 +121,7 @@ export const authService = {
    */
   initialize(): Promise<void> {
     this.initInterceptors();
-    bootstrapPromise ??= this.bootstrap();
+    bootstrapPromise ??= Promise.all([this.bootstrap(), supabaseAuthService.initialize()]).then(() => undefined);
     return bootstrapPromise;
   },
 
@@ -309,6 +310,15 @@ export const authService = {
   },
 
   async logout(): Promise<void> {
+    if (useAuthStore.getState().provider === 'supabase') {
+      try {
+        await supabaseAuthService.logout();
+      } finally {
+        queryClient.clear();
+      }
+      return;
+    }
+
     const storedTokens = localStorageService.get<(AuthTokens & { isDemo?: boolean }) | null>(
       STORAGE_KEYS.AUTH_TOKENS,
       null,

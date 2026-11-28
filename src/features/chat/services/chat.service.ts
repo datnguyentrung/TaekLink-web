@@ -216,6 +216,7 @@ export async function dispatchChatMessageStream(
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify({
       message: payload.text,
+      user_id: payload.senderId,
       session_id: payload.sessionId,
       attachments: [],
       stream_tokens: false,

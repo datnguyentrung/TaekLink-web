@@ -6,6 +6,7 @@ export * from './components/LoginForm';
 export * from './queries/auth.mutations';
 export * from './schemas/auth.schema';
 export * from './services/auth.service';
+export * from './services/supabase-auth.service';
 export * from './stores/auth.store';
 export * from './types/auth.types';
 export * from './utils/auth.utils';

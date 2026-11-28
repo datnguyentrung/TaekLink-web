@@ -26,6 +26,8 @@ export type ChatSessionOptions = {
   guestTenantId?: string;
 };
 
+const INITIAL_PROCESSING_STATUS = 'TBot đang xử lý...';
+
 export function useChatSession(options: ChatSessionOptions = {}) {
   const currentUserId = useAuthStore(selectCurrentUserId);
   const currentTenantId = useAuthStore(selectCurrentTenantId);
@@ -76,6 +78,10 @@ export function useChatSession(options: ChatSessionOptions = {}) {
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
+
+      // Show feedback immediately, then replace it with the be-py SSE status.
+      setIsPeerTyping(true);
+      setPeerStatusMessage(INITIAL_PROCESSING_STATUS);
 
       const threadId = activeThread.id;
       void dispatchChatMessageStream(
