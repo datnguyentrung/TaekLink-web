@@ -234,12 +234,12 @@ export function KnowledgeWorkbenchView() {
         <PageHeader
           title="Quản trị & Duyệt Tri thức"
           subtitle="Soạn thảo tự do, thêm FAQ, tải tài liệu (.docx, .md) và theo dõi tiến trình công bố lên Neo4j GraphRAG."
-          onBack={() => navigate(ROUTES.KNOWLEDGE_CATALOG)}
+          onBack={() => navigate(ROUTES.ROOT)}
           actions={
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => navigate(ROUTES.KNOWLEDGE_CATALOG)}
+              onClick={() => navigate(ROUTES.ROOT)}
             >
               Về 9 Form chuẩn
             </Button>

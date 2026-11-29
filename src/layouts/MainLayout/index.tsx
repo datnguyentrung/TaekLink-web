@@ -10,8 +10,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ROUTES } from '@/constants/route.constants';
+import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ROUTES, tenantRoutes } from '@/constants/route.constants';
 import { AvatarPopoverMenu } from '@/features/auth';
 import { useAuthStore } from '@/features/auth';
 import { useChatStore, type ChatThread } from '@/features/chat';
@@ -51,22 +51,34 @@ export function MainLayout() {
     return Array.from(groups.entries());
   }, [searchQuery, threads]);
 
+  const { tenantPath: paramTenantPath } = useParams<{ tenantPath: string }>();
+  const activeTenantPath = useAuthStore((state) => state.activeTenant?.path);
+  const tenantPath = paramTenantPath ?? activeTenantPath ?? '';
+  const chatPath = tenantPath ? tenantRoutes.root(tenantPath) : ROUTES.ROOT;
+  const knowledgeCatalogPath = tenantPath
+    ? tenantRoutes.knowledgeCatalog(tenantPath)
+    : ROUTES.LOGIN;
+
   const handleStartNewChat = () => {
     createNewThread();
-    if (location.pathname !== ROUTES.CHAT) {
-      navigate(ROUTES.CHAT);
+    if (location.pathname !== chatPath) {
+      navigate(chatPath);
     }
   };
 
   const handleSelectThread = (threadId: string) => {
     selectThread(threadId);
-    if (location.pathname !== ROUTES.CHAT) {
-      navigate(ROUTES.CHAT);
+    if (location.pathname !== chatPath) {
+      navigate(chatPath);
     }
   };
 
-  const isKnowledgeRoute = location.pathname.startsWith('/knowledge');
-  const isChatRoute = location.pathname === ROUTES.CHAT;
+  const isKnowledgeRoute = tenantPath
+    ? location.pathname.startsWith(knowledgeCatalogPath)
+    : false;
+  const isChatRoute = tenantPath
+    ? location.pathname === chatPath || location.pathname.startsWith(`${chatPath}/c/`)
+    : false;
 
   return (
     <div className={styles.appFrame}>
@@ -82,7 +94,7 @@ export function MainLayout() {
           {isSidebarOpen ? (
             <button
               type="button"
-              onClick={() => navigate(ROUTES.CHAT)}
+              onClick={() => navigate(chatPath)}
               className={styles.brandBtn}
             >
               <span className={styles.brandIcon}>
@@ -126,7 +138,7 @@ export function MainLayout() {
           {provider !== 'supabase' ? (
             <button
               type="button"
-              onClick={() => navigate(ROUTES.KNOWLEDGE_CATALOG)}
+              onClick={() => navigate(knowledgeCatalogPath)}
               className={clsx(
                 styles.navShortcutBtn,
                 !isSidebarOpen && styles.newChatBtnCollapsed,
@@ -163,7 +175,7 @@ export function MainLayout() {
                     {items.map((thread) => {
                       const active =
                         thread.id === activeThreadId &&
-                        location.pathname === ROUTES.CHAT;
+                        isChatRoute;
                       return (
                         <div
                           key={thread.id}

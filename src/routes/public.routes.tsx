@@ -4,16 +4,12 @@ import { AuthLayout } from '@/layouts/AuthLayout';
 import ContextSelectPage from '@/pages/auth/ContextSelectPage';
 import LoginPage from '@/pages/auth/LoginPage';
 import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
-import { GuestChatPage } from '@/pages/chat/ChatPage';
+import { RootRedirect } from './guards/TenantPathGate';
 
 export const publicRoutes: RouteObject[] = [
   {
-    path: '/:tenantId',
-    element: <GuestChatPage />,
-  },
-  {
-    path: '/:tenantId/c/:sessionId',
-    element: <GuestChatPage />,
+    path: ROUTES.ROOT,
+    element: <RootRedirect />,
   },
   {
     element: <AuthLayout />,

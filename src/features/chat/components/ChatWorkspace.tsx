@@ -12,7 +12,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/features/auth';
 import { useAppStore } from '@/stores/app.store';
@@ -22,6 +22,7 @@ import { ChatMessageActionsModal } from './ChatMessageActionsModal';
 import { ChatMessageBubble } from './ChatMessageBubble';
 import { ChatQuickActionChips } from './ChatQuickActionChips';
 import { ChatTypingIndicator } from './ChatTypingIndicator';
+import type { InteractionEvent } from '../generative-ui/types';
 import styles from './chat.module.scss';
 
 const HERO_PROMPT_CARDS = [
@@ -116,8 +117,13 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
     copyMessage,
     recallMessage,
     resetConversation,
+    submitUiInteraction,
   } = useChatSession({ guestTenantId });
   const isGuest = Boolean(guestTenantId);
+
+  const handleUiInteraction = useCallback(async (event: InteractionEvent) => {
+    await submitUiInteraction(event);
+  }, [submitUiInteraction]);
 
   const isEmpty = renderItems.length === 0 && !isPeerTyping;
 
@@ -282,6 +288,7 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
                   onRetry={retryMessage}
                   onReply={startReply}
                   onCopy={(msg) => void copyMessage(msg)}
+                  onInteraction={handleUiInteraction}
                 />
               ))}
 

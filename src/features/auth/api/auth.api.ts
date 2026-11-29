@@ -1,5 +1,5 @@
 import { javaHttpClient } from '@/services/http/http.client';
-import type { TenantInfo, UserContext } from '../types/auth.types';
+import type { PublicTenantInfo, TenantInfo, UserContext } from '../types/auth.types';
 import type {
   AuthResponseDto,
   LoginRequestDto,
@@ -38,6 +38,13 @@ export const authApi = {
 
   async getTenants(): Promise<TenantInfo[]> {
     const response = await javaHttpClient.get<TenantInfo[]>('/auth/tenants');
+    return response.data;
+  },
+
+  async getPublicTenantByPath(path: string): Promise<PublicTenantInfo> {
+    const response = await javaHttpClient.get<PublicTenantInfo>(
+      `/public/tenants/by-path/${encodeURIComponent(path)}`,
+    );
     return response.data;
   },
 

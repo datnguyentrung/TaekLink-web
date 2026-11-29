@@ -315,7 +315,7 @@ export function LoginForm() {
 
             <button
               type="button"
-              onClick={() => navigate(ROUTES.CHAT)}
+              onClick={() => navigate(ROUTES.ROOT)}
               className={styles.guestOutlineBtn}
             >
               <UserRound size={20} color="var(--brand-primary)" />

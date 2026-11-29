@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { STORAGE_KEYS } from '@/constants/storage.constants';
 import { localStorageService } from '@/services/storage/local-storage.service';
 import { truncateText } from '@/utils/string.utils';
-import { INITIAL_TBOT_MESSAGES, TBOT_PEER } from '../constants/chat.constants';
+import { TBOT_PEER } from '../constants/chat.constants';
 import type {
   ChatMessage,
   ChatThread,
@@ -15,23 +15,29 @@ function createInitialPeerState(conversationId: string): ConversationMemberState
   return {
     conversationId,
     userId: TBOT_PEER.id,
-    deliveredCursor: 4,
-    readCursor: 4,
+    deliveredCursor: 0,
+    readCursor: 0,
     readReceiptEnabled: true,
   };
 }
 
-function createSeedThread(): ChatThread {
+function createEmptyInitialThread(): ChatThread {
   const now = Date.now();
-  const id = 'thread-welcome-tbot';
+  const id = `thread-${now}`;
   return {
     id,
-    title: 'Tư vấn lớp thiếu nhi 8 tuổi & học phí',
+    title: 'Cuộc trò chuyện mới',
     sessionId: null,
-    createdAt: now - 10 * 60 * 1000,
-    updatedAt: now - 2 * 60 * 1000,
-    messages: [...INITIAL_TBOT_MESSAGES],
-    peerState: createInitialPeerState(`conv-${id}`),
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+    peerState: {
+      conversationId: `conv-${id}`,
+      userId: TBOT_PEER.id,
+      deliveredCursor: 0,
+      readCursor: 0,
+      readReceiptEnabled: true,
+    },
   };
 }
 
@@ -40,7 +46,7 @@ function loadInitialThreads(): ChatThread[] {
   if (saved && Array.isArray(saved) && saved.length > 0) {
     return saved;
   }
-  const seed = [createSeedThread()];
+  const seed = [createEmptyInitialThread()];
   localStorageService.set(STORAGE_KEYS.CHAT_THREADS, seed);
   return seed;
 }

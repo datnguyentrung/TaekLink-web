@@ -1,4 +1,4 @@
-import { ROUTES } from '@/constants/route.constants';
+import { ROUTES, tenantRoutes } from '@/constants/route.constants';
 import type { AuthResponseDto } from '../api/auth.dto';
 import type { AuthStatus, AuthUser, TenantInfo, UserContext } from '../types/auth.types';
 
@@ -17,13 +17,13 @@ export function deriveAuthStatus(
 }
 
 export function routeAfterAuthResponse(response: AuthResponseDto): string {
-  if (response.requiresTenantSelection || !response.activeTenant) {
+  if (response.requiresTenantSelection || !response.activeTenant?.path) {
     return ROUTES.CONTEXT_SELECT;
   }
   if (response.requiresContextSelection || !response.activeContext) {
     return ROUTES.CONTEXT_SELECT;
   }
-  return ROUTES.CHAT;
+  return tenantRoutes.root(response.activeTenant.path);
 }
 
 export function contextRoleLabel(context: UserContext | null): string {

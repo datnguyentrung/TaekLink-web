@@ -12,10 +12,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/Avatar';
-import { ROUTES } from '@/constants/route.constants';
+import { ROUTES, tenantRoutes } from '@/constants/route.constants';
 import { useCompletedKnowledgeForms } from '@/features/knowledge/stores/knowledge-progress.store';
 import { useAppStore } from '@/stores/app.store';
 import { useLogoutMutation } from '../queries/auth.mutations';
@@ -65,6 +65,10 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
     ? `${contextRoleLabel(activeContext)} · Plus`
     : 'Chưa đăng nhập · Khách';
 
+  const { tenantPath: paramTenantPath } = useParams<{ tenantPath: string }>();
+  const activeTenantPath = useAuthStore((state) => state.activeTenant?.path);
+  const tenantPath = paramTenantPath ?? activeTenantPath ?? '';
+
   const handleGoLogin = () => {
     setIsOpen(false);
     navigate(ROUTES.LOGIN);
@@ -72,7 +76,7 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
 
   const handleGoKnowledge = () => {
     setIsOpen(false);
-    navigate(ROUTES.KNOWLEDGE_CATALOG);
+    navigate(tenantPath ? tenantRoutes.knowledgeCatalog(tenantPath) : ROUTES.LOGIN);
   };
 
   const handleSwitchContext = () => {
@@ -98,7 +102,7 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
     setIsOpen(false);
     await logoutMutation.mutateAsync();
     toast.success('Đã đăng xuất khỏi phiên làm việc.');
-    navigate(ROUTES.CHAT);
+    navigate(tenantPath ? tenantRoutes.root(tenantPath) : ROUTES.ROOT);
   };
 
   return (
@@ -191,7 +195,9 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
               className={styles.menuItem}
               onClick={() => {
                 setIsOpen(false);
-                navigate(ROUTES.KNOWLEDGE_WORKBENCH);
+                navigate(
+                  tenantPath ? tenantRoutes.knowledgeWorkbench(tenantPath) : ROUTES.LOGIN,
+                );
               }}
             >
               <span className={styles.menuItemLeft}>

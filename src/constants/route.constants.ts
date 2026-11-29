@@ -1,12 +1,23 @@
 export const ROUTES = {
-  CHAT: '/',
-  CHAT_SESSION: '/c/:sessionId',
+  ROOT: '/',
   LOGIN: '/login',
   AUTH_CALLBACK: '/auth/callback',
   CONTEXT_SELECT: '/context/select',
-  KNOWLEDGE_CATALOG: '/knowledge',
-  KNOWLEDGE_FORM: '/knowledge/forms/:formType',
-  KNOWLEDGE_WORKBENCH: '/knowledge/workbench',
-  SETTINGS: '/settings',
+  TENANT_ROOT: '/:tenantPath',
+  TENANT_CHAT_SESSION: '/:tenantPath/c/:sessionId',
+  TENANT_KNOWLEDGE_CATALOG: '/:tenantPath/knowledge',
+  TENANT_KNOWLEDGE_FORM: '/:tenantPath/knowledge/forms/:formType',
+  TENANT_KNOWLEDGE_WORKBENCH: '/:tenantPath/knowledge/workbench',
+  TENANT_SETTINGS: '/:tenantPath/settings',
   NOT_FOUND: '*',
+} as const;
+
+export const tenantRoutes = {
+  root: (tenantPath: string) => `/${tenantPath}`,
+  chatSession: (tenantPath: string, sessionId: string) => `/${tenantPath}/c/${sessionId}`,
+  knowledgeCatalog: (tenantPath: string) => `/${tenantPath}/knowledge`,
+  knowledgeForm: (tenantPath: string, formType: string) =>
+    `/${tenantPath}/knowledge/forms/${formType}`,
+  knowledgeWorkbench: (tenantPath: string) => `/${tenantPath}/knowledge/workbench`,
+  settings: (tenantPath: string) => `/${tenantPath}/settings`,
 } as const;

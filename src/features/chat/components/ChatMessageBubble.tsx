@@ -12,7 +12,10 @@ import type {
   ChatRenderItem,
 } from '../types/chat.types';
 import styles from './chat.module.scss';
-import { MarkdownMessage } from './MarkdownMessage';
+import { DynamicUiRenderer } from '../generative-ui/renderer/DynamicUiRenderer';
+import { parseChatContent } from '../generative-ui/schema';
+import type { InteractionEvent } from '../generative-ui/types';
+import { adaptA2uiMessages } from '../generative-ui/a2ui-adapter';
 
 export type ChatMessageBubbleProps = {
   item: ChatRenderItem;
@@ -23,6 +26,7 @@ export type ChatMessageBubbleProps = {
   onRetry: (clientMessageId: string) => void;
   onReply: (message: ChatMessage) => void;
   onCopy: (message: ChatMessage) => void;
+  onInteraction?: (event: InteractionEvent) => Promise<void> | void;
 };
 
 export function ChatMessageBubble({
@@ -34,6 +38,7 @@ export function ChatMessageBubble({
   onRetry,
   onReply,
   onCopy,
+  onInteraction,
 }: ChatMessageBubbleProps) {
   const { message, isClusterStart, isClusterEnd, showTimeSeparator, receipt } = item;
   const isUser = message.sender === 'user';
@@ -121,9 +126,14 @@ export function ChatMessageBubble({
               </div>
             ) : null}
 
-            {message.text ? (
-              isUser || message.isRecalled ? message.text : <MarkdownMessage>{message.text}</MarkdownMessage>
-            ) : null}
+            {message.contentBlocks && !isUser && !message.isRecalled
+              ? message.contentBlocks.map((block, index) => block.type === 'markdown'
+                ? <DynamicUiRenderer key={`md-${index}`} message={parseChatContent(block.text, `${message.id}-${index}`)} onInteraction={onInteraction} />
+                : adaptA2uiMessages(block.messages, `${message.id}-${index}`).map((surface) =>
+                    <DynamicUiRenderer key={surface.messageId} message={surface} onInteraction={onInteraction} />))
+              : message.text
+                ? (isUser || message.isRecalled ? message.text : <DynamicUiRenderer message={parseChatContent(message.text, message.id)} onInteraction={onInteraction} />)
+                : null}
           </div>
 
           {!message.isRecalled ? (

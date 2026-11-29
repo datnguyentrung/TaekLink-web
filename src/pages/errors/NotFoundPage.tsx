@@ -11,7 +11,7 @@ export default function NotFoundPage() {
       <EmptyState
         title="404 - Không tìm thấy trang"
         description="Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển."
-        action={<Button onClick={() => navigate(ROUTES.CHAT)}>Về trang ChatBot</Button>}
+        action={<Button onClick={() => navigate(ROUTES.ROOT)}>Về trang ChatBot</Button>}
       />
     </div>
   );

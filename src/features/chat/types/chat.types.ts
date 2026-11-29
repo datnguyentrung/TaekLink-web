@@ -18,6 +18,10 @@ export type ChatMessageStatus = 'SENDING' | 'FAILED' | 'SENT' | 'DELIVERED' | 'R
 
 export type ChatMessageType = 'text' | 'image' | 'system';
 
+export type ChatContentBlock =
+  | { type: 'markdown'; text: string }
+  | { type: 'a2ui'; messages: Record<string, unknown>[] };
+
 export type ChatMessage = {
   id: string;
   clientMessageId: string;
@@ -27,6 +31,9 @@ export type ChatMessage = {
   sequenceNo?: number;
   type: ChatMessageType;
   text: string;
+  contentBlocks?: ChatContentBlock[];
+  catalogId?: string;
+  catalogHash?: string;
   timestamp: string;
   createdAt: number;
   serverAcceptedAt?: number;

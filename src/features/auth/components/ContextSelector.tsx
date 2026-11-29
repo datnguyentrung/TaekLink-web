@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
-import { ROUTES } from '@/constants/route.constants';
+import { ROUTES, tenantRoutes } from '@/constants/route.constants';
 import { normalizeHttpError } from '@/services/http/http.error';
 import {
   useSelectTenantMutation,
@@ -135,7 +135,9 @@ export function ContextSelector() {
           {isSwitchMode ? (
             <button
               type="button"
-              onClick={() => navigate(ROUTES.CHAT)}
+              onClick={() =>
+                navigate(activeTenant?.path ? tenantRoutes.root(activeTenant.path) : ROUTES.ROOT)
+              }
               aria-label="Quay lại"
               style={{
                 width: 34,

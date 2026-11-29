@@ -1,4 +1,5 @@
 import { envConfig } from '@/config/env.config';
+import { z } from 'zod';
 import { streamSseEvents, type SseEnvelope } from '@/services/realtime/sse.service';
 import { formatChatTime } from '@/utils/date.utils';
 import type {
@@ -8,6 +9,25 @@ import type {
   TBotProcessingStatus,
 } from '../types/chat.types';
 import { buildIntelligentTBotFallbackReply } from '../utils/chat.utils';
+import { TBOT_CATALOG_ID } from '../generative-ui/a2ui-adapter';
+import type { InteractionEvent } from '../generative-ui/types';
+
+const capabilities = {
+  supportsA2ui: true,
+  supportedProtocolVersions: ['1.0'],
+  supportedCatalogIds: [TBOT_CATALOG_ID],
+};
+
+const richResponseSchema = z.object({
+  messageId: z.string(), conversationId: z.string(), sessionId: z.string(), requestId: z.string(),
+  role: z.literal('assistant'), schemaVersion: z.literal('1.0'),
+  catalogId: z.string().nullable().optional(), catalogHash: z.string().nullable().optional(),
+  content: z.array(z.discriminatedUnion('type', [
+    z.object({ type: z.literal('markdown'), text: z.string() }),
+    z.object({ type: z.literal('a2ui'), messages: z.array(z.record(z.string(), z.unknown())) }),
+  ])).min(1),
+});
+export type RichChatResponse = z.infer<typeof richResponseSchema>;
 
 export type AdkSseEvent =
   | { type: 'session'; sessionId: string; userId: string }
@@ -224,6 +244,38 @@ export async function dispatchChatMessageStream(
   }
 
   try {
+    if (!hasFile) {
+      const jsonUrl = isGuest
+        ? `${envConfig.javaApiUrl}/public/tenants/${encodeURIComponent(payload.guestTenantId ?? '')}/ai/chat`
+        : `${envConfig.javaApiUrl}/ai/chat`;
+      const response = await fetch(jsonUrl, {
+        method: 'POST', headers, signal,
+        body: JSON.stringify({
+          message: payload.text, sessionId: payload.sessionId,
+          conversationId: payload.conversationId, clientMessageId: payload.clientMessageId,
+          capabilities,
+        }),
+      });
+      if (!response.ok) throw new Error(`A2UI chat failed (${response.status})`);
+      const rich = richResponseSchema.parse(await response.json());
+      if (rich.catalogId && rich.catalogId !== TBOT_CATALOG_ID) throw new Error('A2UI catalog mismatch');
+      markAccepted();
+      callbacks.onSessionBound(rich.sessionId);
+      callbacks.onPeerTyping(false);
+      callbacks.onPeerStatus('COMPLETED', '');
+      sequenceCounter += 1;
+      const now = Date.now();
+      callbacks.onPeerMessage({
+        id: rich.messageId, clientMessageId: rich.messageId,
+        conversationId: payload.conversationId, senderId: peer.id, sender: 'peer',
+        sequenceNo: sequenceCounter, type: 'text',
+        text: rich.content.filter((block) => block.type === 'markdown').map((block) => block.text).join('\n\n'),
+        contentBlocks: rich.content,
+        catalogId: rich.catalogId ?? undefined, catalogHash: rich.catalogHash ?? undefined,
+        timestamp: formatChatTime(new Date(now)), createdAt: now,
+      });
+      return;
+    }
     const stream = streamSseEvents<AdkSseEvent>({
       url,
       method: 'POST',
@@ -334,4 +386,43 @@ export async function dispatchChatMessageStream(
       serverAcceptedAt: now,
     });
   }
+}
+
+export type A2uiActionDispatch = {
+  event: InteractionEvent;
+  sessionId: string;
+  conversationId: string;
+  accessToken?: string | null;
+  guestTenantId?: string | null;
+  signal?: AbortSignal;
+};
+
+export async function dispatchA2uiAction(input: A2uiActionDispatch): Promise<RichChatResponse> {
+  if (!input.event.surfaceId || !input.event.actionName) {
+    throw new Error('Component does not declare a server action');
+  }
+  const isGuest = Boolean(input.guestTenantId);
+  const url = isGuest
+    ? `${envConfig.javaApiUrl}/public/tenants/${encodeURIComponent(input.guestTenantId ?? '')}/ai/chat/actions`
+    : `${envConfig.javaApiUrl}/ai/chat/actions`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (!isGuest && input.accessToken) headers.Authorization = `Bearer ${input.accessToken}`;
+  const response = await fetch(url, {
+    method: 'POST', headers, signal: input.signal,
+    body: JSON.stringify({
+      version: '1.0', sessionId: input.sessionId, conversationId: input.conversationId,
+      eventId: `${input.event.messageId}:${input.event.componentId}:${input.event.submittedAt ?? Date.now()}`,
+      capabilities,
+      action: {
+        name: input.event.actionName, userMessage: input.event.userMessage,
+        surfaceId: input.event.surfaceId, sourceComponentId: input.event.componentId,
+        timestamp: input.event.submittedAt ?? new Date().toISOString(),
+        context: { ...(input.event.actionContext ?? {}), value: input.event.value, eventType: input.event.eventType },
+      },
+    }),
+  });
+  if (!response.ok) throw new Error(`A2UI action failed (${response.status})`);
+  const parsed = richResponseSchema.parse(await response.json());
+  if (parsed.catalogId !== TBOT_CATALOG_ID) throw new Error('A2UI catalog mismatch');
+  return parsed;
 }

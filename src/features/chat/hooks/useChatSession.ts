@@ -8,7 +8,8 @@ import {
 import { formatChatTime } from '@/utils/date.utils';
 import { readFileAsDataUrl } from '@/utils/file.utils';
 import { TBOT_PEER } from '../constants/chat.constants';
-import { dispatchChatMessageStream } from '../services/chat.service';
+import { dispatchA2uiAction, dispatchChatMessageStream } from '../services/chat.service';
+import type { InteractionEvent } from '../generative-ui/types';
 import { useChatStore } from '../stores/chat.store';
 import type {
   ChatMessage,
@@ -301,6 +302,36 @@ export function useChatSession(options: ChatSessionOptions = {}) {
     toast.info('Đã làm mới cuộc trò chuyện.');
   }, [resetActiveThread]);
 
+  const submitUiInteraction = useCallback(async (event: InteractionEvent) => {
+    if (!event.actionName || !event.surfaceId) return;
+    if (!activeThread.sessionId) throw new Error('Phiên hội thoại chưa sẵn sàng.');
+    setIsPeerTyping(true);
+    setPeerStatusMessage('TBot đang xử lý lựa chọn...');
+    try {
+      const response = await dispatchA2uiAction({
+        event, sessionId: activeThread.sessionId,
+        conversationId: `conv-${activeThread.id}`, accessToken,
+        guestTenantId: options.guestTenantId,
+      });
+      const now = Date.now();
+      appendMessage(activeThread.id, {
+        id: response.messageId, clientMessageId: response.messageId,
+        conversationId: `conv-${activeThread.id}`, senderId: TBOT_PEER.id,
+        sender: 'peer', type: 'text',
+        text: response.content.filter((block) => block.type === 'markdown').map((block) => block.text).join('\n\n'),
+        contentBlocks: response.content,
+        catalogId: response.catalogId ?? undefined, catalogHash: response.catalogHash ?? undefined,
+        timestamp: formatChatTime(new Date(now)), createdAt: now,
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Không gửi được tương tác.');
+      throw error;
+    } finally {
+      setIsPeerTyping(false);
+      setPeerStatusMessage(null);
+    }
+  }, [accessToken, activeThread.id, activeThread.sessionId, appendMessage, options.guestTenantId]);
+
   const renderItems = useMemo(
     () => buildChatRenderItems(activeThread.messages, activeThread.peerState),
     [activeThread.messages, activeThread.peerState],
@@ -341,5 +372,6 @@ export function useChatSession(options: ChatSessionOptions = {}) {
     copyMessage,
     recallMessage,
     resetConversation,
+    submitUiInteraction,
   };
 }

@@ -2,49 +2,68 @@ import type { RouteObject } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
 import { MainLayout } from '@/layouts/MainLayout';
 import ChatPage from '@/pages/chat/ChatPage';
+import GenerativeUiPlaygroundPage from '@/pages/chat/GenerativeUiPlaygroundPage';
 import NotFoundPage from '@/pages/errors/NotFoundPage';
 import KnowledgeCatalogPage from '@/pages/knowledge/KnowledgeCatalogPage';
 import KnowledgeFormPage from '@/pages/knowledge/KnowledgeFormPage';
 import KnowledgeWorkbenchPage from '@/pages/knowledge/KnowledgeWorkbenchPage';
 import { AuthGuard } from './guards/AuthGuard';
+import { TenantPathGate } from './guards/TenantPathGate';
 
 export const privateRoutes: RouteObject[] = [
   {
-    element: (
-      <AuthGuard requireAuth allowSupabase>
-        <MainLayout />
-      </AuthGuard>
-    ),
+    path: ROUTES.TENANT_ROOT,
+    element: <TenantPathGate />,
     children: [
       {
-        path: ROUTES.CHAT,
-        element: <ChatPage />,
+        element: <MainLayout />,
+        children: [
+          {
+            index: true,
+            element: <ChatPage />,
+          },
+          {
+            path: 'c/:sessionId',
+            element: <ChatPage />,
+          },
+          {
+            path: 'developer/generative-ui',
+            element: (
+              <AuthGuard requireAuth>
+                <GenerativeUiPlaygroundPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'knowledge',
+            element: (
+              <AuthGuard requireAuth>
+                <KnowledgeCatalogPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'knowledge/forms/:formType',
+            element: (
+              <AuthGuard requireAuth>
+                <KnowledgeFormPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'knowledge/workbench',
+            element: (
+              <AuthGuard requireAuth>
+                <KnowledgeWorkbenchPage />
+              </AuthGuard>
+            ),
+          },
+        ],
       },
     ],
   },
   {
-    element: (
-      <AuthGuard requireAuth>
-        <MainLayout />
-      </AuthGuard>
-    ),
-    children: [
-      {
-        path: ROUTES.KNOWLEDGE_CATALOG,
-        element: <KnowledgeCatalogPage />,
-      },
-      {
-        path: ROUTES.KNOWLEDGE_FORM,
-        element: <KnowledgeFormPage />,
-      },
-      {
-        path: ROUTES.KNOWLEDGE_WORKBENCH,
-        element: <KnowledgeWorkbenchPage />,
-      },
-      {
-        path: ROUTES.NOT_FOUND,
-        element: <NotFoundPage />,
-      },
-    ],
+    path: ROUTES.NOT_FOUND,
+    element: <NotFoundPage />,
   },
 ];
