@@ -1,19 +1,25 @@
 import {
   Award,
   Calendar,
+  CalendarDays,
   ChevronRight,
   Coins,
+  FilePenLine,
   FileText,
   MoreHorizontal,
   PanelLeft,
+  Phone,
   Share,
   ShieldCheck,
   SlidersHorizontal,
+  UserRound,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import chibiRegistration from '@/assets/images/chibi/chibi-4.png';
 import { useAuthStore } from '@/features/auth';
 import { useAppStore } from '@/stores/app.store';
 import { useChatSession } from '../hooks/useChatSession';
@@ -82,6 +88,7 @@ export type ChatWorkspaceProps = {
 
 export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
   const scrollEndRef = useRef<HTMLDivElement>(null);
+  const [isRegistrationOpen, setIsRegistrationOpen] = useState(false);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
   const isSidebarOpen = useAppStore((state) => state.isSidebarOpen);
   const activeTenant = useAuthStore((state) => state.activeTenant);
@@ -126,6 +133,19 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
   }, [submitUiInteraction]);
 
   const isEmpty = renderItems.length === 0 && !isPeerTyping;
+
+  const handleRegistrationSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.checkValidity()) {
+      form.reportValidity();
+      return;
+    }
+
+    toast.success('Đã nhận đăng ký. TBot sẽ sớm liên hệ với bạn.');
+    form.reset();
+    setIsRegistrationOpen(false);
+  };
 
   const handleShareConversation = async () => {
     if (activeThread.messages.length === 0) {
@@ -342,6 +362,77 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
         onOpenInfo={openMessageInfo}
         onRecall={recallMessage}
       />
+
+      <div className={styles.registrationWidget}>
+        {isRegistrationOpen ? (
+          <section className={styles.registrationPanel} aria-labelledby="registration-title">
+            <button
+              type="button"
+              className={styles.registrationClose}
+              onClick={() => setIsRegistrationOpen(false)}
+              aria-label="Đóng form đăng ký"
+            >
+              <X size={20} />
+            </button>
+            <div className={styles.registrationHeading}>
+              <span className={styles.registrationHeadingIcon}><CalendarDays size={20} /></span>
+              <div>
+                <h2 id="registration-title">Đăng ký học thử</h2>
+                <p>Để lại thông tin, TBot sẽ liên hệ tư vấn lớp phù hợp.</p>
+              </div>
+            </div>
+
+            <form className={styles.registrationForm} onSubmit={handleRegistrationSubmit}>
+              <label className={styles.registrationField}>
+                <span>Họ tên con <b>*</b></span>
+                <span className={styles.registrationInputWrap}>
+                  <UserRound size={17} aria-hidden="true" />
+                  <input name="childName" required autoComplete="name" placeholder="Nhập họ tên học viên" />
+                </span>
+              </label>
+              <label className={styles.registrationField}>
+                <span>Số điện thoại <b>*</b></span>
+                <span className={styles.registrationInputWrap}>
+                  <Phone size={17} aria-hidden="true" />
+                  <input name="phone" required type="tel" autoComplete="tel" placeholder="Nhập số điện thoại" />
+                </span>
+              </label>
+              <label className={styles.registrationField}>
+                <span>Ngày sinh <b>*</b></span>
+                <span className={styles.registrationInputWrap}>
+                  <CalendarDays size={17} aria-hidden="true" />
+                  <input name="birthDate" required type="date" aria-label="Ngày sinh" />
+                </span>
+              </label>
+              <label className={styles.registrationField}>
+                <span>Yêu cầu / ghi chú <em>(không bắt buộc)</em></span>
+                <span className={`${styles.registrationInputWrap} ${styles.registrationTextareaWrap}`}>
+                  <FilePenLine size={17} aria-hidden="true" />
+                  <textarea name="note" rows={3} placeholder="Ví dụ: mong muốn lớp, khung giờ, cơ sở..." />
+                </span>
+              </label>
+              <div className={styles.registrationActions}>
+                <button type="submit" className={styles.registrationSubmit}>Gửi đăng ký</button>
+                <button type="button" className={styles.registrationCancel} onClick={() => setIsRegistrationOpen(false)}>Đóng</button>
+              </div>
+            </form>
+          </section>
+        ) : null}
+
+        <button
+          type="button"
+          className={styles.registrationLauncher}
+          onClick={() => setIsRegistrationOpen((isOpen) => !isOpen)}
+          aria-expanded={isRegistrationOpen}
+          aria-controls="registration-title"
+          aria-label={isRegistrationOpen ? 'Đóng đăng ký học thử' : 'Mở đăng ký học thử'}
+          data-open={isRegistrationOpen}
+        >
+          <span className={styles.registrationMotion}>
+            <img className={styles.registrationMascot} src={chibiRegistration} alt="" />
+          </span>
+        </button>
+      </div>
     </div>
   );
 }
