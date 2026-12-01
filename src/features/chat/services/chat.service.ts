@@ -42,6 +42,9 @@ export type AdkSseEvent =
       requestId: string;
       messageId: string;
       content: string;
+      contentBlocks?: RichChatResponse['content'];
+      catalogId?: string;
+      catalogHash?: string;
       createdAt?: string;
     }
   | { type: 'error'; requestId?: string; code?: string; error: string }
@@ -107,6 +110,11 @@ export function decodeAdkSseEnvelope(envelope: SseEnvelope): AdkSseEvent | null 
         requestId: String(parsed.requestId ?? ''),
         messageId: String(parsed.messageId ?? parsed.invocationId ?? ''),
         content: String(parsed.content ?? parsed.text ?? ''),
+        contentBlocks: Array.isArray(parsed.contentBlocks)
+          ? (parsed.contentBlocks as RichChatResponse['content'])
+          : undefined,
+        catalogId: typeof parsed.catalogId === 'string' ? parsed.catalogId : undefined,
+        catalogHash: typeof parsed.catalogHash === 'string' ? parsed.catalogHash : undefined,
         createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : undefined,
       };
     case 'tool_call':
@@ -209,13 +217,16 @@ export async function dispatchChatMessageStream(
 
   const isGuest = Boolean(payload.guestTenantId);
   const hasFile = Boolean(payload.attachmentFile) && !isGuest;
-  const url = isGuest
-    ? `${envConfig.javaApiUrl}/public/tenants/${encodeURIComponent(payload.guestTenantId ?? '')}/ai/chat/stream`
-    : hasFile
-      ? `${envConfig.javaApiUrl}/ai/chat/upload/stream`
-      : `${envConfig.javaApiUrl}/ai/chat/stream`;
+  const url = hasFile
+    ? `${envConfig.agentApiUrl}/api/v1/agent/chat/upload/stream`
+    : `${envConfig.agentApiUrl}/api/v1/agent/chat/stream`;
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    'X-Tenant-Id': payload.guestTenantId || payload.tenantId || envConfig.defaultTenantId,
+    'X-User-Id': isGuest
+      ? `guest-${payload.sessionId || payload.conversationId || 'visitor'}`
+      : payload.senderId,
+  };
 
   if (!isGuest && payload.accessToken) {
     headers.Authorization = `Bearer ${payload.accessToken}`;
@@ -244,38 +255,6 @@ export async function dispatchChatMessageStream(
   }
 
   try {
-    if (!hasFile) {
-      const jsonUrl = isGuest
-        ? `${envConfig.javaApiUrl}/public/tenants/${encodeURIComponent(payload.guestTenantId ?? '')}/ai/chat`
-        : `${envConfig.javaApiUrl}/ai/chat`;
-      const response = await fetch(jsonUrl, {
-        method: 'POST', headers, signal,
-        body: JSON.stringify({
-          message: payload.text, sessionId: payload.sessionId,
-          conversationId: payload.conversationId, clientMessageId: payload.clientMessageId,
-          capabilities,
-        }),
-      });
-      if (!response.ok) throw new Error(`A2UI chat failed (${response.status})`);
-      const rich = richResponseSchema.parse(await response.json());
-      if (rich.catalogId && rich.catalogId !== TBOT_CATALOG_ID) throw new Error('A2UI catalog mismatch');
-      markAccepted();
-      callbacks.onSessionBound(rich.sessionId);
-      callbacks.onPeerTyping(false);
-      callbacks.onPeerStatus('COMPLETED', '');
-      sequenceCounter += 1;
-      const now = Date.now();
-      callbacks.onPeerMessage({
-        id: rich.messageId, clientMessageId: rich.messageId,
-        conversationId: payload.conversationId, senderId: peer.id, sender: 'peer',
-        sequenceNo: sequenceCounter, type: 'text',
-        text: rich.content.filter((block) => block.type === 'markdown').map((block) => block.text).join('\n\n'),
-        contentBlocks: rich.content,
-        catalogId: rich.catalogId ?? undefined, catalogHash: rich.catalogHash ?? undefined,
-        timestamp: formatChatTime(new Date(now)), createdAt: now,
-      });
-      return;
-    }
     const stream = streamSseEvents<AdkSseEvent>({
       url,
       method: 'POST',
@@ -322,6 +301,9 @@ export async function dispatchChatMessageStream(
             sequenceNo: replySeq,
             type: 'text',
             text: event.content,
+            contentBlocks: event.contentBlocks,
+            catalogId: event.catalogId,
+            catalogHash: event.catalogHash,
             timestamp: formatChatTime(new Date(createdAtMs)),
             createdAt: createdAtMs,
           });
@@ -394,6 +376,8 @@ export type A2uiActionDispatch = {
   conversationId: string;
   accessToken?: string | null;
   guestTenantId?: string | null;
+  tenantId?: string | null;
+  userId?: string | null;
   signal?: AbortSignal;
 };
 
@@ -402,10 +386,14 @@ export async function dispatchA2uiAction(input: A2uiActionDispatch): Promise<Ric
     throw new Error('Component does not declare a server action');
   }
   const isGuest = Boolean(input.guestTenantId);
-  const url = isGuest
-    ? `${envConfig.javaApiUrl}/public/tenants/${encodeURIComponent(input.guestTenantId ?? '')}/ai/chat/actions`
-    : `${envConfig.javaApiUrl}/ai/chat/actions`;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const url = `${envConfig.agentApiUrl}/api/v1/agent/actions`;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Tenant-Id': input.guestTenantId || input.tenantId || envConfig.defaultTenantId,
+    'X-User-Id': isGuest
+      ? `guest-${input.sessionId || input.conversationId || 'visitor'}`
+      : (input.userId || 'user'),
+  };
   if (!isGuest && input.accessToken) headers.Authorization = `Bearer ${input.accessToken}`;
   const response = await fetch(url, {
     method: 'POST', headers, signal: input.signal,

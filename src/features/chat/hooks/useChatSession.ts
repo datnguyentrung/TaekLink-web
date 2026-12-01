@@ -312,6 +312,8 @@ export function useChatSession(options: ChatSessionOptions = {}) {
         event, sessionId: activeThread.sessionId,
         conversationId: `conv-${activeThread.id}`, accessToken,
         guestTenantId: options.guestTenantId,
+        tenantId: effectiveTenantId,
+        userId: effectiveUserId,
       });
       const now = Date.now();
       appendMessage(activeThread.id, {
