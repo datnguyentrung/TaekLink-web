@@ -14,6 +14,7 @@ import {
 } from '@/features/auth';
 import { useAppStore } from '@/stores/app.store';
 import { useThemeStore } from '@/stores/theme.store';
+import { ExploreModal } from '@/features/explore/ExploreModal';
 
 export function GlobalSettingsAndProfileModals() {
   const navigate = useNavigate();
@@ -34,6 +35,7 @@ export function GlobalSettingsAndProfileModals() {
 
   return (
     <>
+      <ExploreModal />
       <Modal
         isOpen={isSettingsOpen}
         title="Cài đặt hệ thống & Kết nối Backend"

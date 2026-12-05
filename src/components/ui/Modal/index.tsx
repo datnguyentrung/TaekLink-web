@@ -7,9 +7,10 @@ export type ModalProps = {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  size?: 'md' | 'lg';
 };
 
-export function Modal({ isOpen, title, onClose, children }: ModalProps) {
+export function Modal({ isOpen, title, onClose, children, size = 'md' }: ModalProps) {
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -29,7 +30,11 @@ export function Modal({ isOpen, title, onClose, children }: ModalProps) {
       aria-label={title}
       onClick={onClose}
     >
-      <div className={styles.modalPanel} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={styles.modalPanel}
+        style={size === 'lg' ? { maxWidth: 820, width: 'min(820px, 94vw)' } : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className={styles.modalHeader}>
           <h2 className={styles.modalTitle}>{title}</h2>
           <button

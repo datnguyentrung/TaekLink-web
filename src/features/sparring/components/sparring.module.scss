@@ -1,0 +1,689 @@
+.lobbyPage {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas, #fafafc);
+  color: var(--text-primary, #111827);
+}
+
+.lobbyHeader {
+  height: 56px;
+  background: #a21d22;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+
+.lobbyHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.22);
+  }
+}
+
+.lobbyHeaderTitle {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+}
+
+.lobbyBody {
+  flex: 1;
+  position: relative;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lobbyMain {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 1180px;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 84px;
+  gap: 48px;
+}
+
+.lobbyColumn {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.lobbyTitle {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.lobbyBtn {
+  width: 85%;
+  height: 44px;
+  border-radius: 14px;
+  border: none;
+  background: #d5d5d5;
+  color: #111111;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+
+  &:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.lobbyDivider {
+  width: 2px;
+  height: 280px;
+  background: #999999;
+
+  @media (max-width: 900px) {
+    display: none;
+  }
+}
+
+.lobbyInput {
+  width: 100%;
+  height: 72px;
+  border-radius: 12px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  text-align: center;
+  color: #111111;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 8px;
+  outline: none;
+
+  &:focus {
+    border-color: #d71113;
+  }
+}
+
+.lobbyJoinBtn {
+  width: 85%;
+  min-height: 60px;
+  border-radius: 12px;
+  border: none;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+}
+
+.lobbyError {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #d71113;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* ==================== SPARRING ROOM ==================== */
+
+.roomPage {
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  user-select: none;
+  position: relative;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.roomHeader {
+  align-self: stretch;
+  background: #1c1c1e;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.roomHeaderLeft,
+.roomHeaderRight {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.roomHeaderIconBtn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+
+  &:hover {
+    opacity: 0.85;
+  }
+}
+
+.roomCodeBadge {
+  border-color: #ffffff;
+  border-style: solid;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.roomCodeText {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.matchScoreBadge {
+  position: absolute;
+  background: #ffe500;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  z-index: 10;
+}
+
+.matchScoreRed {
+  color: rgba(255, 29, 29, 0.94);
+  font-weight: 900;
+}
+
+.matchScoreDash {
+  color: #000000;
+  font-weight: 900;
+}
+
+.matchScoreBlue {
+  color: rgb(24, 24, 212);
+  font-weight: 900;
+}
+
+.canvasContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+}
+
+.roundHeader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.roundText {
+  color: #000000;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.clockBox {
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.clockPaused {
+  background: rgb(211, 211, 211);
+}
+
+.clockRunning {
+  background: #facc15;
+}
+
+.clockText {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.clockTextPaused {
+  color: #000000;
+}
+
+.clockTextRunning {
+  color: #000000;
+}
+
+.arenaContainer {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.teamColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.teamLabelBtn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.teamLabel {
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.redLabel {
+  color: rgba(255, 29, 29, 0.94);
+}
+
+.blueLabel {
+  color: rgb(24, 24, 212);
+}
+
+.teamNameInput {
+  border: 2px solid #9ca3af;
+  border-radius: 8px;
+  background: #ffffff;
+  text-align: center;
+  font-weight: 800;
+  outline: none;
+}
+
+.scoreCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.redScoreCard {
+  background: rgba(255, 29, 29, 0.94);
+}
+
+.blueScoreCard {
+  background: rgb(24, 24, 212);
+}
+
+.scoreNumber {
+  color: #ffffff;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.penaltyContainer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.penaltyBar {
+  background: rgb(211, 211, 211);
+}
+
+.penaltyCountBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.penaltyCountText {
+  color: #000000;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.middleController {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+}
+
+.controlSection {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dualControlSection {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.halfControl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.controlHeader {
+  color: #000000;
+  font-weight: 800;
+}
+
+.controlRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.circleBtn {
+  background: rgb(211, 211, 211);
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  &:hover {
+    background: #c0c0c0;
+  }
+}
+
+.valueBox {
+  background: rgb(211, 211, 211);
+  border: none;
+  border-radius: 8px;
+  text-align: center;
+  color: #000000;
+  font-weight: 800;
+  outline: none;
+}
+
+.footer {
+  align-self: stretch;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.footerLeft,
+.footerCenter,
+.footerRight {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.footerIconBtn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewToggleBtn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.toggleTrack {
+  display: flex;
+  align-items: center;
+}
+
+.toggleThumb {
+  display: block;
+}
+
+.footerActionBtn {
+  background: #e5e7eb;
+  border: none;
+  cursor: pointer;
+  color: #111827;
+  font-weight: 700;
+
+  &:hover {
+    background: #d1d5db;
+  }
+}
+
+.displayBottomCenter {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.errorToast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #dc2626;
+  color: #ffffff;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 60;
+}
+
+/* ==================== SETTINGS MODAL ==================== */
+
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modalContent {
+  width: min(640px, 94vw);
+  max-height: 88vh;
+  background: #ffffff;
+  color: #111827;
+  border-radius: 16px;
+  padding: 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.settingSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionHeader {
+  font-size: 13px;
+  font-weight: 800;
+  color: #6b7280;
+  letter-spacing: 0.6px;
+}
+
+.settingRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.checkboxRow,
+.checkboxWithStepRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.checkbox {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid #9ca3af;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.checkboxActive {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.stepControls {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  background: #f3f4f6;
+  color: #111827;
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    background: #e5e7eb;
+  }
+}
+
+.stepVal {
+  min-width: 44px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.settingLabel {
+  font-size: 14px;
+  color: #111827;
+}
+
+.modalActions {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.cancelBtn {
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.saveBtn {
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: #16a34a;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}

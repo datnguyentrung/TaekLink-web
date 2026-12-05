@@ -4,19 +4,18 @@ import {
   ChevronRight,
   CircleUserRound,
   Clock,
+  Compass,
   LifeBuoy,
   LogIn,
   LogOut,
   Repeat,
   Settings,
-  Sparkles,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/Avatar';
 import { ROUTES, tenantRoutes } from '@/constants/route.constants';
-import { useCompletedKnowledgeForms } from '@/features/knowledge/stores/knowledge-progress.store';
 import { useAppStore } from '@/stores/app.store';
 import { useLogoutMutation } from '../queries/auth.mutations';
 import {
@@ -38,8 +37,7 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
   const activeTenant = useAuthStore((state) => state.activeTenant);
   const setSettingsModalOpen = useAppStore((state) => state.setSettingsModalOpen);
   const setProfileModalOpen = useAppStore((state) => state.setProfileModalOpen);
-  const completedForms = useCompletedKnowledgeForms();
-  const completedCount = Object.values(completedForms).filter(Boolean).length;
+  const setExploreModalOpen = useAppStore((state) => state.setExploreModalOpen);
 
   const logoutMutation = useLogoutMutation();
 
@@ -74,9 +72,9 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
     navigate(ROUTES.LOGIN);
   };
 
-  const handleGoKnowledge = () => {
+  const handleOpenExplore = () => {
     setIsOpen(false);
-    navigate(tenantPath ? tenantRoutes.knowledgeCatalog(tenantPath) : ROUTES.LOGIN);
+    setExploreModalOpen(true);
   };
 
   const handleSwitchContext = () => {
@@ -170,22 +168,11 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
               type="button"
               role="menuitem"
               className={clsx(styles.menuItem, styles.menuItemHighlight)}
-              onClick={handleGoKnowledge}
+              onClick={handleOpenExplore}
             >
               <span className={styles.menuItemLeft}>
-                <Sparkles size={18} className={styles.menuIcon} />
-                <span>Bổ sung tri thức trung tâm</span>
-              </span>
-              <span
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  padding: '2px 7px',
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(255,255,255,0.14)',
-                }}
-              >
-                {completedCount}/9
+                <Compass size={18} className={styles.menuIcon} />
+                <span>Khám phá</span>
               </span>
             </button>
 

@@ -9,6 +9,12 @@ export const ROUTES = {
   TENANT_KNOWLEDGE_FORM: '/:tenantPath/knowledge/forms/:formType',
   TENANT_KNOWLEDGE_WORKBENCH: '/:tenantPath/knowledge/workbench',
   TENANT_SETTINGS: '/:tenantPath/settings',
+  TKD: '/tkd',
+  TKD_ROOM: (roomCode: string) => `/tkd/${roomCode}`,
+  TKD_PRACTICE: '/tkd/practice',
+  TKD_PRACTICE_ROOM: (roomCode: string) => `/tkd/practice/${roomCode}`,
+  PRACTICE: '/practice',
+  PRACTICE_ROOM: (roomCode: string) => `/practice/${roomCode}`,
   NOT_FOUND: '*',
 } as const;
 

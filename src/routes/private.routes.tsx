@@ -7,10 +7,62 @@ import NotFoundPage from '@/pages/errors/NotFoundPage';
 import KnowledgeCatalogPage from '@/pages/knowledge/KnowledgeCatalogPage';
 import KnowledgeFormPage from '@/pages/knowledge/KnowledgeFormPage';
 import KnowledgeWorkbenchPage from '@/pages/knowledge/KnowledgeWorkbenchPage';
+import { SparringLobby } from '@/features/sparring/components/SparringLobby';
+import { SparringRoom } from '@/features/sparring/components/SparringRoom';
+import { PracticeLobby } from '@/features/sparring-practice/components/PracticeLobby';
+import { PracticeRoom } from '@/features/sparring-practice/components/PracticeRoom';
 import { AuthGuard } from './guards/AuthGuard';
 import { TenantPathGate } from './guards/TenantPathGate';
 
 export const privateRoutes: RouteObject[] = [
+  {
+    path: '/tkd',
+    element: (
+      <AuthGuard requireAuth>
+        <SparringLobby />
+      </AuthGuard>
+    ),
+  },
+  {
+    path: '/tkd/practice',
+    element: (
+      <AuthGuard requireAuth>
+        <PracticeLobby />
+      </AuthGuard>
+    ),
+  },
+  {
+    path: '/tkd/practice/:roomCode',
+    element: (
+      <AuthGuard requireAuth>
+        <PracticeRoom />
+      </AuthGuard>
+    ),
+  },
+  {
+    path: '/tkd/:roomCode',
+    element: (
+      <AuthGuard requireAuth>
+        <SparringRoom />
+      </AuthGuard>
+    ),
+  },
+  {
+    path: '/practice',
+    element: (
+      <AuthGuard requireAuth>
+        <PracticeLobby />
+      </AuthGuard>
+    ),
+  },
+  {
+    path: '/practice/:roomCode',
+    element: (
+      <AuthGuard requireAuth>
+        <PracticeRoom />
+      </AuthGuard>
+    ),
+  },
   {
     path: ROUTES.TENANT_ROOT,
     element: <TenantPathGate />,

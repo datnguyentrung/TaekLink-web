@@ -1,0 +1,427 @@
+.lobbyPage {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas, #fafafc);
+  color: var(--text-primary, #111827);
+}
+
+.header {
+  height: 60px;
+  background: #a21d22;
+  color: #ffffff;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+}
+
+.headerTitle {
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.lobbyCenter {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.lobbyCard {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #ffffff;
+  color: #111827;
+  padding: 28px;
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.input {
+  height: 44px;
+  border: 1px solid #cacccd;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 15px;
+  color: #111827;
+  background: #ffffff;
+  outline: none;
+
+  &:focus {
+    border-color: #d71113;
+  }
+}
+
+.createBtn {
+  background: #d71113;
+  color: #ffffff;
+  padding: 14px;
+  border: none;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+  margin-top: 4px;
+
+  &:hover {
+    opacity: 0.92;
+  }
+}
+
+.joinBtn {
+  background: #e6e6e6;
+  color: #111827;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: #d4d4d8;
+  }
+}
+
+.error {
+  color: #d71113;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* ==================== PRACTICE ROOM ==================== */
+
+.roomPage {
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas, #fafafc);
+  color: var(--text-primary, #111827);
+}
+
+.statusBadge {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.6px;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  padding: 24px;
+  gap: 24px;
+
+  @media (max-width: 900px) {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+}
+
+.videoStage {
+  flex: 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.videoFrame {
+  background: #111111;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.videoFrameFallback {
+  width: 100%;
+  height: 100%;
+}
+
+.videoPlayer {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.emptyVideoText {
+  color: #ffffff;
+  font-size: 15px;
+}
+
+.countdownOverlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px;
+  text-align: center;
+}
+
+.countdownEyebrow {
+  color: #fca5a5;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.countdownRing {
+  width: 112px;
+  height: 112px;
+  border-radius: 56px;
+  border: 4px solid #facc15;
+  background: rgba(250, 204, 21, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.countdownDigit {
+  color: #ffffff;
+  font-size: 54px;
+  font-weight: 900;
+}
+
+.countdownSubtext {
+  color: #e5e7eb;
+  font-size: 14px;
+}
+
+.finishedOverlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.76);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.finishedCard {
+  background: #ffffff;
+  color: #111827;
+  border-radius: 16px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-width: 280px;
+}
+
+.finishedBadge {
+  background: #fef3c7;
+  color: #b45309;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.finishedTitle {
+  font-size: 22px;
+  font-weight: 900;
+  margin: 0;
+}
+
+.finishedScoreRow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+
+.scoreBox {
+  min-width: 84px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #ffffff;
+}
+
+.redScoreBox {
+  background: #dc2626;
+}
+
+.blueScoreBox {
+  background: #2563eb;
+}
+
+.scoreSideLabel {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.scoreBoxValue {
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.scoreDash {
+  font-size: 24px;
+  font-weight: 800;
+  color: #6b7280;
+}
+
+.panel {
+  flex: 1;
+  min-width: 290px;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.scoreHeaderCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scoreTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.panelFinishedPill {
+  align-self: flex-start;
+  background: #fef3c7;
+  color: #b45309;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.metaText {
+  margin: 0;
+  font-size: 14px;
+  color: #4b5563;
+}
+
+.judges {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.judge {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.online {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.offline {
+  background: #f3f4f6;
+  color: #6b7280;
+  border: 1px solid #e5e7eb;
+}
+
+.actionBtn {
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  color: #111827;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: #f3f4f6;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.startBtn {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: none;
+  background: #16a34a;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    opacity: 0.92;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
