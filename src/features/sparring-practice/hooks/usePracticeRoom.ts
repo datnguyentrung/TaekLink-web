@@ -23,7 +23,11 @@ export function usePracticeRoom(roomCode: string, role: 'judge' | 'operator' = '
     const socketClient = client.current;
     const unsubscribe = socketClient.subscribe((event) => {
       if (event.type === 'snapshot') {
-        setSynced({ snapshot: event.data.snapshot, receivedAt: performance.now() });
+        setSynced(previous => {
+          const next = event.data.snapshot;
+          if ((next.timelineVersion ?? 0) < (previous.snapshot.timelineVersion ?? 0)) return previous;
+          return { snapshot: next, receivedAt: performance.now() };
+        });
         setError(null);
         setConnecting(false);
       } else {

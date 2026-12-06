@@ -48,6 +48,10 @@ const RECOVERY_STATUS_LABELS: Record<KnowledgeFormRecoverySource, string | null>
 
 export function KnowledgeFormView({ formType }: { formType: string }) {
   const navigate = useNavigate();
+  const { tenantPath = '' } = useParams<{ tenantPath: string }>();
+  const catalogPath = tenantPath ? tenantRoutes.knowledgeCatalog(tenantPath) : ROUTES.LOGIN;
+  const formPath = tenantPath ? tenantRoutes.knowledgeForm(tenantPath, formType) : ROUTES.LOGIN;
+  const workbenchPath = tenantPath ? tenantRoutes.knowledgeWorkbench(tenantPath) : ROUTES.LOGIN;
   const [searchParams] = useSearchParams();
   const editingItemId = searchParams.get('itemId')?.trim() || null;
   const isCreateMode = searchParams.get('mode') === 'create';
@@ -186,8 +190,6 @@ export function KnowledgeFormView({ formType }: { formType: string }) {
     ) {
       return;
     }
-    const { tenantPath = '' } = useParams<{ tenantPath: string }>();
-    const catalogPath = tenantPath ? tenantRoutes.knowledgeCatalog(tenantPath) : ROUTES.LOGIN;
     navigate(catalogPath);
   };
 
@@ -224,7 +226,7 @@ export function KnowledgeFormView({ formType }: { formType: string }) {
           title="Không tìm thấy biểu mẫu tri thức"
           description="Loại biểu mẫu bạn truy cập không nằm trong 9 biểu mẫu chuẩn của TaekLink."
           action={
-            <Button onClick={() => navigate(ROUTES.ROOT)}>
+            <Button onClick={() => navigate(catalogPath)}>
               Quay lại Danh mục 9 Form
             </Button>
           }
@@ -237,11 +239,11 @@ export function KnowledgeFormView({ formType }: { formType: string }) {
     return (
       <KnowledgeFormListPanel
         formType={meta.id}
-        onAddNew={() => navigate(`/knowledge/forms/${meta.id}?mode=create`)}
+        onAddNew={() => navigate(`${formPath}?mode=create`)}
         onSelectItem={(id) =>
-          navigate(`/knowledge/forms/${meta.id}?itemId=${encodeURIComponent(id)}`)
+          navigate(`${formPath}?itemId=${encodeURIComponent(id)}`)
         }
-        onBack={() => navigate(ROUTES.ROOT)}
+        onBack={() => navigate(catalogPath)}
       />
     );
   }
@@ -281,15 +283,15 @@ export function KnowledgeFormView({ formType }: { formType: string }) {
             title={meta.title}
             status={record.status}
             clickable={meta.entryMode === 'collection'}
-            onOpenWorkbench={() => navigate(ROUTES.ROOT)}
+            onOpenWorkbench={() => navigate(workbenchPath)}
           />
         ),
         { duration: Infinity },
       );
       if (meta.entryMode === 'singleton') {
-        navigate(ROUTES.ROOT);
+        navigate(catalogPath);
       } else {
-        navigate(`/knowledge/forms/${meta.id}`);
+        navigate(formPath);
       }
     } catch (error) {
       toast.error(

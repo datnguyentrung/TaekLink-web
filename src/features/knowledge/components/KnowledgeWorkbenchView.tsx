@@ -2,13 +2,13 @@ import * as Dialog from '@radix-ui/react-dialog';
 import clsx from 'clsx';
 import { ExternalLink, FileUp, Pencil, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
-import { ROUTES } from '@/constants/route.constants';
+import { ROUTES, tenantRoutes } from '@/constants/route.constants';
 import { normalizeHttpError } from '@/services/http/http.error';
 import { knowledgeApi } from '../api/knowledge.api';
 import { KNOWLEDGE_FORM_BY_ID } from '../constants/knowledge.constants';
@@ -108,6 +108,8 @@ function hasRetryablePublishError(item: KnowledgeItemRecord): boolean {
 
 export function KnowledgeWorkbenchView() {
   const navigate = useNavigate();
+  const { tenantPath = '' } = useParams<{ tenantPath: string }>();
+  const catalogPath = tenantPath ? tenantRoutes.knowledgeCatalog(tenantPath) : ROUTES.LOGIN;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [items, setItems] = useState<KnowledgeItemRecord[]>([]);
@@ -234,12 +236,12 @@ export function KnowledgeWorkbenchView() {
         <PageHeader
           title="Quản trị & Duyệt Tri thức"
           subtitle="Soạn thảo tự do, thêm FAQ, tải tài liệu (.docx, .md) và theo dõi tiến trình công bố lên Neo4j GraphRAG."
-          onBack={() => navigate(ROUTES.ROOT)}
+          onBack={() => navigate(catalogPath)}
           actions={
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => navigate(ROUTES.ROOT)}
+              onClick={() => navigate(catalogPath)}
             >
               Về 9 Form chuẩn
             </Button>
@@ -541,7 +543,7 @@ export function KnowledgeWorkbenchView() {
                     onClick={() => {
                       const formType = selectedItem.form_type as string;
                       setSelectedItem(null);
-                      navigate(`/knowledge/forms/${formType}`);
+                      navigate(tenantPath ? tenantRoutes.knowledgeForm(tenantPath, formType) : ROUTES.LOGIN);
                     }}
                   >
                     Chi tiết
@@ -558,7 +560,9 @@ export function KnowledgeWorkbenchView() {
                       const formType = selectedItem.form_type as string;
                       const id = selectedItem.item_id;
                       setSelectedItem(null);
-                      navigate(`/knowledge/forms/${formType}?itemId=${encodeURIComponent(id)}`);
+                      navigate(tenantPath
+                        ? `${tenantRoutes.knowledgeForm(tenantPath, formType)}?itemId=${encodeURIComponent(id)}`
+                        : ROUTES.LOGIN);
                     }}
                   >
                     Sửa

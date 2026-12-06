@@ -8,6 +8,7 @@ export type PracticeStatus =
   | 'CLOSED';
 
 export type PracticeSnapshot = {
+  timelineVersion?: number;
   roomCode: string;
   maximumJudges: number;
   consensusJudges: number;

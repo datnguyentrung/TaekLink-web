@@ -14,8 +14,6 @@ import {
 import { usePracticeRoom } from '../hooks/usePracticeRoom';
 import styles from './practice.module.scss';
 
-/** Bỏ qua sự kiện media do chính code đồng bộ gây ra (seek/pause/play) trong khoảng này. */
-const PROGRAMMATIC_GUARD_MS = 600;
 /** Gộp chuỗi sự kiện seeked khi người dùng kéo thanh tua thành một lệnh seek. */
 const USER_SEEK_DEBOUNCE_MS = 150;
 
@@ -24,6 +22,7 @@ function PracticeVideo({
   status,
   mediaOffsetMs,
   receivedAt,
+  timelineVersion,
   operator,
   send,
   onFinished,
@@ -33,26 +32,28 @@ function PracticeVideo({
   status: PracticeStatus;
   mediaOffsetMs: number;
   receivedAt: number;
+  timelineVersion?: number;
   operator: boolean;
   send: (command: PracticeCommand) => void;
   onFinished: () => void;
   onAspectRatioChange: (aspectRatio: number) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const guardUntilRef = useRef(0);
+  const programmaticPause = useRef(false);
+  const programmaticPlay = useRef(false);
+  const programmaticSeek = useRef<number | null>(null);
+  const appliedVersion = useRef<number | undefined>(undefined);
+  const pendingAlignment = useRef(true);
+  const localSeek = useRef<{ version: number | undefined; until: number } | null>(null);
   const lastSeekAtRef = useRef(0);
   const syncRateRef = useRef(1);
   const seekTimerRef = useRef<number | null>(null);
   // Giá trị mới nhất cho event handler/interval, tránh closure cũ.
-  const latestRef = useRef({ status, mediaOffsetMs, receivedAt, operator, send });
+  const latestRef = useRef({ status, mediaOffsetMs, receivedAt, timelineVersion, operator, send });
 
   useEffect(() => {
-    latestRef.current = { status, mediaOffsetMs, receivedAt, operator, send };
-  }, [status, mediaOffsetMs, receivedAt, operator, send]);
-
-  const guard = useCallback(() => {
-    guardUntilRef.current = performance.now() + PROGRAMMATIC_GUARD_MS;
-  }, []);
+    latestRef.current = { status, mediaOffsetMs, receivedAt, timelineVersion, operator, send };
+  }, [status, mediaOffsetMs, receivedAt, timelineVersion, operator, send]);
 
   const setSyncRate = useCallback((rate: number) => {
     syncRateRef.current = rate;
@@ -65,69 +66,59 @@ function PracticeVideo({
     (positionMs: number) => {
       const el = videoRef.current;
       if (!el) return;
-      guard();
+      programmaticSeek.current = Math.max(0, positionMs) / 1000;
       lastSeekAtRef.current = performance.now();
       el.currentTime = Math.max(0, positionMs) / 1000;
     },
-    [guard],
+    [],
   );
 
-  const expectedNow = () => {
-    const l = latestRef.current;
-    return expectedPositionMs(l.status, l.mediaOffsetMs, l.receivedAt, performance.now());
-  };
-
-  // Mỗi snapshot: đưa video về đúng trạng thái + vị trí mà server công bố.
-  useEffect(() => {
+  const syncVideo = useCallback(() => {
     const el = videoRef.current;
     if (!el) return;
-    const target = expectedPositionMs(status, mediaOffsetMs, receivedAt, performance.now());
-    const sinceSeek = performance.now() - lastSeekAtRef.current;
-
-    if (status === 'RUNNING') {
-      // Video đã hết thì không play lại (play() trên video ended sẽ quay về 0:00).
-      if (el.ended) return;
-      // Lần bắt đầu chạy (đang paused) luôn căn lại; đang chạy thì chỉ sửa khi lệch quá ngưỡng.
-      if (!el.seeking && shouldReseek(el.currentTime * 1000, target, sinceSeek, el.paused)) {
-        setSyncRate(1);
-        seekTo(target);
-      } else if (!el.seeking && !el.paused && el.readyState >= 3) {
-        setSyncRate(syncPlaybackRate(el.currentTime * 1000, target));
-      }
-      if (el.paused) {
-        guard();
-        void el.play().catch(() => {});
-      }
-      return;
+    const l = latestRef.current;
+    if (l.timelineVersion !== appliedVersion.current) {
+      appliedVersion.current = l.timelineVersion;
+      pendingAlignment.current = true;
     }
-
-    guard();
-    setSyncRate(1);
-    if (!el.paused) el.pause();
-    if (status !== 'FINISHED' && status !== 'CLOSED') {
-      // Dừng/tua khi chưa chạy: khớp tuyệt đối với vị trí server, ngưỡng nhỏ hơn.
+    if (localSeek.current) {
+      if (localSeek.current.version === l.timelineVersion && performance.now() < localSeek.current.until) return;
+      localSeek.current = null;
+    }
+    const target = expectedPositionMs(l.status, l.mediaOffsetMs, l.receivedAt, performance.now());
+    if (l.status !== 'RUNNING') {
+      setSyncRate(1);
+      if (!el.paused) { programmaticPause.current = true; el.pause(); }
+    }
+    if (el.readyState < 1 || el.seeking) return;
+    if (pendingAlignment.current) {
+      setSyncRate(1);
       if (Math.abs(el.currentTime * 1000 - target) > 50) seekTo(target);
-    }
-  }, [status, mediaOffsetMs, receivedAt, seekTo, guard, setSyncRate]);
-
-  // Giữa hai snapshot: kiểm tra trôi định kỳ (video bị buffer/khựng) và tự căn lại.
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const el = videoRef.current;
-      if (!el || latestRef.current.status !== 'RUNNING') return;
-      if (el.paused || el.ended || el.seeking || el.readyState < 3) return;
-      const target = expectedNow();
-      if (
-        shouldReseek(el.currentTime * 1000, target, performance.now() - lastSeekAtRef.current)
-      ) {
+      pendingAlignment.current = false;
+    } else if (l.status === 'RUNNING') {
+      if (el.ended || el.readyState < 3) return;
+      if (shouldReseek(el.currentTime * 1000, target, performance.now() - lastSeekAtRef.current)) {
         setSyncRate(1);
         seekTo(target);
       } else {
         setSyncRate(syncPlaybackRate(el.currentTime * 1000, target));
       }
-    }, 500);
-    return () => window.clearInterval(id);
+    }
+    if (l.status === 'RUNNING' && el.paused) {
+      programmaticPlay.current = true;
+      void el.play().catch(() => { programmaticPlay.current = false; });
+    }
   }, [seekTo, setSyncRate]);
+
+  useEffect(() => {
+    pendingAlignment.current = true;
+    programmaticSeek.current = null;
+  }, [source, status]);
+  useEffect(() => { syncVideo(); }, [status, mediaOffsetMs, receivedAt, timelineVersion, syncVideo]);
+  useEffect(() => {
+    const id = window.setInterval(syncVideo, 500);
+    return () => window.clearInterval(id);
+  }, [syncVideo]);
 
   useEffect(
     () => () => {
@@ -147,7 +138,8 @@ function PracticeVideo({
   const handlePause = () => {
     const el = videoRef.current;
     // 'pause' cũng bắn ngay trước 'ended'; đó không phải thao tác của người dùng.
-    if (!el || el.ended || performance.now() < guardUntilRef.current) return;
+    if (programmaticPause.current) { programmaticPause.current = false; return; }
+    if (!el || el.ended) return;
     const l = latestRef.current;
     if (l.operator && l.status === 'RUNNING') {
       l.send({ type: 'pause', positionMs: Math.round(el.currentTime * 1000) });
@@ -159,8 +151,9 @@ function PracticeVideo({
   const handlePlay = () => {
     const el = videoRef.current;
     const l = latestRef.current;
-    if (!el || l.status === 'RUNNING' || performance.now() < guardUntilRef.current) return;
-    guard();
+    if (programmaticPlay.current) { programmaticPlay.current = false; return; }
+    if (!el || l.status === 'RUNNING') return;
+    programmaticPause.current = true;
     el.pause();
     if (!l.operator) return;
     if (l.status === 'WAITING') l.send({ type: 'start' });
@@ -170,7 +163,11 @@ function PracticeVideo({
   // Operator tua tới/lùi -> mọi thiết bị nhảy tới cùng vị trí (kéo thanh tua được gộp lại).
   const handleSeeked = () => {
     const el = videoRef.current;
-    if (!el || performance.now() < guardUntilRef.current) return;
+    if (!el) return;
+    const expected = programmaticSeek.current;
+    programmaticSeek.current = null;
+    if (expected !== null && Math.abs(el.currentTime - expected) < 0.05) return;
+    localSeek.current = { version: latestRef.current.timelineVersion, until: performance.now() + 5000 };
     const l = latestRef.current;
     if (!l.operator) return;
     if (l.status !== 'RUNNING' && l.status !== 'PAUSED' && l.status !== 'WAITING') return;
@@ -192,7 +189,14 @@ function PracticeVideo({
       playsInline
       onPause={handlePause}
       onPlay={handlePlay}
+      onSeeking={() => {
+        const el = videoRef.current;
+        if (el && (programmaticSeek.current === null || Math.abs(el.currentTime - programmaticSeek.current) > 0.05)) {
+          localSeek.current = { version: latestRef.current.timelineVersion, until: performance.now() + 5000 };
+        }
+      }}
       onSeeked={handleSeeked}
+      onCanPlay={syncVideo}
       // Chỉ cho phép tốc độ bù trôi do bộ đồng bộ chọn.
       onRateChange={(e) => {
         if (e.currentTarget.playbackRate !== syncRateRef.current) {
@@ -200,7 +204,6 @@ function PracticeVideo({
         }
       }}
       onEnded={() => {
-        guard();
         videoRef.current?.pause();
         onFinished();
       }}
@@ -356,6 +359,7 @@ export function PracticeRoom() {
                 status={snapshot.status}
                 mediaOffsetMs={snapshot.mediaOffsetMs}
                 receivedAt={receivedAt}
+                timelineVersion={snapshot.timelineVersion}
                 operator={operator}
                 send={send}
                 onFinished={finishVideo}
