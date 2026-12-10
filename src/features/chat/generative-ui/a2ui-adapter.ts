@@ -76,7 +76,12 @@ export function adaptA2uiMessages(messages: Record<string, unknown>[], messageId
         }
         props[key] = resolve(value);
       });
-      const action = actionMetadata(source);
+      const binding = source.value as Record<string, unknown> | undefined;
+      if (binding && typeof binding['@path'] === 'string') {
+        props.__a2uiFieldKey = binding['@path'].split('/').at(-1);
+        props.defaultValue = resolve(source.value) ?? '';
+      }
+      const action = actionMetadata({ action: source.action });
       props.__a2uiSurfaceId = surfaceId;
       if (action) {
         props.__a2uiActionName = action.name;

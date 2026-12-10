@@ -241,6 +241,7 @@ export async function dispatchChatMessageStream(
       formData.append('session_id', payload.sessionId);
     }
     formData.append('stream_tokens', 'false');
+    formData.append('capabilities', JSON.stringify(capabilities));
     formData.append('files', payload.attachmentFile);
     body = formData;
   } else {
@@ -251,6 +252,8 @@ export async function dispatchChatMessageStream(
       session_id: payload.sessionId,
       attachments: [],
       stream_tokens: false,
+      capabilities,
+      referralJourneyToken: new URLSearchParams(window.location.search).get('referralJourneyToken'),
     });
   }
 
@@ -409,8 +412,26 @@ export async function dispatchA2uiAction(input: A2uiActionDispatch): Promise<Ric
       },
     }),
   });
-  if (!response.ok) throw new Error(`A2UI action failed (${response.status})`);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+    const detail = z.object({ message: z.string(), fieldErrors: z.record(z.string(), z.string()) }).safeParse(body?.detail);
+    if (detail.success) throw Object.assign(new Error(detail.data.message), { fieldErrors: detail.data.fieldErrors });
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Không gửi được tương tác (${response.status}).`);
+  }
   const parsed = richResponseSchema.parse(await response.json());
   if (parsed.catalogId !== TBOT_CATALOG_ID) throw new Error('A2UI catalog mismatch');
   return parsed;
+}
+
+export async function syncInteractionLifecycle(input: Omit<A2uiActionDispatch, 'event'>): Promise<void> {
+  const response = await fetch(`${envConfig.agentApiUrl}/api/v1/agent/interactions?session_id=${encodeURIComponent(input.sessionId)}`, {
+    headers: {
+      'X-Tenant-Id': input.guestTenantId || input.tenantId || envConfig.defaultTenantId,
+      'X-User-Id': input.userId || 'guest-anonymous',
+      ...(!input.guestTenantId && input.accessToken ? { Authorization: `Bearer ${input.accessToken}` } : {}),
+    }, signal: input.signal,
+  });
+  if (!response.ok) return;
+  const body = z.object({ interactions: z.array(z.object({ surfaceId: z.string(), status: z.string() }).passthrough()) }).parse(await response.json());
+  window.dispatchEvent(new CustomEvent('tbot:a2ui:lifecycle', { detail: body.interactions }));
 }

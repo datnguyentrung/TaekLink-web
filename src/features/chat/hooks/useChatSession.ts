@@ -8,7 +8,7 @@ import {
 import { formatChatTime } from '@/utils/date.utils';
 import { readFileAsDataUrl } from '@/utils/file.utils';
 import { TBOT_PEER } from '../constants/chat.constants';
-import { dispatchA2uiAction, dispatchChatMessageStream } from '../services/chat.service';
+import { dispatchA2uiAction, dispatchChatMessageStream, syncInteractionLifecycle } from '../services/chat.service';
 import type { InteractionEvent } from '../generative-ui/types';
 import { useChatStore } from '../stores/chat.store';
 import type {
@@ -54,6 +54,19 @@ export function useChatSession(options: ChatSessionOptions = {}) {
     () => threads.find((t) => t.id === activeThreadId) ?? threads[0],
     [threads, activeThreadId],
   );
+
+  useEffect(() => {
+    if (!activeThread.sessionId || !activeThread.messages.some(message => message.contentBlocks?.some(block => block.type === 'a2ui'))) return;
+    const controller = new AbortController();
+    const sync = () => void syncInteractionLifecycle({
+      sessionId: activeThread.sessionId!, conversationId: activeThread.id,
+      accessToken, guestTenantId: options.guestTenantId,
+      tenantId: effectiveTenantId, userId: effectiveUserId, signal: controller.signal,
+    }).catch(() => undefined);
+    sync();
+    window.addEventListener('online', sync);
+    return () => { controller.abort(); window.removeEventListener('online', sync); };
+  }, [activeThread.sessionId, activeThread.id, activeThread.messages, accessToken, options.guestTenantId, effectiveTenantId, effectiveUserId]);
 
   const [draftText, setDraftText] = useState('');
   const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
@@ -332,7 +345,7 @@ export function useChatSession(options: ChatSessionOptions = {}) {
       setIsPeerTyping(false);
       setPeerStatusMessage(null);
     }
-  }, [accessToken, activeThread.id, activeThread.sessionId, appendMessage, options.guestTenantId]);
+  }, [accessToken, activeThread.id, activeThread.sessionId, appendMessage, options.guestTenantId, effectiveTenantId, effectiveUserId]);
 
   const renderItems = useMemo(
     () => buildChatRenderItems(activeThread.messages, activeThread.peerState),

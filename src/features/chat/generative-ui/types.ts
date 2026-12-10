@@ -19,7 +19,7 @@ export type UiNode = { id: string; type: ComponentType; props: UiProps; children
 export type UiMessage = { messageId: string; role: 'assistant' | 'user' | 'system'; schemaVersion: '1.0'; content: UiNode[] };
 export type InteractionEventType = 'change' | 'select' | 'submit' | 'click' | 'confirm' | 'cancel' | 'upload' | 'feedback';
 export type InteractionEvent = { messageId: string; componentId: string; componentType: ComponentType; eventType: InteractionEventType; value: UiValue; surfaceId?: string; actionName?: string; userMessage?: string; actionContext?: Record<string, unknown>; submittedAt?: string };
-export type RendererContext = { messageId: string; values: Record<string, UiValue>; submitted: Record<string, UiValue>; onInteraction: (event: InteractionEvent) => Promise<void> | void; renderNode: (node: UiNode, depth?: number) => ReactNode };
+export type RendererContext = { messageId: string; values: Record<string, UiValue>; submitted: Record<string, UiValue>; fieldErrors?: Record<string, string>; onInteraction: (event: InteractionEvent) => Promise<void> | void; renderNode: (node: UiNode, depth?: number) => ReactNode };
 
 export const COMPONENT_GROUPS: Record<string, ComponentType[]> = {
   'Nhập liệu': ['text_input', 'textarea', 'number_input', 'phone_input', 'email_input', 'date_picker', 'time_picker', 'date_range_picker', 'file_upload', 'image_upload'],

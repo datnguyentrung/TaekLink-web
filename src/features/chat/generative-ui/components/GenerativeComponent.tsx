@@ -16,9 +16,9 @@ function Title({ node }: { node: UiNode }) { const title = asString(node.props.t
 function Action({ node, ctx, label, value = null }: { node: UiNode; ctx: RendererContext; label?: string; value?: UiValue }) { const submitted = Object.hasOwn(ctx.submitted, node.id); return <button type="button" className={styles.primaryButton} disabled={submitted || Boolean(node.props.disabled)} onClick={() => emit(node, ctx, node.type === 'confirmation' ? 'confirm' : 'submit', value ?? ctx.values[node.id] ?? null)}>{submitted ? <><Check size={15} /> Đã gửi</> : label || asString(node.props.submitLabel || node.props.label, 'Xác nhận')}</button>; }
 function Field({ node, ctx, inputType = 'text' }: { node: UiNode; ctx: RendererContext; inputType?: string }) {
   const [value, setValue] = useState(() => asString(ctx.values[node.id] ?? node.props.defaultValue));
-  const max = asNumber(node.props.maxLength, 0); const error = node.props.required && !value ? 'Trường này là bắt buộc.' : '';
+  const max = asNumber(node.props.maxLength, 0); const error = ctx.fieldErrors?.[asString(node.props.__a2uiFieldKey)] || (node.props.required && !value ? 'Trường này là bắt buộc.' : '');
   const change = (next: string) => { setValue(next); emit(node, ctx, 'change', next); };
-  return <div className={styles.field}><Title node={node}/>{inputType === 'textarea' ? <textarea className={styles.control} rows={asNumber(node.props.rows, 3)} maxLength={max || undefined} placeholder={asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} /> : <input className={styles.control} type={inputType} min={node.props.min as number | undefined} max={node.props.max as number | undefined} step={node.props.step as number | undefined} placeholder={asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} />}{max ? <span className={styles.help}>{value.length}/{max}</span> : null}{error && <span className={styles.error}>{error}</span>}{node.props.submitLabel ? <Action node={node} ctx={ctx} value={value} /> : null}</div>;
+  return <div className={styles.field}><Title node={node}/>{inputType === 'textarea' ? <textarea aria-label={asString(node.props.label)} required={Boolean(node.props.required)} className={styles.control} rows={asNumber(node.props.rows, 3)} maxLength={max || undefined} placeholder={asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} /> : <input aria-label={asString(node.props.label)} required={Boolean(node.props.required)} className={styles.control} type={inputType} min={node.props.min as number | undefined} max={node.props.max as number | undefined} step={node.props.step as number | undefined} placeholder={asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} />}{max ? <span className={styles.help}>{value.length}/{max}</span> : null}{error && <span className={styles.error}>{error}</span>}{node.props.submitLabel ? <Action node={node} ctx={ctx} value={value} /> : null}</div>;
 }
 function Choices({ node, ctx, multiple = false, appearance = 'list' }: { node: UiNode; ctx: RendererContext; multiple?: boolean; appearance?: 'list' | 'chips' | 'cards' }) {
   const opts = options(node.props.options); const initial = ctx.values[node.id] ?? (multiple ? [] : ''); const [selected, setSelected] = useState<UiValue>(initial);
@@ -68,8 +68,33 @@ export function GenerativeComponent({ node, context: ctx }: { node: UiNode; cont
   if (node.type === 'code_block') return <CodeBlock code={asString(p.code || p.content)} language={asString(p.language)}/>;
   if (node.type === 'divider') return <hr className={styles.divider}/>;
   if (node.type === 'grid') return <div className={styles.grid}>{children}</div>;
-  if (node.type === 'section' || node.type === 'stack' || node.type === 'form' || node.type === 'multi_step_form' || node.type === 'form_field') return <section className={styles.section}><Title node={node}/>{children}{(node.type === 'form' || node.type === 'multi_step_form') && <Action node={node} ctx={ctx} value={ctx.values}/>}</section>;
+  if (node.type === 'form' || node.type === 'multi_step_form') return <BoundForm node={node} ctx={ctx}/>;
+  if (node.type === 'section' || node.type === 'stack' || node.type === 'form_field') return <section className={styles.section}><Title node={node}/>{children}</section>;
   return <div className={styles.fallback}>Component “{node.type}” đang được chuẩn bị.</div>;
+}
+function BoundForm({ node, ctx }: { node: UiNode; ctx: RendererContext }) {
+  const [error, setError] = useState('');
+  const payload: Record<string, unknown> = {};
+  let missing = false;
+  const collect = (fields: UiNode[]) => fields.forEach((field) => {
+    const key = asString(field.props.__a2uiFieldKey);
+    if (key) {
+      const raw = ctx.values[field.id] ?? field.props.defaultValue ?? '';
+      const value = field.type === 'number_input' && raw !== '' ? Number(raw) : raw;
+      payload[key] = value === '' && !field.props.required ? null : value;
+      if (field.props.required && (value === '' || value === null)) missing = true;
+    }
+    collect(field.children ?? []);
+  });
+  collect(node.children ?? []);
+  return <section className={styles.section}>
+    <Title node={node}/>{node.children?.map((child) => <div key={child.id}>{ctx.renderNode(child, 1)}</div>)}
+    {error && <span role="alert" className={styles.error}>{error}</span>}
+    <button type="button" className={styles.primaryButton} disabled={Object.hasOwn(ctx.submitted, node.id)} onClick={() => {
+      if (missing) { setError('Vui lòng điền các trường bắt buộc.'); return; }
+      setError(''); emit(node, ctx, 'submit', payload);
+    }}>{asString(node.props.submitLabel, 'Gửi')}</button>
+  </section>;
 }
 function Toggle({node,ctx}:{node:UiNode;ctx:RendererContext}) { const [on,setOn]=useState(Boolean(node.props.defaultValue)); return <div className={styles.field}><Title node={node}/><button className={`${styles.toggle} ${on?styles.on:''}`} role="switch" aria-checked={on} onClick={()=>{setOn(!on);emit(node,ctx,'change',!on)}}><i/></button></div> }
 function Slider({node,ctx}:{node:UiNode;ctx:RendererContext}) { const [value,setValue]=useState(asNumber(node.props.defaultValue,asNumber(node.props.min))); return <div className={styles.field}><Title node={node}/><input type="range" min={asNumber(node.props.min)} max={asNumber(node.props.max,100)} step={asNumber(node.props.step,1)} value={value} onChange={(e)=>{const n=Number(e.target.value);setValue(n);emit(node,ctx,'change',n)}}/><span className={styles.help}>{value}{asString(node.props.unit)}</span></div> }
