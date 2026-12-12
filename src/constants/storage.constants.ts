@@ -1,6 +1,7 @@
 export const STORAGE_KEYS = {
   AUTH_TOKENS: 'taeklink.web.auth.tokens',
   AUTH_SNAPSHOT: 'taeklink.web.auth.snapshot',
+  AUTH_TENANT_PATH: 'taeklink.web.auth.tenant_path',
   DEVICE_ID: 'taeklink.web.device.installation_id',
   THEME_MODE: 'taeklink.web.theme.mode',
   SIDEBAR_OPEN: 'taeklink.web.ui.sidebar_open',

@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { tenantRoutes } from '@/constants/route.constants';
 import {
+  selectChatAccessToken,
   selectCurrentTenantId,
   selectCurrentUserId,
+  selectIsChatAuthenticated,
   useAuthStore,
 } from '@/features/auth';
 import { formatChatTime } from '@/utils/date.utils';
 import { readFileAsDataUrl } from '@/utils/file.utils';
 import { TBOT_PEER } from '../constants/chat.constants';
-import { dispatchA2uiAction, dispatchChatMessageStream, syncInteractionLifecycle } from '../services/chat.service';
+import { getChatAuthHeaders } from '../services/chat-identity.service';
+import { mapBackendMessage } from '../services/chat-mapper';
+import { chatPersistenceApi } from '../services/chat-persistence.api';
+import { dispatchA2uiAction, dispatchChatMessageStream, fetchA2uiTemplate } from '../services/chat.service';
+import { classifyAction, resolveAndOpenLocalTemplate } from '../generative-ui/action-dispatcher';
+import { TemplateCache, type CompiledTemplateBundle } from '../generative-ui/template-cache';
 import type { InteractionEvent } from '../generative-ui/types';
-import { useChatStore } from '../stores/chat.store';
+import { isDraftThreadId, useChatStore } from '../stores/chat.store';
 import type {
   ChatMessage,
   ChatQuickAction,
@@ -18,27 +27,44 @@ import type {
   MessageReactionEmoji,
 } from '../types/chat.types';
 import { buildChatRenderItems } from '../utils/chat.utils';
+import { classifyFrontendChatError, isAuthHttpError } from '../utils/chat-error.utils';
 
 function createClientMessageId(): string {
   return `client-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export type ChatSessionOptions = {
+  tenantId?: string;
   guestTenantId?: string;
+  tenantPath?: string;
 };
 
 const INITIAL_PROCESSING_STATUS = 'TBot đang xử lý...';
 
 export function useChatSession(options: ChatSessionOptions = {}) {
+  const navigate = useNavigate();
+  const { tenantPath: paramTenantPath = '', sessionId: urlSessionId } = useParams<{
+    tenantPath?: string;
+    sessionId?: string;
+  }>();
   const currentUserId = useAuthStore(selectCurrentUserId);
   const currentTenantId = useAuthStore(selectCurrentTenantId);
-  const accessToken = useAuthStore((state) => state.accessToken);
-  const isGuest = Boolean(options.guestTenantId);
-  const effectiveTenantId = options.guestTenantId ?? currentTenantId;
-  const effectiveUserId = isGuest ? `guest-${options.guestTenantId}` : currentUserId;
+  const activeTenantPath = useAuthStore((state) => state.activeTenant?.path);
+  const isAuthenticated = useAuthStore(selectIsChatAuthenticated);
+  const accessToken = useAuthStore(selectChatAccessToken);
+
+  const effectiveTenantId = options.guestTenantId ?? options.tenantId ?? currentTenantId;
+  const effectiveTenantPath = options.tenantPath || paramTenantPath || activeTenantPath || '';
+  const isGuest = !isAuthenticated || Boolean(options.guestTenantId);
+  const effectiveUserId = isGuest ? `guest-${effectiveTenantId}` : currentUserId;
 
   const threads = useChatStore((state) => state.threads);
+  const draftThread = useChatStore((state) => state.draftThread);
   const activeThreadId = useChatStore((state) => state.activeThreadId);
+  const setLoadingMessages = useChatStore((state) => state.setLoadingMessages);
+  const setThreadMessages = useChatStore((state) => state.setThreadMessages);
+  const promoteDraftThread = useChatStore((state) => state.promoteDraftThread);
+  const selectThread = useChatStore((state) => state.selectThread);
   const appendMessage = useChatStore((state) => state.appendMessage);
   const acknowledgeMessage = useChatStore((state) => state.acknowledgeMessage);
   const markMessageFailed = useChatStore((state) => state.markMessageFailed);
@@ -51,22 +77,12 @@ export function useChatSession(options: ChatSessionOptions = {}) {
   const resetActiveThread = useChatStore((state) => state.resetActiveThread);
 
   const activeThread = useMemo(
-    () => threads.find((t) => t.id === activeThreadId) ?? threads[0],
-    [threads, activeThreadId],
+    () =>
+      draftThread.id === activeThreadId
+        ? draftThread
+        : (threads.find((t) => t.id === activeThreadId) ?? draftThread),
+    [draftThread, threads, activeThreadId],
   );
-
-  useEffect(() => {
-    if (!activeThread.sessionId || !activeThread.messages.some(message => message.contentBlocks?.some(block => block.type === 'a2ui'))) return;
-    const controller = new AbortController();
-    const sync = () => void syncInteractionLifecycle({
-      sessionId: activeThread.sessionId!, conversationId: activeThread.id,
-      accessToken, guestTenantId: options.guestTenantId,
-      tenantId: effectiveTenantId, userId: effectiveUserId, signal: controller.signal,
-    }).catch(() => undefined);
-    sync();
-    window.addEventListener('online', sync);
-    return () => { controller.abort(); window.removeEventListener('online', sync); };
-  }, [activeThread.sessionId, activeThread.id, activeThread.messages, accessToken, options.guestTenantId, effectiveTenantId, effectiveUserId]);
 
   const [draftText, setDraftText] = useState('');
   const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
@@ -78,14 +94,93 @@ export function useChatSession(options: ChatSessionOptions = {}) {
   const [selectedMessage, setSelectedMessage] = useState<ChatMessage | null>(null);
   const [infoMessage, setInfoMessage] = useState<ChatMessage | null>(null);
   const [expandedTimestampIds, setExpandedTimestampIds] = useState<Record<string, boolean>>({});
+  const [activeTemplate, setActiveTemplate] = useState<{
+    bundle: CompiledTemplateBundle;
+    messages: Record<string, unknown>[];
+  } | null>(null);
 
+  const templateCacheRef = useRef(new TemplateCache());
   const abortControllerRef = useRef<AbortController | null>(null);
+  const promotedDraftIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    for (const msg of activeThread.messages) {
+      if (msg.templates) {
+        templateCacheRef.current.hydrate(msg.templates);
+      }
+    }
+  }, [activeThread.messages]);
+
+  useEffect(() => {
+    const currentThreadId = activeThread.id;
+    return () => {
+      if (promotedDraftIdRef.current === currentThreadId) {
+        promotedDraftIdRef.current = null;
+        return;
+      }
+      abortControllerRef.current?.abort();
+    };
+  }, [activeThread.id]);
 
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [activeThread.id]);
+  }, []);
+
+  // Sync URL :sessionId -> activeThreadId & load messages lazily from backend
+  useEffect(() => {
+    if (urlSessionId && urlSessionId !== useChatStore.getState().activeThreadId) {
+      selectThread(urlSessionId);
+    }
+  }, [urlSessionId, selectThread]);
+
+  useEffect(() => {
+    const targetId = urlSessionId || activeThread.id;
+    if (!targetId || isDraftThreadId(targetId)) return;
+    const existing = threads.find((t) => t.id === targetId);
+    if (existing?.isLoaded) return;
+
+    let cancelled = false;
+    setLoadingMessages(true);
+    void (async () => {
+      try {
+        const headers = await getChatAuthHeaders({
+          tenantId: effectiveTenantId,
+          tenantPath: effectiveTenantPath,
+          isAuthenticated,
+          accessToken,
+        });
+        const detail = await chatPersistenceApi.getConversation(headers, targetId, {
+          limit: 100,
+          offset: 0,
+        });
+        if (cancelled) return;
+        const mapped = detail.messages.map((m) => mapBackendMessage(m, effectiveUserId));
+        setThreadMessages(targetId, mapped, detail.conversation.title);
+      } catch (err) {
+        if (cancelled) return;
+        toast.error(err instanceof Error ? err.message : 'Không tải được nội dung hội thoại.');
+      } finally {
+        if (!cancelled) setLoadingMessages(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    urlSessionId,
+    activeThread.id,
+    threads,
+    effectiveTenantId,
+    effectiveTenantPath,
+    isAuthenticated,
+    accessToken,
+    effectiveUserId,
+    setLoadingMessages,
+    setThreadMessages,
+  ]);
 
   const dispatchToStream = useCallback(
     (message: ChatMessage, fileToUpload?: File | null) => {
@@ -97,58 +192,127 @@ export function useChatSession(options: ChatSessionOptions = {}) {
       setIsPeerTyping(true);
       setPeerStatusMessage(INITIAL_PROCESSING_STATUS);
 
-      const threadId = activeThread.id;
-      void dispatchChatMessageStream(
-        {
-          clientMessageId: message.clientMessageId,
-          conversationId: message.conversationId,
-          senderId: message.senderId,
-          tenantId: effectiveTenantId,
-          sessionId: activeThread.sessionId,
-          text: message.text,
-          imageUri: message.imageUri,
-          attachmentFile: fileToUpload,
-          replyTo: message.replyTo,
-          createdAt: message.createdAt,
-          accessToken,
-          guestTenantId: options.guestTenantId,
-        },
-        TBOT_PEER,
-        {
-          onAcknowledged: (ack) => acknowledgeMessage(threadId, ack),
-          onSessionBound: (sessionId) => bindSessionId(threadId, sessionId),
-          onDeliveryCursorUpdated: (cursor, at) => updateDeliveryCursor(threadId, cursor, at),
-          onReadCursorUpdated: (cursor, at) => updateReadCursor(threadId, cursor, at),
-          onPeerTyping: (typing) => {
-            setIsPeerTyping(typing);
-            if (!typing) setPeerStatusMessage(null);
-          },
-          onPeerStatus: (status, msg) => {
-            if (status === 'COMPLETED' || status === 'FAILED') {
-              setPeerStatusMessage(null);
-              return;
-            }
-            setPeerStatusMessage(msg);
-          },
-          onPeerMessage: (incoming) => {
-            setPeerStatusMessage(null);
+      let threadId = activeThread.id;
+      const backendConvId = isDraftThreadId(threadId) ? null : threadId;
+
+      void (async () => {
+        let authHeaders: Record<string, string> | undefined;
+        try {
+          authHeaders = await getChatAuthHeaders({
+            tenantId: effectiveTenantId,
+            tenantPath: effectiveTenantPath,
+            isAuthenticated,
+            accessToken,
+          });
+        } catch (authError) {
+          if (controller.signal.aborted) return;
+          setIsPeerTyping(false);
+          setPeerStatusMessage(null);
+          if (isAuthHttpError(authError)) {
+            markMessageFailed(threadId, message.clientMessageId ?? message.id);
+            toast.error('Không xác thực được phiên chat. Vui lòng thử lại.');
+            return;
+          }
+          const classified = classifyFrontendChatError(authError);
+          const now = Date.now();
+          acknowledgeMessage(threadId, {
+            serverMessageId: `srv-local-${message.clientMessageId}`,
+            clientMessageId: message.clientMessageId,
+            sequenceNo: message.sequenceNo ?? 0,
+            serverAcceptedAt: now,
+          });
+          const fallbackId = `tbot-fallback-${message.clientMessageId}`;
+          appendMessage(threadId, {
+            id: fallbackId,
+            clientMessageId: fallbackId,
+            conversationId: message.conversationId,
+            senderId: TBOT_PEER.id,
+            sender: 'peer',
+            type: 'text',
+            text: classified.message,
+            timestamp: formatChatTime(new Date(now)),
+            createdAt: now,
+            deliveredAt: now,
+            readAt: now,
+            isFallback: true,
+            errorCode: classified.code,
+            retryClientMessageId: message.clientMessageId,
+          });
+          return;
+        }
+
+        try {
+          await dispatchChatMessageStream(
+            {
+              clientMessageId: message.clientMessageId,
+              conversationId: message.conversationId,
+              backendConversationId: backendConvId,
+              senderId: message.senderId,
+              tenantId: effectiveTenantId,
+              sessionId: activeThread.sessionId,
+              text: message.text,
+              imageUri: message.imageUri,
+              attachmentFile: fileToUpload,
+              replyTo: message.replyTo,
+              createdAt: message.createdAt,
+              accessToken,
+              guestTenantId: isGuest ? effectiveTenantId : undefined,
+              authHeaders,
+            },
+            TBOT_PEER,
+            {
+              onAcknowledged: (ack) => acknowledgeMessage(threadId, ack),
+              onSessionBound: (sessionId) => bindSessionId(threadId, sessionId),
+              onConversationBound: (conversationId) => {
+                if (isDraftThreadId(threadId)) {
+                  promotedDraftIdRef.current = threadId;
+                  promoteDraftThread(threadId, conversationId);
+                  threadId = conversationId;
+                  if (effectiveTenantPath) {
+                    navigate(tenantRoutes.chatSession(effectiveTenantPath, conversationId), {
+                      replace: true,
+                    });
+                  }
+                }
+              },
+              onDeliveryCursorUpdated: (cursor, at) => updateDeliveryCursor(threadId, cursor, at),
+              onReadCursorUpdated: (cursor, at) => updateReadCursor(threadId, cursor, at),
+              onPeerTyping: (typing) => {
+                setIsPeerTyping(typing);
+                if (!typing) setPeerStatusMessage(null);
+              },
+              onPeerStatus: (status, msg) => {
+                if (status === 'COMPLETED' || status === 'FAILED') {
+                  setPeerStatusMessage(null);
+                  return;
+                }
+                setPeerStatusMessage(msg);
+              },
+              onPeerMessage: (incoming) => {
+                setPeerStatusMessage(null);
+                setIsPeerTyping(false);
+                const now = Date.now();
+                appendMessage(threadId, {
+                  ...incoming,
+                  deliveredAt: now,
+                  readAt: now,
+                });
+              },
+              onFailed: (clientId) => {
+                setIsPeerTyping(false);
+                setPeerStatusMessage(null);
+                markMessageFailed(threadId, clientId);
+              },
+            },
+            controller.signal,
+          );
+        } finally {
+          if (!controller.signal.aborted) {
             setIsPeerTyping(false);
-            const now = Date.now();
-            appendMessage(threadId, {
-              ...incoming,
-              deliveredAt: now,
-              readAt: now,
-            });
-          },
-          onFailed: (clientId) => {
-            setIsPeerTyping(false);
             setPeerStatusMessage(null);
-            markMessageFailed(threadId, clientId);
-            toast.error('Không gửi được tin nhắn. Nhấn vào tin nhắn để thử lại.');
-          },
-        },
-        controller.signal,
-      );
+          }
+        }
+      })();
     },
     [
       accessToken,
@@ -158,8 +322,12 @@ export function useChatSession(options: ChatSessionOptions = {}) {
       appendMessage,
       bindSessionId,
       effectiveTenantId,
+      effectiveTenantPath,
+      isAuthenticated,
+      isGuest,
       markMessageFailed,
-      options.guestTenantId,
+      navigate,
+      promoteDraftThread,
       updateDeliveryCursor,
       updateReadCursor,
     ],
@@ -317,35 +485,76 @@ export function useChatSession(options: ChatSessionOptions = {}) {
 
   const submitUiInteraction = useCallback(async (event: InteractionEvent) => {
     if (!event.actionName || !event.surfaceId) return;
-    if (!activeThread.sessionId) throw new Error('Phiên hội thoại chưa sẵn sàng.');
-    setIsPeerTyping(true);
-    setPeerStatusMessage('TBot đang xử lý lựa chọn...');
+
     try {
+      if (classifyAction(event) === 'UI_LOCAL') {
+        const opened = await resolveAndOpenLocalTemplate(
+          event,
+          templateCacheRef.current,
+          async (templateId, version) => {
+            const authHeaders = await getChatAuthHeaders({
+              tenantId: effectiveTenantId,
+              tenantPath: effectiveTenantPath,
+              isAuthenticated,
+              accessToken,
+            });
+            return fetchA2uiTemplate({
+              templateId,
+              version,
+              accessToken,
+              guestTenantId: isGuest ? effectiveTenantId : undefined,
+              tenantId: effectiveTenantId,
+              userId: effectiveUserId,
+              authHeaders,
+            });
+          },
+        );
+        setActiveTemplate(opened);
+        return;
+      }
+
+      const authHeaders = await getChatAuthHeaders({
+        tenantId: effectiveTenantId,
+        tenantPath: effectiveTenantPath,
+        isAuthenticated,
+        accessToken,
+      });
+      const resolvedConversationId = isDraftThreadId(activeThread.id)
+        ? (activeThread.sessionId ?? activeThread.id)
+        : activeThread.id;
       const response = await dispatchA2uiAction({
-        event, sessionId: activeThread.sessionId,
-        conversationId: `conv-${activeThread.id}`, accessToken,
-        guestTenantId: options.guestTenantId,
+        event, sessionId: activeThread.sessionId ?? activeThread.id,
+        conversationId: resolvedConversationId, accessToken,
+        guestTenantId: isGuest ? effectiveTenantId : undefined,
         tenantId: effectiveTenantId,
         userId: effectiveUserId,
+        authHeaders,
       });
+      if (response.templates) {
+        templateCacheRef.current.hydrate(response.templates);
+      }
+      if (response.actionResult) {
+        if (!response.actionResult.completed) throw new Error(response.actionResult.message);
+        toast.success(response.actionResult.message);
+        setActiveTemplate(null);
+        return { completed: true };
+      }
       const now = Date.now();
       appendMessage(activeThread.id, {
         id: response.messageId, clientMessageId: response.messageId,
-        conversationId: `conv-${activeThread.id}`, senderId: TBOT_PEER.id,
+        conversationId: resolvedConversationId, senderId: TBOT_PEER.id,
         sender: 'peer', type: 'text',
         text: response.content.filter((block) => block.type === 'markdown').map((block) => block.text).join('\n\n'),
         contentBlocks: response.content,
+        templates: response.templates ?? undefined,
         catalogId: response.catalogId ?? undefined, catalogHash: response.catalogHash ?? undefined,
         timestamp: formatChatTime(new Date(now)), createdAt: now,
       });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Không gửi được tương tác.');
       throw error;
-    } finally {
-      setIsPeerTyping(false);
-      setPeerStatusMessage(null);
     }
-  }, [accessToken, activeThread.id, activeThread.sessionId, appendMessage, options.guestTenantId, effectiveTenantId, effectiveUserId]);
+  }, [accessToken, activeThread.id, activeThread.sessionId, appendMessage, effectiveTenantId, effectiveTenantPath, effectiveUserId, isAuthenticated, isGuest]);
 
   const renderItems = useMemo(
     () => buildChatRenderItems(activeThread.messages, activeThread.peerState),
@@ -388,5 +597,7 @@ export function useChatSession(options: ChatSessionOptions = {}) {
     recallMessage,
     resetConversation,
     submitUiInteraction,
+    activeTemplate,
+    closeActiveTemplate: () => setActiveTemplate(null),
   };
 }

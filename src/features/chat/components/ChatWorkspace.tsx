@@ -18,12 +18,15 @@ import {
   Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import chibiRegistration from '@/assets/images/chibi/chibi-4.png';
-import { useAuthStore } from '@/features/auth';
+import { ROUTES } from '@/constants/route.constants';
+import { selectIsChatAuthenticated, useAuthStore } from '@/features/auth';
 import { useAppStore } from '@/stores/app.store';
 import { useChatSession } from '../hooks/useChatSession';
 import { ChatComposerBar } from './ChatComposerBar';
+import { TemplateSurfaceModal } from './TemplateSurfaceModal';
 import { ChatMessageActionsModal } from './ChatMessageActionsModal';
 import { ChatMessageBubble } from './ChatMessageBubble';
 import { ChatQuickActionChips } from './ChatQuickActionChips';
@@ -34,16 +37,16 @@ import styles from './chat.module.scss';
 const HERO_PROMPT_CARDS = [
   {
     id: 'schedule',
-    title: 'Lịch học & lịch tập',
-    prompt: 'Cho mình hỏi lịch học các ca trong tuần và cuối tuần tại cơ sở',
+    title: 'Lịch học',
+    prompt: 'Cho mình hỏi về lịch học tại trung tâm',
     icon: Calendar,
     iconBg: 'rgba(215, 17, 19, 0.12)',
     iconColor: '#D71113',
   },
   {
     id: 'tuition',
-    title: 'Học phí & ưu đãi',
-    prompt: 'Cho mình xem bảng học phí các gói tập hiện tại và chính sách ưu đãi',
+    title: 'Học phí',
+    prompt: 'Cho mình hỏi về học phí tại trung tâm',
     icon: Coins,
     iconBg: 'rgba(245, 158, 11, 0.14)',
     iconColor: '#D97706',
@@ -51,31 +54,31 @@ const HERO_PROMPT_CARDS = [
   {
     id: 'belt-exam',
     title: 'Thi lên đai',
-    prompt: 'Giải thích giúp mình hệ thống cấp đai và quy định thi lên đai tại CLB',
+    prompt: 'Cho mình tìm hiểu về việc thi lên đai',
     icon: Award,
     iconBg: 'rgba(139, 92, 246, 0.14)',
     iconColor: '#7C3AED',
   },
   {
     id: 'class-advice',
-    title: 'Tư vấn lớp học phù hợp',
-    prompt: 'Tư vấn giúp mình lớp học phù hợp theo độ tuổi và mục tiêu rèn luyện',
+    title: 'Tư vấn lớp học',
+    prompt: 'Mình muốn được tư vấn về các lớp học',
     icon: Users,
     iconBg: 'rgba(59, 130, 246, 0.14)',
     iconColor: '#2563EB',
   },
   {
     id: 'policy',
-    title: 'Chính sách bảo lưu, nghỉ và học bù',
-    prompt: 'Cho mình hỏi chính sách bảo lưu, xin nghỉ phép và xếp lịch học bù của CLB',
+    title: 'Chính sách & quy định',
+    prompt: 'Cho mình tìm hiểu về các chính sách và quy định của trung tâm',
     icon: ShieldCheck,
     iconBg: 'rgba(22, 163, 74, 0.14)',
     iconColor: '#16A34A',
   },
   {
     id: 'trial',
-    title: 'Đăng ký học thử',
-    prompt: 'Mình muốn đăng ký buổi học thử miễn phí tại CLB Taekwondo Văn Quán',
+    title: 'Đăng ký tập thử',
+    prompt: 'Mình muốn đăng ký tập thử',
     icon: FileText,
     iconBg: 'rgba(236, 72, 153, 0.14)',
     iconColor: '#DB2777',
@@ -83,15 +86,19 @@ const HERO_PROMPT_CARDS = [
 ] as const;
 
 export type ChatWorkspaceProps = {
+  tenantId?: string;
   guestTenantId?: string;
+  tenantPath?: string;
 };
 
-export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
+export function ChatWorkspace({ tenantId, guestTenantId, tenantPath }: ChatWorkspaceProps) {
+  const navigate = useNavigate();
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const [isRegistrationOpen, setIsRegistrationOpen] = useState(false);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
   const isSidebarOpen = useAppStore((state) => state.isSidebarOpen);
   const activeTenant = useAuthStore((state) => state.activeTenant);
+  const isAuthenticated = useAuthStore(selectIsChatAuthenticated);
 
   const {
     peer,
@@ -125,26 +132,42 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
     recallMessage,
     resetConversation,
     submitUiInteraction,
-  } = useChatSession({ guestTenantId });
+    activeTemplate,
+    closeActiveTemplate,
+  } = useChatSession({ tenantId, guestTenantId, tenantPath });
   const isGuest = Boolean(guestTenantId);
 
   const handleUiInteraction = useCallback(async (event: InteractionEvent) => {
-    await submitUiInteraction(event);
+    return await submitUiInteraction(event);
   }, [submitUiInteraction]);
 
   const isEmpty = renderItems.length === 0 && !isPeerTyping;
 
-  const handleRegistrationSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const [registrationPending, setRegistrationPending] = useState(false);
+  const registrationInFlight = useRef(false);
+  const registrationAttempt = useRef({ key: '', id: '' });
+  const handleRegistrationSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!form.checkValidity()) {
-      form.reportValidity();
-      return;
-    }
-
-    toast.success('Đã nhận đăng ký. TBot sẽ sớm liên hệ với bạn.');
-    form.reset();
-    setIsRegistrationOpen(false);
+    if (registrationInFlight.current || !form.reportValidity()) return;
+    const data = new FormData(form);
+    const value = {
+      fullName: String(data.get('childName') ?? ''), phoneNumber: String(data.get('phone') ?? ''),
+      birthDate: String(data.get('birthDate') ?? ''), note: String(data.get('note') ?? ''),
+      ...(new URLSearchParams(window.location.search).get('referralJourneyToken')
+        ? { referralJourneyToken: new URLSearchParams(window.location.search).get('referralJourneyToken') } : {}),
+    };
+    const key = JSON.stringify(value);
+    if (registrationAttempt.current.key !== key) registrationAttempt.current = { key, id: crypto.randomUUID() };
+    registrationInFlight.current = true;
+    setRegistrationPending(true);
+    try {
+      const result = await submitUiInteraction({ messageId: 'registration-widget', componentId: 'registration-widget',
+        componentType: 'form', eventType: 'submit', surfaceId: 'registration-widget',
+        actionName: 'admission.register_lead', eventId: registrationAttempt.current.id, value });
+      if (result?.completed) { form.reset(); setIsRegistrationOpen(false); }
+    } catch { /* API error is displayed by submitUiInteraction. */ }
+    finally { registrationInFlight.current = false; setRegistrationPending(false); }
   };
 
   const handleShareConversation = async () => {
@@ -193,33 +216,76 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
         </div>
 
         <div className={styles.headerRight}>
-          <button
-            type="button"
-            onClick={resetConversation}
-            className={styles.headerIconBtn}
-            title="Làm mới cuộc trò chuyện"
-            aria-label="Làm mới cuộc trò chuyện"
-          >
-            <MoreHorizontal size={18} />
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleShareConversation()}
-            className={styles.headerIconBtn}
-            title="Chia sẻ / Sao chép cuộc trò chuyện"
-            aria-label="Chia sẻ cuộc trò chuyện"
-          >
-            <Share size={17} />
-          </button>
-          <button
-            type="button"
-            onClick={toggleQuickActions}
-            className={styles.headerIconBtn}
-            title="Bật/tắt gợi ý nhanh"
-            aria-label="Bật tắt gợi ý nhanh"
-          >
-            <SlidersHorizontal size={17} />
-          </button>
+          {!isAuthenticated ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.LOGIN)}
+                style={{
+                  height: 36,
+                  padding: '0 16px',
+                  borderRadius: 9999,
+                  border: 'none',
+                  backgroundColor: '#0f172a',
+                  color: '#ffffff',
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.LOGIN)}
+                style={{
+                  height: 36,
+                  padding: '0 16px',
+                  borderRadius: 9999,
+                  border: '1px solid #d1d5db',
+                  backgroundColor: '#ffffff',
+                  color: '#111827',
+                  fontSize: 13.5,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Đăng ký miễn phí
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={resetConversation}
+                className={styles.headerIconBtn}
+                title="Làm mới cuộc trò chuyện"
+                aria-label="Làm mới cuộc trò chuyện"
+              >
+                <MoreHorizontal size={18} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareConversation()}
+                className={styles.headerIconBtn}
+                title="Chia sẻ / Sao chép cuộc trò chuyện"
+                aria-label="Chia sẻ cuộc trò chuyện"
+              >
+                <Share size={17} />
+              </button>
+              <button
+                type="button"
+                onClick={toggleQuickActions}
+                className={styles.headerIconBtn}
+                title="Bật/tắt gợi ý nhanh"
+                aria-label="Bật tắt gợi ý nhanh"
+              >
+                <SlidersHorizontal size={17} />
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -326,7 +392,7 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
           <div className={styles.floatingBottomDock}>
             <div className={styles.dockInner}>
               <ChatQuickActionChips
-                visible={showQuickActions}
+                visible={showQuickActions && isEmpty}
                 onSelect={sendQuickAction}
               />
               <ChatComposerBar
@@ -363,6 +429,15 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
         onRecall={recallMessage}
       />
 
+      {activeTemplate ? (
+        <TemplateSurfaceModal
+          bundle={activeTemplate.bundle}
+          messages={activeTemplate.messages}
+          onInteraction={handleUiInteraction}
+          onClose={closeActiveTemplate}
+        />
+      ) : null}
+
       <div className={styles.registrationWidget}>
         {isRegistrationOpen ? (
           <section className={styles.registrationPanel} aria-labelledby="registration-title">
@@ -378,7 +453,7 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
               <span className={styles.registrationHeadingIcon}><CalendarDays size={20} /></span>
               <div>
                 <h2 id="registration-title">Đăng ký học thử</h2>
-                <p>Để lại thông tin, TBot sẽ liên hệ tư vấn lớp phù hợp.</p>
+                <p>Điền thông tin để gửi yêu cầu đăng ký.</p>
               </div>
             </div>
 
@@ -387,14 +462,14 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
                 <span>Họ tên con <b>*</b></span>
                 <span className={styles.registrationInputWrap}>
                   <UserRound size={17} aria-hidden="true" />
-                  <input name="childName" required autoComplete="name" placeholder="Nhập họ tên học viên" />
+                  <input name="childName" maxLength={100} required autoComplete="name" placeholder="Nhập họ tên học viên" />
                 </span>
               </label>
               <label className={styles.registrationField}>
                 <span>Số điện thoại <b>*</b></span>
                 <span className={styles.registrationInputWrap}>
                   <Phone size={17} aria-hidden="true" />
-                  <input name="phone" required type="tel" autoComplete="tel" placeholder="Nhập số điện thoại" />
+                  <input name="phone" maxLength={20} required type="tel" autoComplete="tel" placeholder="Nhập số điện thoại" />
                 </span>
               </label>
               <label className={styles.registrationField}>
@@ -408,11 +483,11 @@ export function ChatWorkspace({ guestTenantId }: ChatWorkspaceProps) {
                 <span>Yêu cầu / ghi chú <em>(không bắt buộc)</em></span>
                 <span className={`${styles.registrationInputWrap} ${styles.registrationTextareaWrap}`}>
                   <FilePenLine size={17} aria-hidden="true" />
-                  <textarea name="note" rows={3} placeholder="Ví dụ: mong muốn lớp, khung giờ, cơ sở..." />
+                  <textarea name="note" maxLength={1000} rows={3} placeholder="Ví dụ: mong muốn lớp, khung giờ, cơ sở..." />
                 </span>
               </label>
               <div className={styles.registrationActions}>
-                <button type="submit" className={styles.registrationSubmit}>Gửi đăng ký</button>
+                <button type="submit" disabled={registrationPending} className={styles.registrationSubmit}>Gửi đăng ký</button>
                 <button type="button" className={styles.registrationCancel} onClick={() => setIsRegistrationOpen(false)}>Đóng</button>
               </div>
             </form>

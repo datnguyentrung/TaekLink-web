@@ -1,0 +1,60 @@
+[
+  {
+    "form": "belt-rank",
+    "changes": {
+      "exam_requirements": [
+        "Thuc hien bai quyen Taegeuk Il Jang va ky thuat da vong cau"
+      ]
+    },
+    "create_http": 202,
+    "create_status": "PUBLISHED",
+    "validators": [
+      {
+        "validator": "ContentSafetyGate",
+        "severity": "PASS",
+        "code": "SAFE",
+        "message": "Nội dung an toàn."
+      }
+    ],
+    "facts_before": [
+      "E2E-FIELD-ec215fc3 Dai vang: E2E-FIELD-ec215fc3 Dai vang"
+    ],
+    "update_http": 200,
+    "update_status": "PUBLISHED",
+    "changes_saved": true,
+    "facts_after": [
+      "E2E-FIELD-ec215fc3 Dai vang: E2E-FIELD-ec215fc3 Dai vang"
+    ],
+    "graph_changed": false,
+    "delete_http": 200,
+    "remaining_facts": []
+  },
+  {
+    "form": "discount-rule",
+    "changes": {
+      "discount_value": 15
+    },
+    "create_http": 202,
+    "create_status": "PUBLISHED",
+    "validators": [
+      {
+        "validator": "ContentSafetyGate",
+        "severity": "PASS",
+        "code": "SAFE",
+        "message": "Nội dung an toàn."
+      }
+    ],
+    "facts_before": [
+      "E2E-FIELD-ec215fc3 Uu dai: Uu dai hoc phi Taekwondo cho hoc vien dang ky dai han"
+    ],
+    "update_http": 200,
+    "update_status": "PUBLISHED",
+    "changes_saved": true,
+    "facts_after": [
+      "E2E-FIELD-ec215fc3 Uu dai: Uu dai hoc phi Taekwondo cho hoc vien dang ky dai han"
+    ],
+    "graph_changed": false,
+    "delete_http": 200,
+    "remaining_facts": []
+  }
+]

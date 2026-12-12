@@ -1,0 +1,82 @@
+{
+  "messageId": "msg_ccc42471042042f0a59ccc753b536b85",
+  "conversationId": "live-a2ui-review-eb2b34515adc4fd3b9750e011dcbcb44",
+  "sessionId": "a2ui-review-no-write:live-a2ui-review-eb2b34515adc4fd3b9750e011dcbcb44",
+  "requestId": "req_5c593b37889e",
+  "role": "assistant",
+  "schemaVersion": "1.0",
+  "catalogId": "https://taeklink.vn/a2ui/catalogs/tbot-generative-ui/v2/catalog.json",
+  "catalogHash": "0f6608e0898ae5b57d702ae0e013c4247fe6c467592447e870c8e4d93968bd85",
+  "content": [
+    {
+      "type": "markdown",
+      "text": "Dạ vâng, mời anh/chị điền thông tin bên dưới để trung tâm ghi nhận nhu cầu và hỗ trợ đăng ký học thử cho bé nhé. Bấm **Xác nhận ghi danh** để gửi thông tin."
+    },
+    {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "surface_f6eb3b033f994c3882fdd2d8957ee6ba",
+            "catalogId": "https://taeklink.vn/a2ui/catalogs/tbot-generative-ui/v2/catalog.json",
+            "components": [
+              {
+                "id": "root",
+                "component": "form",
+                "title": "Xác nhận ghi danh học thử",
+                "submitLabel": "Xác nhận ghi danh",
+                "children": [
+                  "fullName",
+                  "phoneNumber",
+                  "birthDate"
+                ],
+                "action": {
+                  "event": {
+                    "name": "admission.register_lead",
+                    "context": {}
+                  }
+                }
+              },
+              {
+                "id": "fullName",
+                "component": "text_input",
+                "label": "Họ tên học viên",
+                "required": true,
+                "value": {
+                  "@path": "/form/fullName"
+                }
+              },
+              {
+                "id": "phoneNumber",
+                "component": "phone_input",
+                "label": "Số điện thoại liên hệ",
+                "required": true,
+                "value": {
+                  "@path": "/form/phoneNumber"
+                }
+              },
+              {
+                "id": "birthDate",
+                "component": "date_picker",
+                "label": "Ngày sinh của bé",
+                "required": true,
+                "value": {
+                  "@path": "/form/birthDate"
+                }
+              }
+            ],
+            "dataModel": {
+              "form": {
+                "fullName": "",
+                "phoneNumber": "",
+                "birthDate": ""
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "fallbackUsed": false
+}

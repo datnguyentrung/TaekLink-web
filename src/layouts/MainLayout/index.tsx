@@ -4,23 +4,39 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Plus,
   Search,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Outlet, useOutletContext, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { ROUTES, tenantRoutes } from '@/constants/route.constants';
-import { AvatarPopoverMenu } from '@/features/auth';
-import { useAuthStore } from '@/features/auth';
-import { useChatStore, type ChatThread } from '@/features/chat';
+import {
+  AvatarPopoverMenu,
+  selectChatAccessToken,
+  selectCurrentTenantId,
+  selectIsChatAuthenticated,
+  useAuthStore,
+} from '@/features/auth';
+import {
+  chatPersistenceApi,
+  clearStoredGuestToken,
+  getChatAuthHeaders,
+  getStoredGuestToken,
+  mapBackendConversation,
+  useChatStore,
+  type ChatThread,
+} from '@/features/chat';
 import { GlobalSettingsAndProfileModals } from '@/features/settings';
 import { useAppStore } from '@/stores/app.store';
 import { getHistoryGroupLabel } from '@/utils/date.utils';
 import styles from './MainLayout.module.scss';
 
 export function MainLayout() {
+  const outletContext = useOutletContext<{ publicTenant?: { tenantId: string } } | null>();
   const navigate = useNavigate();
   const location = useLocation();
   const isSidebarOpen = useAppStore((state) => state.isSidebarOpen);
@@ -29,9 +45,21 @@ export function MainLayout() {
 
   const threads = useChatStore((state) => state.threads);
   const activeThreadId = useChatStore((state) => state.activeThreadId);
+  const isLoadingThreads = useChatStore((state) => state.isLoadingThreads);
+  const hasMoreThreads = useChatStore((state) => state.hasMoreThreads);
+  const threadsOffset = useChatStore((state) => state.threadsOffset);
+  const setLoadingThreads = useChatStore((state) => state.setLoadingThreads);
+  const setThreads = useChatStore((state) => state.setThreads);
+  const appendThreads = useChatStore((state) => state.appendThreads);
   const createNewThread = useChatStore((state) => state.createNewThread);
   const selectThread = useChatStore((state) => state.selectThread);
+  const renameThread = useChatStore((state) => state.renameThread);
   const deleteThread = useChatStore((state) => state.deleteThread);
+
+  const isAuthenticated = useAuthStore(selectIsChatAuthenticated);
+  const accessToken = useAuthStore(selectChatAccessToken);
+  const storedTenantId = useAuthStore(selectCurrentTenantId);
+  const currentTenantId = outletContext?.publicTenant?.tenantId ?? storedTenantId;
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -59,6 +87,106 @@ export function MainLayout() {
     ? tenantRoutes.knowledgeCatalog(tenantPath)
     : ROUTES.LOGIN;
 
+  // Sync conversation history from backend only when authenticated
+  useEffect(() => {
+    if (!isAuthenticated || !currentTenantId || !tenantPath) return;
+    let cancelled = false;
+    setLoadingThreads(true);
+
+    void (async () => {
+      try {
+        const headers = await getChatAuthHeaders({
+          tenantId: currentTenantId,
+          tenantPath,
+          isAuthenticated,
+          accessToken,
+        });
+
+        if (isAuthenticated) {
+          const guestToken = getStoredGuestToken(currentTenantId);
+          if (guestToken) {
+            try {
+              const claimed = await chatPersistenceApi.claimGuestConversations(
+                headers,
+                guestToken,
+              );
+              clearStoredGuestToken(currentTenantId);
+              if (claimed.claimedCount > 0 && !cancelled) {
+                toast.success(
+                  `Đã đồng bộ ${claimed.claimedCount} cuộc trò chuyện vào tài khoản của bạn.`,
+                );
+              }
+            } catch {
+              // Ignore expired/invalid guest token during claim
+              clearStoredGuestToken(currentTenantId);
+            }
+          }
+        }
+
+        const list = await chatPersistenceApi.listConversations(headers, {
+          q: searchQuery.trim() || undefined,
+          limit: 30,
+          offset: 0,
+        });
+        if (cancelled) return;
+        setThreads(
+          list.items.map(mapBackendConversation),
+          list.hasMore,
+          list.nextOffset ?? list.items.length,
+        );
+      } catch {
+        // Keep UI responsive if backend is temporarily unreachable
+      } finally {
+        if (!cancelled) setLoadingThreads(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentTenantId,
+    tenantPath,
+    isAuthenticated,
+    accessToken,
+    searchQuery,
+    setLoadingThreads,
+    setThreads,
+  ]);
+
+  const handleLoadMoreThreads = useCallback(async () => {
+    if (!currentTenantId || !tenantPath || !hasMoreThreads) return;
+    try {
+      const headers = await getChatAuthHeaders({
+        tenantId: currentTenantId,
+        tenantPath,
+        isAuthenticated,
+        accessToken,
+      });
+      const list = await chatPersistenceApi.listConversations(headers, {
+        q: searchQuery.trim() || undefined,
+        limit: 30,
+        offset: threadsOffset,
+      });
+      appendThreads(
+        list.items.map(mapBackendConversation),
+        list.hasMore,
+        list.nextOffset ?? threadsOffset + list.items.length,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không tải thêm được lịch sử.');
+    }
+  }, [
+    currentTenantId,
+    tenantPath,
+    hasMoreThreads,
+    isAuthenticated,
+    accessToken,
+    searchQuery,
+    threadsOffset,
+    appendThreads,
+  ]);
+
   const handleStartNewChat = () => {
     createNewThread();
     if (location.pathname !== chatPath) {
@@ -68,8 +196,49 @@ export function MainLayout() {
 
   const handleSelectThread = (threadId: string) => {
     selectThread(threadId);
-    if (location.pathname !== chatPath) {
+    if (tenantPath) {
+      navigate(tenantRoutes.chatSession(tenantPath, threadId));
+    } else if (location.pathname !== chatPath) {
       navigate(chatPath);
+    }
+  };
+
+  const handleRenameThread = async (thread: ChatThread) => {
+    const nextTitle = window.prompt('Đổi tên cuộc trò chuyện', thread.title)?.trim();
+    if (!nextTitle || nextTitle === thread.title) return;
+    try {
+      const headers = await getChatAuthHeaders({
+        tenantId: currentTenantId,
+        tenantPath,
+        isAuthenticated,
+        accessToken,
+      });
+      const updated = await chatPersistenceApi.renameConversation(
+        headers,
+        thread.id,
+        nextTitle,
+      );
+      renameThread(thread.id, updated.title);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không đổi được tên hội thoại.');
+    }
+  };
+
+  const handleDeleteThread = async (thread: ChatThread) => {
+    try {
+      const headers = await getChatAuthHeaders({
+        tenantId: currentTenantId,
+        tenantPath,
+        isAuthenticated,
+        accessToken,
+      });
+      await chatPersistenceApi.deleteConversation(headers, thread.id);
+      deleteThread(thread.id);
+      if (thread.id === activeThreadId && tenantPath) {
+        navigate(chatPath);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không xóa được hội thoại.');
     }
   };
 
@@ -197,10 +366,21 @@ export function MainLayout() {
                           <span className={styles.threadTitle}>{thread.title}</span>
                           <button
                             type="button"
+                            aria-label={`Đổi tên ${thread.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleRenameThread(thread);
+                            }}
+                            className={styles.deleteThreadBtn}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
                             aria-label={`Xóa ${thread.title}`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              deleteThread(thread.id);
+                              void handleDeleteThread(thread);
                             }}
                             className={styles.deleteThreadBtn}
                           >
@@ -212,6 +392,34 @@ export function MainLayout() {
                   </div>
                 </div>
               ))}
+              {isLoadingThreads && groupedThreads.length === 0 ? (
+                <div style={{ padding: '12px 10px', fontSize: 12.5, opacity: 0.7 }}>
+                  Đang tải lịch sử...
+                </div>
+              ) : null}
+              {!isLoadingThreads && groupedThreads.length === 0 ? (
+                <div style={{ padding: '12px 10px', fontSize: 12.5, opacity: 0.65 }}>
+                  Chưa có cuộc trò chuyện nào.
+                </div>
+              ) : null}
+              {hasMoreThreads ? (
+                <button
+                  type="button"
+                  onClick={() => void handleLoadMoreThreads()}
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    marginTop: 6,
+                    fontSize: 12.5,
+                    border: 'none',
+                    background: 'transparent',
+                    cursor: 'pointer',
+                    opacity: 0.8,
+                  }}
+                >
+                  Tải thêm...
+                </button>
+              ) : null}
             </div>
           </>
         ) : (
@@ -219,17 +427,74 @@ export function MainLayout() {
         )}
 
         <div className={styles.sidebarFooter}>
-          {!isSidebarOpen ? (
-            <div className={styles.statusIndicatorRow}>
-              <Compass size={18} color="var(--text-muted)" />
-            </div>
-          ) : null}
-          <AvatarPopoverMenu isSidebarOpen={isSidebarOpen} />
+          {!isAuthenticated ? (
+            isSidebarOpen ? (
+              <div
+                style={{
+                  padding: '12px 10px 6px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 700,
+                    lineHeight: 1.35,
+                    color: '#111827',
+                  }}
+                >
+                  Nhận phản hồi phù hợp với nhu cầu của bạn
+                </div>
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    lineHeight: 1.45,
+                    color: '#4b5563',
+                  }}
+                >
+                  Đăng nhập để nhận câu trả lời dựa trên các đoạn chat đã lưu, cũng như tạo hình ảnh và tải lên tệp.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(ROUTES.LOGIN)}
+                  style={{
+                    marginTop: 4,
+                    width: '100%',
+                    height: 38,
+                    borderRadius: 9999,
+                    border: 'none',
+                    backgroundColor: '#f3f4f6',
+                    color: '#111827',
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Đăng nhập
+                </button>
+              </div>
+            ) : (
+              <div className={styles.statusIndicatorRow}>
+                <Compass size={18} color="var(--text-muted)" />
+              </div>
+            )
+          ) : (
+            <>
+              {!isSidebarOpen ? (
+                <div className={styles.statusIndicatorRow}>
+                  <Compass size={18} color="var(--text-muted)" />
+                </div>
+              ) : null}
+              <AvatarPopoverMenu isSidebarOpen={isSidebarOpen} />
+            </>
+          )}
         </div>
       </aside>
 
       <main className={styles.mainStage}>
-        <Outlet />
+        <Outlet context={outletContext} />
       </main>
 
       <GlobalSettingsAndProfileModals />

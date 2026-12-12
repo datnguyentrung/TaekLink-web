@@ -1,0 +1,511 @@
+{
+  "run": "E2E-5b26f58b79",
+  "baseline": {
+    "list": {
+      "http": 200,
+      "count": 41
+    },
+    "center-profile": {
+      "http": 200,
+      "detail": null
+    },
+    "facility-item": {
+      "http": 200,
+      "detail": null
+    },
+    "policy-rule": {
+      "http": 200,
+      "detail": null
+    },
+    "class-suitability": {
+      "http": 200,
+      "detail": null
+    },
+    "enrollment-step": {
+      "http": 200,
+      "detail": null
+    },
+    "taekwondo-concept": {
+      "http": 200,
+      "detail": null
+    },
+    "poomsae": {
+      "http": 404,
+      "detail": "No published form found for poomsae"
+    },
+    "belt-rank": {
+      "http": 404,
+      "detail": "No published form found for belt-rank"
+    },
+    "discount-rule": {
+      "http": 404,
+      "detail": "No published form found for discount-rule"
+    }
+  },
+  "forms": [
+    {
+      "form": "center-profile",
+      "create_http": 202,
+      "item_id": "d4b641d1-d066-40a3-917c-46eaf18e3a40",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Trung tam",
+            "chunks": [
+              "E2E-5b26f58b79 Trung tam: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Trung tam: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Trung tam UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Trung tam UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Trung tam UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "d4b641d1-d066-40a3-917c-46eaf18e3a40",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "facility-item",
+      "create_http": 202,
+      "item_id": "7b234ed4-b6fc-4fc3-8bb5-f4dad91ee980",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Tham tap",
+            "chunks": [
+              "E2E-5b26f58b79 Tham tap: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Tham tap: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Tham tap UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Tham tap UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Tham tap UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "7b234ed4-b6fc-4fc3-8bb5-f4dad91ee980",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "policy-rule",
+      "create_http": 202,
+      "item_id": "71bf020e-8041-4e64-8fe7-43b352e38252",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Hoc thu",
+            "chunks": [
+              "E2E-5b26f58b79 Hoc thu: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Hoc thu: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Hoc thu UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Hoc thu UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Hoc thu UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "71bf020e-8041-4e64-8fe7-43b352e38252",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "class-suitability",
+      "create_http": 202,
+      "item_id": "44a3b446-00b4-47da-8423-cce468b432c5",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "class-suitability",
+            "chunks": [
+              "class-suitability: class-suitability"
+            ],
+            "facts": [
+              "class-suitability: class-suitability"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "class-suitability",
+            "chunks": [
+              "class-suitability: class-suitability"
+            ],
+            "facts": [
+              "class-suitability: class-suitability"
+            ]
+          }
+        ]
+      },
+      "graph_changed": false,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "44a3b446-00b4-47da-8423-cce468b432c5",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "enrollment-step",
+      "create_http": 202,
+      "item_id": "c806275b-c198-43d7-a603-89d83e0bbfa0",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Dang ky",
+            "chunks": [
+              "E2E-5b26f58b79 Dang ky: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Dang ky: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Dang ky UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Dang ky UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Dang ky UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "c806275b-c198-43d7-a603-89d83e0bbfa0",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "taekwondo-concept",
+      "create_http": 202,
+      "item_id": "57a16d5f-dd98-4dcd-b7ef-69f214bb60a1",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Ap Chagi",
+            "chunks": [
+              "E2E-5b26f58b79 Ap Chagi: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Ap Chagi: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Ap Chagi UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Ap Chagi UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Ap Chagi UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "57a16d5f-dd98-4dcd-b7ef-69f214bb60a1",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "poomsae",
+      "create_http": 202,
+      "item_id": "b99243a2-ac59-4944-b4f2-b5a99d2eef77",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Taegeuk",
+            "chunks": [
+              "E2E-5b26f58b79 Taegeuk: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Taegeuk: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Taegeuk UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Taegeuk UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Taegeuk UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "b99243a2-ac59-4944-b4f2-b5a99d2eef77",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "belt-rank",
+      "create_http": 202,
+      "item_id": "9b8f92c1-bcfd-4f94-8e0b-c5041f8c9cfb",
+      "create_status": "REJECTED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 0,
+        "data": []
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Dai trang UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Dai trang UPDATED: E2E-5b26f58b79 Dai trang UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Dai trang UPDATED: E2E-5b26f58b79 Dai trang UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "9b8f92c1-bcfd-4f94-8e0b-c5041f8c9cfb",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    },
+    {
+      "form": "discount-rule",
+      "create_http": 202,
+      "item_id": "571e914c-4821-4b0c-8f28-f7de43eb67a2",
+      "create_status": "PUBLISHED",
+      "create_error": {},
+      "create_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Uu dai",
+            "chunks": [
+              "E2E-5b26f58b79 Uu dai: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Uu dai: E2E-5b26f58b79 kiem thu duong truyen Taekwondo"
+            ]
+          }
+        ]
+      },
+      "update_http": 200,
+      "update_status": "PUBLISHED",
+      "update_version": 2,
+      "payload_matches": true,
+      "update_error": {},
+      "update_graph": {
+        "nodes": 3,
+        "data": [
+          {
+            "title": "E2E-5b26f58b79 Uu dai UPDATED",
+            "chunks": [
+              "E2E-5b26f58b79 Uu dai UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ],
+            "facts": [
+              "E2E-5b26f58b79 Uu dai UPDATED: E2E-5b26f58b79 kiem thu duong truyen Taekwondo UPDATED"
+            ]
+          }
+        ]
+      },
+      "graph_changed": true,
+      "delete_http": 200,
+      "delete_response": {
+        "deleted": true,
+        "item_id": "571e914c-4821-4b0c-8f28-f7de43eb67a2",
+        "neo4j_deleted": 1
+      },
+      "after_delete_http": 404,
+      "after_delete_graph": {
+        "nodes": 0,
+        "data": []
+      }
+    }
+  ],
+  "cleanup": [],
+  "tenant": "00000000-0000-4000-8000-000000000001",
+  "neo4j_connected": true,
+  "final_list_http": 200,
+  "final_item_count": 41,
+  "first_belt_rejection_explanation": "GARBAGE_TEXT: alphanumeric test prefix dominates short title; subsequent belt test with acceptable text published successfully. See knowledge-field-report.json."
+}

@@ -1,5 +1,6 @@
-import { useState, type ChangeEvent } from 'react';
-import { Check, Copy, ExternalLink, FileText, MapPin, Star, ThumbsDown, ThumbsUp, Upload } from 'lucide-react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { CalendarDays, Check, Copy, ExternalLink, FileText, MapPin, Star, ThumbsDown, ThumbsUp, Upload } from 'lucide-react';
+import { format, isMatch, parse } from 'date-fns';
 import { AreaChart, Area, BarChart, Bar, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { MarkdownMessage } from '../../components/MarkdownMessage';
 import type { RendererContext, UiNode, UiValue } from '../types';
@@ -15,10 +16,33 @@ function emit(node: UiNode, ctx: RendererContext, eventType: Parameters<Renderer
 function Title({ node }: { node: UiNode }) { const title = asString(node.props.title || node.props.label); const description = asString(node.props.description || node.props.helperText); return title || description ? <div className={styles.heading}>{title && <strong>{title}{node.props.required ? <span aria-label="Bắt buộc"> *</span> : null}</strong>}{description && <span>{description}</span>}</div> : null; }
 function Action({ node, ctx, label, value = null }: { node: UiNode; ctx: RendererContext; label?: string; value?: UiValue }) { const submitted = Object.hasOwn(ctx.submitted, node.id); return <button type="button" className={styles.primaryButton} disabled={submitted || Boolean(node.props.disabled)} onClick={() => emit(node, ctx, node.type === 'confirmation' ? 'confirm' : 'submit', value ?? ctx.values[node.id] ?? null)}>{submitted ? <><Check size={15} /> Đã gửi</> : label || asString(node.props.submitLabel || node.props.label, 'Xác nhận')}</button>; }
 function Field({ node, ctx, inputType = 'text' }: { node: UiNode; ctx: RendererContext; inputType?: string }) {
-  const [value, setValue] = useState(() => asString(ctx.values[node.id] ?? node.props.defaultValue));
-  const max = asNumber(node.props.maxLength, 0); const error = ctx.fieldErrors?.[asString(node.props.__a2uiFieldKey)] || (node.props.required && !value ? 'Trường này là bắt buộc.' : '');
-  const change = (next: string) => { setValue(next); emit(node, ctx, 'change', next); };
-  return <div className={styles.field}><Title node={node}/>{inputType === 'textarea' ? <textarea aria-label={asString(node.props.label)} required={Boolean(node.props.required)} className={styles.control} rows={asNumber(node.props.rows, 3)} maxLength={max || undefined} placeholder={asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} /> : <input aria-label={asString(node.props.label)} required={Boolean(node.props.required)} className={styles.control} type={inputType} min={node.props.min as number | undefined} max={node.props.max as number | undefined} step={node.props.step as number | undefined} placeholder={asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} />}{max ? <span className={styles.help}>{value.length}/{max}</span> : null}{error && <span className={styles.error}>{error}</span>}{node.props.submitLabel ? <Action node={node} ctx={ctx} value={value} /> : null}</div>;
+  const isDate = inputType === 'date';
+  const displayDate = (date: string) => date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+  const [value, setValue] = useState(() => { const initial = asString(ctx.values[node.id] ?? node.props.defaultValue); return isDate ? displayDate(initial) : initial; });
+  const calendar = useRef<HTMLInputElement>(null);
+  const isoDate = (date: string) => date.length === 10 && isMatch(date, 'dd/MM/yyyy') ? format(parse(date, 'dd/MM/yyyy', new Date()), 'yyyy-MM-dd') : '';
+  const dateError = isDate && value && !isoDate(value) ? 'Nhập ngày hợp lệ theo ngày/tháng/năm.' : '';
+  const max = asNumber(node.props.maxLength, 0); const error = ctx.fieldErrors?.[asString(node.props.__a2uiFieldKey)] || dateError || (node.props.required && !value ? 'Trường này là bắt buộc.' : '');
+  const change = (next: string) => {
+    if (isDate) {
+      const deleting = next.length < value.length;
+      next = displayDate(next).replace(/\D/g, '').slice(0, 8).replace(/^(\d{2})(\d)/, '$1/$2').replace(/^(\d{2}\/\d{2})(\d)/, '$1/$2');
+      if (!deleting && (next.length === 2 || next.length === 5)) next += '/';
+    }
+    setValue(next); emit(node, ctx, 'change', isDate ? isoDate(next) : next);
+  };
+  const control = inputType === 'textarea' ? <textarea aria-label={asString(node.props.label)} required={Boolean(node.props.required)} className={styles.control} rows={asNumber(node.props.rows, 3)} maxLength={max || undefined} placeholder={asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} /> : <input
+    ref={(input) => { input?.setCustomValidity(dateError); }} aria-label={asString(node.props.label)} required={Boolean(node.props.required)} className={styles.control}
+    type={isDate ? 'text' : inputType} inputMode={isDate ? 'numeric' : undefined} maxLength={isDate ? 10 : undefined}
+    style={isDate ? { boxSizing: 'border-box', paddingRight: 40 } : undefined}
+    min={node.props.min as number | undefined} max={node.props.max as number | undefined} step={node.props.step as number | undefined}
+    placeholder={isDate ? 'dd/mm/yyyy' : asString(node.props.placeholder)} value={value} aria-invalid={Boolean(error)} onChange={(e) => change(e.target.value)} />;
+  return <div className={styles.field}><Title node={node}/>{isDate ? <div style={{ position: 'relative' }}>
+    {control}<button type="button" aria-label={`Chọn ${asString(node.props.label, 'ngày').toLowerCase()} bằng lịch`}
+      style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', border: 0, background: 'transparent', cursor: 'pointer' }}
+      onClick={() => calendar.current?.showPicker?.()}><CalendarDays size={18}/></button>
+    <input ref={calendar} type="date" hidden value={isoDate(value)} min={asString(node.props.min) || undefined} max={asString(node.props.max) || undefined} onChange={(e) => change(e.target.value)}/>
+  </div> : control}{max ? <span className={styles.help}>{value.length}/{max}</span> : null}{error && <span className={styles.error}>{error}</span>}{node.props.submitLabel ? <Action node={node} ctx={ctx} value={isDate ? isoDate(value) : value} /> : null}</div>;
 }
 function Choices({ node, ctx, multiple = false, appearance = 'list' }: { node: UiNode; ctx: RendererContext; multiple?: boolean; appearance?: 'list' | 'chips' | 'cards' }) {
   const opts = options(node.props.options); const initial = ctx.values[node.id] ?? (multiple ? [] : ''); const [selected, setSelected] = useState<UiValue>(initial);
@@ -27,7 +51,7 @@ function Choices({ node, ctx, multiple = false, appearance = 'list' }: { node: U
   return <div className={styles.field}><Title node={node}/><div className={appearance === 'chips' ? styles.chips : appearance === 'cards' ? styles.cardOptions : styles.optionList}>{opts.map((o) => { const active = multiple ? Array.isArray(selected) && selected.includes(o.value) : selected === o.value; return <button type="button" key={o.value} disabled={o.disabled} className={`${styles.option} ${active ? styles.selected : ''}`} aria-pressed={active} onClick={() => update(o.value)}>{o.imageUrl && safeUrl(o.imageUrl) ? <img src={safeUrl(o.imageUrl)} alt=""/> : null}<span><b>{o.label}</b>{o.description && <small>{o.description}</small>}</span></button>; })}</div>{Boolean(node.props.submitLabel) && <Action node={node} ctx={ctx} value={selected}/>}</div>;
 }
 function Chart({ node }: { node: UiNode }) { const data = records(node.props.data); const x = asString(node.props.xKey, 'name'); const y = asString(node.props.yKey, 'value'); const colors = ['#d71113','#263a8b','#ee8b27','#24a568','#805ad5']; const kind = node.type; return <div className={styles.chart}><Title node={node}/><ResponsiveContainer width="100%" height={240}>{kind === 'pie_chart' || kind === 'donut_chart' ? <PieChart><Pie data={data} dataKey={y} nameKey={x} innerRadius={kind === 'donut_chart' ? 58 : 0} outerRadius={86}>{data.map((_, i) => <Cell key={i} fill={colors[i % colors.length]}/>)}</Pie><Tooltip/></PieChart> : kind === 'line_chart' ? <LineChart data={data}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey={x}/><YAxis/><Tooltip/><Line type="monotone" dataKey={y} stroke={colors[0]} strokeWidth={2}/></LineChart> : kind === 'area_chart' ? <AreaChart data={data}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey={x}/><YAxis/><Tooltip/><Area type="monotone" dataKey={y} stroke={colors[0]} fill="#f8d7d7"/></AreaChart> : <BarChart data={data}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey={x}/><YAxis/><Tooltip/><Bar dataKey={y} fill={colors[0]} radius={[5,5,0,0]}/></BarChart>}</ResponsiveContainer></div>; }
-function DataTable({ node }: { node: UiNode }) { const columns = records(node.props.columns); const rows = records(node.props.rows); return <div className={styles.tableWrap}><table><thead><tr>{columns.map((c, i) => <th key={asString(c.key, String(i))}>{asString(c.label, asString(c.key))}</th>)}</tr></thead><tbody>{rows.map((row, ri) => <tr key={ri}>{columns.map((col, ci) => <td key={ci}>{String(row[asString(col.key)] ?? '—')}</td>)}</tr>)}</tbody></table>{!rows.length && <p className={styles.empty}>Chưa có dữ liệu.</p>}</div>; }
+function DataTable({ node }: { node: UiNode }) { const columns = records(node.props.columns); const rows = records(node.props.rows); return <div className={styles.tableWrap}>{(node.props.title || node.props.label) ? <Title node={node}/> : null}<table><thead><tr>{columns.map((c, i) => <th key={asString(c.key, String(i))}>{asString(c.label, asString(c.key))}</th>)}</tr></thead><tbody>{rows.map((row, ri) => <tr key={ri}>{columns.map((col, ci) => <td key={ci}>{String(row[asString(col.key)] ?? '—')}</td>)}</tr>)}</tbody></table>{!rows.length && <p className={styles.empty}>Chưa có dữ liệu.</p>}</div>; }
 export function GenerativeComponent({ node, context: ctx }: { node: UiNode; context: RendererContext }) {
   const p = node.props; const children = node.children?.map((child) => ctx.renderNode(child, 1));
   if (['text_input','number_input','phone_input','email_input','date_picker','time_picker','search_input'].includes(node.type)) return <Field node={node} ctx={ctx} inputType={node.type === 'number_input' ? 'number' : node.type === 'email_input' ? 'email' : node.type === 'date_picker' ? 'date' : node.type === 'time_picker' ? 'time' : node.type === 'phone_input' ? 'tel' : 'text'}/>;
@@ -56,7 +80,7 @@ export function GenerativeComponent({ node, context: ctx }: { node: UiNode; cont
   if (node.type === 'key_value_list') return <dl className={styles.keyValues}>{records(p.items).map((i,n) => <div key={n}><dt>{asString(i.key || i.label)}</dt><dd>{asString(i.value)}</dd></div>)}</dl>;
   if (node.type === 'stat_card') return <div className={styles.stat}><span>{asString(p.label || p.title)}</span><b>{asString(p.value)}{asString(p.unit)}</b><small>{asString(p.trend)}</small></div>;
   if (node.type === 'comparison_table' || node.type === 'data_table') return <DataTable node={node}/>;
-  if (node.type === 'timeline' || node.type === 'schedule_list') return <ol className={styles.timeline}>{records(p.items || p.events).map((i,n) => <li key={n}><b>{asString(i.title)}</b><span>{asString(i.date || i.time)}</span><p>{asString(i.description || i.location)}</p></li>)}</ol>;
+  if (node.type === 'timeline' || node.type === 'schedule_list') return <>{(p.title || p.label) ? <Title node={node}/> : null}<ol className={styles.timeline}>{records(p.items || p.events).map((i,n) => { const timeRange = [asString(i.startTime), asString(i.endTime)].filter(Boolean).join(' - '); const meta = [asString(i.day), asString(i.date || i.time), timeRange].filter(Boolean).join(' · '); const detail = [asString(i.location), asString(i.description)].filter(Boolean).join(' — '); return <li key={n}><b>{asString(i.title || i.label)}</b>{meta ? <span>{meta}</span> : null}{detail ? <p>{detail}</p> : null}</li>; })}</ol></>;
   if (node.type === 'stepper' || node.type === 'progress_bar') { const value=asNumber(p.value || p.current,0); return <div className={styles.progress}><Title node={node}/><div><i style={{width:`${Math.min(100,Math.max(0,value))}%`}}/></div><span>{value}%</span></div>; }
   if (['bar_chart','line_chart','pie_chart','donut_chart','area_chart'].includes(node.type)) return <Chart node={node}/>;
   if (node.type === 'calendar') return <div className={styles.calendar}><Title node={node}/>{records(p.events).map((e,i) => <div key={i}><b>{asString(e.date)}</b> {asString(e.title)}</div>)}</div>;
@@ -74,6 +98,7 @@ export function GenerativeComponent({ node, context: ctx }: { node: UiNode; cont
 }
 function BoundForm({ node, ctx }: { node: UiNode; ctx: RendererContext }) {
   const [error, setError] = useState('');
+  const fieldsRef = useRef<HTMLFieldSetElement>(null);
   const payload: Record<string, unknown> = {};
   let missing = false;
   const collect = (fields: UiNode[]) => fields.forEach((field) => {
@@ -88,10 +113,12 @@ function BoundForm({ node, ctx }: { node: UiNode; ctx: RendererContext }) {
   });
   collect(node.children ?? []);
   return <section className={styles.section}>
-    <Title node={node}/>{node.children?.map((child) => <div key={child.id}>{ctx.renderNode(child, 1)}</div>)}
+    <Title node={node}/><fieldset ref={fieldsRef} disabled={Boolean(ctx.submitted[node.id])} style={{ border: 0, padding: 0, margin: 0 }}>{node.children?.map((child) => <div key={child.id}>{ctx.renderNode(child, 1)}</div>)}</fieldset>
     {error && <span role="alert" className={styles.error}>{error}</span>}
     <button type="button" className={styles.primaryButton} disabled={Object.hasOwn(ctx.submitted, node.id)} onClick={() => {
       if (missing) { setError('Vui lòng điền các trường bắt buộc.'); return; }
+      const fields = fieldsRef.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
+      if (fields && [...fields].some((field) => !field.reportValidity())) return;
       setError(''); emit(node, ctx, 'submit', payload);
     }}>{asString(node.props.submitLabel, 'Gửi')}</button>
   </section>;

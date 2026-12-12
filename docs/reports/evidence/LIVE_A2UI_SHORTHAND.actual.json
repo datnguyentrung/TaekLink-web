@@ -1,0 +1,55 @@
+{
+  "components": [
+    {
+      "id": "root",
+      "component": "form",
+      "title": "Xác nhận ghi danh học thử",
+      "submitLabel": "Xác nhận ghi danh",
+      "children": [
+        "fullName",
+        "phoneNumber",
+        "birthDate"
+      ],
+      "action": {
+        "event": {
+          "name": "admission.register_lead",
+          "context": {}
+        }
+      }
+    },
+    {
+      "id": "fullName",
+      "component": "text_input",
+      "label": "Họ tên học viên",
+      "required": true,
+      "value": {
+        "@path": "/form/fullName"
+      }
+    },
+    {
+      "id": "phoneNumber",
+      "component": "phone_input",
+      "label": "Số điện thoại liên hệ",
+      "required": true,
+      "value": {
+        "@path": "/form/phoneNumber"
+      }
+    },
+    {
+      "id": "birthDate",
+      "component": "date_picker",
+      "label": "Ngày sinh của bé",
+      "required": true,
+      "value": {
+        "@path": "/form/birthDate"
+      }
+    }
+  ],
+  "dataModel": {
+    "form": {
+      "fullName": "",
+      "phoneNumber": "",
+      "birthDate": ""
+    }
+  }
+}

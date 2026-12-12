@@ -1,6 +1,16 @@
 import { ROUTES, tenantRoutes } from '@/constants/route.constants';
+import { STORAGE_KEYS } from '@/constants/storage.constants';
+import { localStorageService } from '@/services/storage/local-storage.service';
+import { sessionStorageService } from '@/services/storage/session-storage.service';
 import type { AuthResponseDto } from '../api/auth.dto';
 import type { AuthStatus, AuthUser, TenantInfo, UserContext } from '../types/auth.types';
+
+export function routeAfterGoogleLogin(): string {
+  const path =
+    sessionStorageService.get<string | null>(STORAGE_KEYS.AUTH_TENANT_PATH, null) ??
+    localStorageService.get<string | null>(STORAGE_KEYS.AUTH_TENANT_PATH, null);
+  return typeof path === 'string' && path ? tenantRoutes.root(encodeURIComponent(path)) : ROUTES.ROOT;
+}
 
 export function deriveAuthStatus(
   accessToken: string | null,

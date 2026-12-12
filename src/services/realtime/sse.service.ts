@@ -1,3 +1,9 @@
+import {
+  ChatStreamTimeoutError,
+  InvalidChatResponseError,
+  SseHttpError,
+} from '@/features/chat/utils/chat-error.utils';
+
 export type SseEnvelope = {
   id?: string;
   event?: string;
@@ -11,6 +17,7 @@ export type SseStreamConfig<T> = {
   body?: BodyInit;
   headers?: Record<string, string>;
   signal: AbortSignal;
+  timeoutMs?: number;
   decode: (envelope: SseEnvelope) => T | null;
 };
 
@@ -43,24 +50,74 @@ function parseSseFrame(lines: string[]): SseEnvelope | null {
 }
 
 export async function* streamSseEvents<T>(config: SseStreamConfig<T>): AsyncGenerator<T> {
-  const response = await fetch(config.url, {
-    method: config.method ?? 'POST',
-    body: config.body,
-    signal: config.signal,
-    headers: {
-      ...config.headers,
-      Accept: 'text/event-stream',
-    },
-  });
+  const timeoutMs = config.timeoutMs ?? 60_000;
+  const internalController = new AbortController();
+  let timedOut = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
+  const resetTimer = () => {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    if (timeoutMs > 0) {
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        internalController.abort();
+        void activeReader?.cancel().catch(() => undefined);
+      }, timeoutMs);
+    }
+  };
+
+  const onExternalAbort = () => {
+    internalController.abort();
+  };
+
+  if (config.signal.aborted) {
+    internalController.abort();
+  } else {
+    config.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  resetTimer();
+
+  let response: Response;
+  try {
+    response = await fetch(config.url, {
+      method: config.method ?? 'POST',
+      body: config.body,
+      signal: internalController.signal,
+      headers: {
+        ...config.headers,
+        Accept: 'text/event-stream',
+      },
+    });
+  } catch (err) {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    config.signal.removeEventListener('abort', onExternalAbort);
+    if (timedOut && !config.signal.aborted) {
+      throw new ChatStreamTimeoutError();
+    }
+    throw err;
+  }
 
   if (!response.ok) {
-    throw new Error(`SSE stream failed with HTTP ${response.status}`);
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    config.signal.removeEventListener('abort', onExternalAbort);
+    throw new SseHttpError(response.status);
+  }
+  const contentType = response.headers.get('content-type') ?? '';
+  if (contentType && !contentType.toLowerCase().includes('text/event-stream')) {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    config.signal.removeEventListener('abort', onExternalAbort);
+    throw new InvalidChatResponseError(`Unexpected SSE content-type: ${contentType}`);
   }
   if (!response.body) {
-    throw new Error('SSE response has no readable body.');
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    config.signal.removeEventListener('abort', onExternalAbort);
+    throw new InvalidChatResponseError('SSE response has no readable body.');
   }
 
   const reader = response.body.getReader();
+  activeReader = reader;
   const decoder = new TextDecoder();
   let pending = '';
   let frameLines: string[] = [];
@@ -92,8 +149,10 @@ export async function* streamSseEvents<T>(config: SseStreamConfig<T>): AsyncGene
   };
 
   try {
-    while (!config.signal.aborted) {
+    while (!internalController.signal.aborted) {
+      resetTimer();
       const { done, value } = await reader.read();
+      resetTimer();
       if (value) {
         yield* consumeChunk(decoder.decode(value, { stream: !done }));
       }
@@ -105,7 +164,17 @@ export async function* streamSseEvents<T>(config: SseStreamConfig<T>): AsyncGene
         break;
       }
     }
+    if (timedOut && !config.signal.aborted) {
+      throw new ChatStreamTimeoutError();
+    }
+  } catch (err) {
+    if (timedOut && !config.signal.aborted) {
+      throw new ChatStreamTimeoutError();
+    }
+    throw err;
   } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    config.signal.removeEventListener('abort', onExternalAbort);
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }

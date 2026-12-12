@@ -26,7 +26,7 @@ export type ChatMessageBubbleProps = {
   onRetry: (clientMessageId: string) => void;
   onReply: (message: ChatMessage) => void;
   onCopy: (message: ChatMessage) => void;
-  onInteraction?: (event: InteractionEvent) => Promise<void> | void;
+  onInteraction?: (event: InteractionEvent) => Promise<void | { completed: boolean }> | void;
 };
 
 export function ChatMessageBubble({
@@ -135,6 +135,22 @@ export function ChatMessageBubble({
                 ? (isUser || message.isRecalled ? message.text : <DynamicUiRenderer message={parseChatContent(message.text, message.id)} onInteraction={onInteraction} />)
                 : null}
           </div>
+
+          {!isUser && !message.isRecalled && (message.isFallback || message.isIncomplete) && message.retryClientMessageId ? (
+            <div className={styles.fallbackFooter}>
+              {message.isIncomplete ? (
+                <span className={styles.incompleteBadge}>Phản hồi bị gián đoạn</span>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => onRetry(message.retryClientMessageId!)}
+                className={styles.fallbackRetryBtn}
+              >
+                <RotateCcw size={12} />
+                <span>Thử lại</span>
+              </button>
+            </div>
+          ) : null}
 
           {!message.isRecalled ? (
             <div className={styles.hoverToolbar}>

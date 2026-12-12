@@ -32,6 +32,7 @@ export type ChatMessage = {
   type: ChatMessageType;
   text: string;
   contentBlocks?: ChatContentBlock[];
+  templates?: Record<string, Record<string, unknown>>;
   catalogId?: string;
   catalogHash?: string;
   timestamp: string;
@@ -46,6 +47,11 @@ export type ChatMessage = {
   reactions?: MessageReactionEmoji[];
   recalledAt?: number;
   isRecalled?: boolean;
+  isHistorical?: boolean;
+  isFallback?: boolean;
+  isIncomplete?: boolean;
+  errorCode?: string;
+  retryClientMessageId?: string;
 };
 
 export type ConversationMemberState = {
@@ -93,6 +99,8 @@ export type ChatThread = {
   sessionId: string | null;
   createdAt: number;
   updatedAt: number;
+  expiresAt?: number | null;
+  isLoaded?: boolean;
   messages: ChatMessage[];
   peerState: ConversationMemberState;
 };

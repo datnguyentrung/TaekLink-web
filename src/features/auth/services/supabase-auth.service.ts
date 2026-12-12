@@ -1,4 +1,5 @@
-import type { AuthChangeEvent, User } from '@supabase/supabase-js';
+import { useChatStore } from '@/features/chat/stores/chat.store';
+import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase.client';
 import { useAuthStore } from '../stores/auth.store';
 import type { SupabaseAuthUser } from '../types/auth.types';
@@ -16,8 +17,11 @@ function toSupabaseUser(user: User): SupabaseAuthUser {
   };
 }
 
-function syncUser(user: User | null): void {
-  useAuthStore.getState().setSupabaseUser(user ? toSupabaseUser(user) : null);
+function syncUser(session: Session | null): void {
+  if (useAuthStore.getState().supabaseUser?.id !== session?.user.id) {
+    useChatStore.getState().clearAll();
+  }
+  useAuthStore.getState().setSupabaseUser(session ? toSupabaseUser(session.user) : null, session?.access_token);
 }
 
 export const supabaseAuthService = {
@@ -27,7 +31,7 @@ export const supabaseAuthService = {
 
     try {
       const { data } = await supabase.auth.getSession();
-      syncUser(data.session?.user ?? null);
+      syncUser(data.session);
     } catch {
       // A broken browser storage/session must not block legacy authentication.
       syncUser(null);
@@ -37,7 +41,7 @@ export const supabaseAuthService = {
       const { data: listener } = supabase.auth.onAuthStateChange(
         (_event: AuthChangeEvent, session) => {
           // Keep this callback synchronous; Supabase warns against awaiting SDK calls here.
-          syncUser(session?.user ?? null);
+          syncUser(session);
         },
       );
       unsubscribe = () => listener.subscription.unsubscribe();
@@ -64,7 +68,7 @@ export const supabaseAuthService = {
     // detectSessionInUrl handles the PKCE exchange. Do not exchange the code again here.
     const { data, error } = await supabase.auth.getSession();
     if (error) throw error;
-    syncUser(data.session?.user ?? null);
+    syncUser(data.session);
     return data.session?.user ? toSupabaseUser(data.session.user) : null;
   },
 

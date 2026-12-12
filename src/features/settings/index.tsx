@@ -9,7 +9,7 @@ import {
   contextRoleLabel,
   relationshipLabel,
   selectDisplayUserName,
-  selectIsAuthenticated,
+  selectIsChatAuthenticated,
   useAuthStore,
 } from '@/features/auth';
 import { useAppStore } from '@/stores/app.store';
@@ -26,8 +26,10 @@ export function GlobalSettingsAndProfileModals() {
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
 
-  const isAuthenticated = useAuthStore(selectIsAuthenticated);
+  const isAuthenticated = useAuthStore(selectIsChatAuthenticated);
   const displayName = useAuthStore(selectDisplayUserName);
+  const provider = useAuthStore((state) => state.provider);
+  const supabaseUser = useAuthStore((state) => state.supabaseUser);
   const user = useAuthStore((state) => state.user);
   const activeTenant = useAuthStore((state) => state.activeTenant);
   const activeContext = useAuthStore((state) => state.activeContext);
@@ -104,7 +106,7 @@ export function GlobalSettingsAndProfileModals() {
             <div>
               <div style={{ fontSize: 17, fontWeight: 800 }}>{displayName}</div>
               <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                SĐT: {user?.phoneNumber ?? 'Chưa đăng nhập'}
+                {provider === 'supabase' ? `Email: ${supabaseUser?.email ?? 'Chưa cung cấp'}` : `SĐT: ${user?.phoneNumber ?? 'Chưa đăng nhập'}`}
               </div>
             </div>
             <Badge tone={isAuthenticated ? 'success' : 'neutral'}>
@@ -133,7 +135,7 @@ export function GlobalSettingsAndProfileModals() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <UserCheck size={16} color="var(--brand-primary)" />
               <span>
-                <strong>Vai trò hồ sơ:</strong> {contextRoleLabel(activeContext)}
+                <strong>Vai trò hồ sơ:</strong> {provider === 'supabase' ? 'Tài khoản Google' : contextRoleLabel(activeContext)}
                 {relationshipLabel(activeContext)
                   ? ` · ${relationshipLabel(activeContext)}`
                   : ''}
@@ -141,7 +143,7 @@ export function GlobalSettingsAndProfileModals() {
             </div>
           </div>
 
-          {isAuthenticated ? (
+          {isAuthenticated && provider === 'legacy' ? (
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <Button
                 variant="secondary"

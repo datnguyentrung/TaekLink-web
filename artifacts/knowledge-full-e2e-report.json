@@ -1,0 +1,812 @@
+{
+  "run": "E2E-FULL-4e16898e",
+  "forms": [
+    {
+      "form": "center-profile",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 10,
+          "fields": {
+            "title": "E2E-FULL-4e16898e Trung tâm kiểm thử Taekwondo",
+            "history": "Lịch sử phát triển võ đường",
+            "vision": "Đào tạo võ thuật an toàn",
+            "mission": "Rèn luyện thể chất học viên",
+            "email": "test@example.com",
+            "zalo_url": "https://zalo.me/test",
+            "facebook_url": "https://facebook.com/test",
+            "website_url": "https://example.com",
+            "support_hours": "08:00-20:00",
+            "branch_ids": [
+              5,
+              4
+            ]
+          },
+          "scope": "center_overview",
+          "graph_nodes": 12,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 10,
+          "fields": {
+            "title": "E2E-FULL-4e16898e Trung tâm kiểm thử Taekwondo",
+            "history": "Lịch sử võ đường đã cập nhật",
+            "vision": "Tầm nhìn đào tạo mới",
+            "mission": "Sứ mệnh phát triển mới",
+            "email": "changed@example.com",
+            "zalo_url": "https://zalo.me/changed",
+            "facebook_url": "https://facebook.com/changed",
+            "website_url": "https://changed.example.com",
+            "support_hours": "09:00-21:00",
+            "branch_ids": [
+              2
+            ]
+          },
+          "scope": "center_overview",
+          "graph_nodes": 12,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 10,
+          "fields": {
+            "title": "E2E-FULL-4e16898e Trung tâm kiểm thử Taekwondo",
+            "history": null,
+            "vision": null,
+            "mission": null,
+            "email": null,
+            "zalo_url": null,
+            "facebook_url": null,
+            "website_url": null,
+            "support_hours": null,
+            "branch_ids": []
+          },
+          "scope": "center_overview",
+          "graph_nodes": 12,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "3ff76522-97ff-4e4c-a9b9-d84738299ec8",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "3ff76522-97ff-4e4c-a9b9-d84738299ec8",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "facility-item",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Thảm tập kiểm thử Taekwondo",
+            "category": "MAT",
+            "quantity_note": "20 tấm thảm",
+            "description": "Thảm tập võ thuật an toàn",
+            "branch_id": 5
+          },
+          "scope": "center_overview",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Thảm tập kiểm thử Taekwondo",
+            "category": "EQUIPMENT",
+            "quantity_note": "30 dụng cụ",
+            "description": "Thiết bị tập luyện đã cập nhật",
+            "branch_id": 2
+          },
+          "scope": "center_overview",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Thảm tập kiểm thử Taekwondo",
+            "category": "MAT",
+            "quantity_note": null,
+            "description": "Thảm tập Taekwondo sau khi bỏ cơ sở",
+            "branch_id": null
+          },
+          "scope": "center_overview",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "0c1e8a61-335d-449b-b904-b3cda9c88d6d",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "0c1e8a61-335d-449b-b904-b3cda9c88d6d",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "policy-rule",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 10,
+          "fields": {
+            "policy_code": "E2E-FULL-4e16898e policy-test",
+            "category": "OPENING_HOURS",
+            "title": "E2E-FULL-4e16898e Giờ mở cửa kiểm thử Taekwondo",
+            "summary": "Lịch hoạt động võ đường",
+            "conditions": [
+              "Đăng ký trước"
+            ],
+            "operating_hours": {
+              "monday": "08:00-20:00"
+            },
+            "payment_methods": [
+              {
+                "note": "Thanh toán tại trung tâm",
+                "method": "CASH"
+              }
+            ],
+            "effective_from": "2026-01-01",
+            "effective_to": "2027-12-31",
+            "branch_ids": [
+              5,
+              4
+            ]
+          },
+          "scope": "center_overview",
+          "graph_nodes": 12,
+          "effective_from": "2026-01-01",
+          "effective_to": "2027-12-31"
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 10,
+          "fields": {
+            "policy_code": "E2E-FULL-4e16898e policy-test",
+            "category": "PAYMENT",
+            "title": "E2E-FULL-4e16898e Giờ mở cửa kiểm thử Taekwondo",
+            "summary": "Chính sách thanh toán học phí mới",
+            "conditions": [
+              "Liên hệ trung tâm",
+              "Thanh toán đúng hạn"
+            ],
+            "operating_hours": {
+              "tuesday": "09:00-21:00"
+            },
+            "payment_methods": [
+              {
+                "note": "Nội dung mới",
+                "method": "TRANSFER",
+                "bank_name": "Test Bank",
+                "account_name": "Trung tâm kiểm thử",
+                "account_number": "TEST-ACCOUNT"
+              }
+            ],
+            "effective_from": "2026-02-01",
+            "effective_to": "2028-12-31",
+            "branch_ids": [
+              2
+            ]
+          },
+          "scope": "tuition_and_discount",
+          "graph_nodes": 12,
+          "effective_from": "2026-02-01",
+          "effective_to": "2028-12-31"
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 10,
+          "fields": {
+            "policy_code": "E2E-FULL-4e16898e policy-test",
+            "category": "TRIAL",
+            "title": "E2E-FULL-4e16898e Giờ mở cửa kiểm thử Taekwondo",
+            "summary": "Chính sách học thử Taekwondo",
+            "conditions": [],
+            "operating_hours": null,
+            "payment_methods": null,
+            "effective_from": null,
+            "effective_to": null,
+            "branch_ids": []
+          },
+          "scope": "admission_onboarding",
+          "graph_nodes": 12,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "9ad3b4b7-3592-44aa-981c-9de56e72e7a0",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "9ad3b4b7-3592-44aa-981c-9de56e72e7a0",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "class-suitability",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 9,
+          "fields": {
+            "profile_code": "E2E-FULL-4e16898e profile-test",
+            "min_age": 6,
+            "max_age": 10,
+            "target_goals": [
+              "FITNESS",
+              "Kỹ năng tự vệ"
+            ],
+            "curriculum_summary": "Giáo trình Taekwondo cơ bản",
+            "curriculum_modules": [
+              {
+                "title": "Kỹ thuật chân",
+                "sessions": 3
+              }
+            ],
+            "prerequisites": "Không cần kinh nghiệm",
+            "course_id": "ffd90d41-554f-43c8-8c98-a3ee897998db",
+            "training_plan_ids": [
+              "1e031dd1-4f82-4c7d-a5de-b25f0e0dbfb6"
+            ]
+          },
+          "scope": "admission_onboarding",
+          "graph_nodes": 11,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 9,
+          "fields": {
+            "profile_code": "E2E-FULL-4e16898e profile-test",
+            "min_age": 7,
+            "max_age": 12,
+            "target_goals": [
+              "DISCIPLINE"
+            ],
+            "curriculum_summary": "Giáo trình Taekwondo nâng cao",
+            "curriculum_modules": [
+              "Đối luyện",
+              "Bài quyền"
+            ],
+            "prerequisites": "Đã học kỹ thuật cơ bản",
+            "course_id": null,
+            "training_plan_ids": []
+          },
+          "scope": "admission_onboarding",
+          "graph_nodes": 11,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 9,
+          "fields": {
+            "profile_code": "E2E-FULL-4e16898e profile-test",
+            "min_age": 0,
+            "max_age": null,
+            "target_goals": [
+              "FITNESS"
+            ],
+            "curriculum_summary": null,
+            "curriculum_modules": [],
+            "prerequisites": null,
+            "course_id": null,
+            "training_plan_ids": []
+          },
+          "scope": "admission_onboarding",
+          "graph_nodes": 11,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "a300ee2d-4699-4e1d-8c1f-e8c2d1b650ad",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "a300ee2d-4699-4e1d-8c1f-e8c2d1b650ad",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "enrollment-step",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 7,
+          "fields": {
+            "step_code": "E2E-FULL-4e16898e step-test",
+            "step_order": 1,
+            "title": "E2E-FULL-4e16898e Đăng ký kiểm thử Taekwondo",
+            "description": "Điền thông tin đăng ký lớp võ",
+            "required_documents": [
+              "Phiếu đăng ký"
+            ],
+            "channel": "ONLINE",
+            "training_plan_ids": [
+              "1e031dd1-4f82-4c7d-a5de-b25f0e0dbfb6"
+            ]
+          },
+          "scope": "admission_onboarding",
+          "graph_nodes": 9,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 7,
+          "fields": {
+            "step_code": "E2E-FULL-4e16898e step-test",
+            "step_order": 2,
+            "title": "E2E-FULL-4e16898e Đăng ký kiểm thử Taekwondo",
+            "description": "Hoàn tất hồ sơ đăng ký lớp võ",
+            "required_documents": [
+              "Phiếu xác nhận",
+              "Ảnh học viên"
+            ],
+            "channel": "OFFLINE",
+            "training_plan_ids": []
+          },
+          "scope": "admission_onboarding",
+          "graph_nodes": 9,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 7,
+          "fields": {
+            "step_code": "E2E-FULL-4e16898e step-test",
+            "step_order": 1,
+            "title": "E2E-FULL-4e16898e Đăng ký kiểm thử Taekwondo",
+            "description": "Đăng ký học võ Taekwondo",
+            "required_documents": [],
+            "channel": "HYBRID",
+            "training_plan_ids": []
+          },
+          "scope": "admission_onboarding",
+          "graph_nodes": 9,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "2ee00a53-3818-4f92-9b45-4eac730052f9",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "2ee00a53-3818-4f92-9b45-4eac730052f9",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "taekwondo-concept",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Kỹ thuật kiểm thử Taekwondo",
+            "korean_name": "Ap Chagi",
+            "category": "TECHNIQUE",
+            "target_audience": "KIDS",
+            "description": "Kỹ thuật đá tống trước an toàn"
+          },
+          "scope": "training_knowledge",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Kỹ thuật kiểm thử Taekwondo",
+            "korean_name": "Dollyo Chagi",
+            "category": "TERMINOLOGY",
+            "target_audience": "ADULTS",
+            "description": "Thuật ngữ đá vòng cầu Taekwondo"
+          },
+          "scope": "training_knowledge",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Kỹ thuật kiểm thử Taekwondo",
+            "korean_name": null,
+            "category": "TECHNIQUE",
+            "target_audience": "ALL",
+            "description": "Kỹ thuật Taekwondo cơ bản"
+          },
+          "scope": "training_knowledge",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "d8eb4207-8a3e-4c78-9b95-0c23f65e4649",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "d8eb4207-8a3e-4c78-9b95-0c23f65e4649",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "poomsae",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Bài quyền kiểm thử Taekwondo",
+            "korean_name": "Taegeuk Il Jang",
+            "movement_count": 18,
+            "level": "Cơ bản",
+            "description": "Bài quyền Taekwondo dành cho người mới"
+          },
+          "scope": "belt_and_exam",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Bài quyền kiểm thử Taekwondo",
+            "korean_name": "Taegeuk Ee Jang",
+            "movement_count": 23,
+            "level": "Nâng cao",
+            "description": "Bài quyền Taekwondo đã cập nhật"
+          },
+          "scope": "belt_and_exam",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 5,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Bài quyền kiểm thử Taekwondo",
+            "korean_name": null,
+            "movement_count": null,
+            "level": null,
+            "description": "Bài quyền Taekwondo cơ bản"
+          },
+          "scope": "belt_and_exam",
+          "graph_nodes": 7,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "7a2db743-9ef9-47a4-91fa-3c6bb1ae9c7d",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "7a2db743-9ef9-47a4-91fa-3c6bb1ae9c7d",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "belt-rank",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 9,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Cấp đai kiểm thử Taekwondo",
+            "rank_order": 1,
+            "color": "Vàng",
+            "meaning": "Khởi đầu học võ",
+            "min_training_months": 3,
+            "exam_requirements": [
+              "Đá tống trước"
+            ],
+            "required_concepts": [
+              "Ap Chagi"
+            ],
+            "required_poomsae": [
+              "Taegeuk Il Jang"
+            ],
+            "next_rank_name": "Đai xanh"
+          },
+          "scope": "belt_and_exam",
+          "graph_nodes": 11,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 9,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Cấp đai kiểm thử Taekwondo",
+            "rank_order": 2,
+            "color": "Xanh",
+            "meaning": "Phát triển kỹ thuật",
+            "min_training_months": 6,
+            "exam_requirements": [
+              "Đá vòng cầu",
+              "Đối luyện"
+            ],
+            "required_concepts": [
+              "Dollyo Chagi"
+            ],
+            "required_poomsae": [
+              "Taegeuk Ee Jang"
+            ],
+            "next_rank_name": "Đai đỏ"
+          },
+          "scope": "belt_and_exam",
+          "graph_nodes": 11,
+          "effective_from": null,
+          "effective_to": null
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 9,
+          "fields": {
+            "name": "E2E-FULL-4e16898e Cấp đai kiểm thử Taekwondo",
+            "rank_order": 1,
+            "color": "Trắng",
+            "meaning": null,
+            "min_training_months": 0,
+            "exam_requirements": [],
+            "required_concepts": [],
+            "required_poomsae": [],
+            "next_rank_name": null
+          },
+          "scope": "belt_and_exam",
+          "graph_nodes": 11,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "54733c52-24a2-4b88-b847-fa2349d72d0a",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "54733c52-24a2-4b88-b847-fa2349d72d0a",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    },
+    {
+      "form": "discount-rule",
+      "checks": [
+        {
+          "phase": "create",
+          "status": "PUBLISHED",
+          "version": 1,
+          "field_count": 14,
+          "fields": {
+            "rule_code": "E2E-FULL-4e16898e rule-test",
+            "name": "E2E-FULL-4e16898e Ưu đãi kiểm thử Taekwondo",
+            "discount_type": "PERCENTAGE",
+            "discount_value": 10.0,
+            "min_months": 6,
+            "min_students": 2,
+            "promo_code": "TAEKTEST",
+            "stackable": true,
+            "priority": 10,
+            "applicable_plan_ids": [
+              "1e031dd1-4f82-4c7d-a5de-b25f0e0dbfb6"
+            ],
+            "valid_from": "2026-01-01",
+            "valid_to": "2027-12-31",
+            "description": "Ưu đãi học phí đăng ký dài hạn",
+            "branch_ids": [
+              5,
+              4
+            ]
+          },
+          "scope": "tuition_and_discount",
+          "graph_nodes": 16,
+          "effective_from": "2026-01-01",
+          "effective_to": "2027-12-31"
+        },
+        {
+          "phase": "update_all_nonidentity_fields",
+          "status": "PUBLISHED",
+          "version": 2,
+          "field_count": 14,
+          "fields": {
+            "rule_code": "E2E-FULL-4e16898e rule-test",
+            "name": "E2E-FULL-4e16898e Ưu đãi kiểm thử Taekwondo",
+            "discount_type": "FIXED_AMOUNT",
+            "discount_value": 150000.0,
+            "min_months": 3,
+            "min_students": 1,
+            "promo_code": "TAEKNEW",
+            "stackable": false,
+            "priority": 0,
+            "applicable_plan_ids": [],
+            "valid_from": "2026-02-01",
+            "valid_to": "2028-12-31",
+            "description": "Ưu đãi học phí đã cập nhật",
+            "branch_ids": [
+              2
+            ]
+          },
+          "scope": "tuition_and_discount",
+          "graph_nodes": 16,
+          "effective_from": "2026-02-01",
+          "effective_to": "2028-12-31"
+        },
+        {
+          "phase": "clear_optional_fields",
+          "status": "PUBLISHED",
+          "version": 3,
+          "field_count": 14,
+          "fields": {
+            "rule_code": "E2E-FULL-4e16898e rule-test",
+            "name": "E2E-FULL-4e16898e Ưu đãi kiểm thử Taekwondo",
+            "discount_type": "PERCENTAGE",
+            "discount_value": 15.0,
+            "min_months": 1,
+            "min_students": 1,
+            "promo_code": null,
+            "stackable": false,
+            "priority": 0,
+            "applicable_plan_ids": [],
+            "valid_from": null,
+            "valid_to": null,
+            "description": null,
+            "branch_ids": []
+          },
+          "scope": "tuition_and_discount",
+          "graph_nodes": 16,
+          "effective_from": null,
+          "effective_to": null
+        }
+      ],
+      "create_http": 202,
+      "item_id": "f1ddfcf8-dee0-4b24-921e-e28e1e828ee8",
+      "update_http": 200,
+      "clear_http": 200,
+      "passed": true,
+      "delete": {
+        "http": 200,
+        "response": {
+          "deleted": true,
+          "item_id": "f1ddfcf8-dee0-4b24-921e-e28e1e828ee8",
+          "neo4j_deleted": 1
+        },
+        "get_after": 404,
+        "remaining_graph_nodes": 0
+      }
+    }
+  ],
+  "cleanup": [],
+  "initial_count": 41,
+  "final_count": 41,
+  "remaining_test_items": [],
+  "passed": true
+}

@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import clsx from 'clsx';
-import { ExternalLink, FileUp, Pencil, RotateCcw, Send, Trash2, X } from 'lucide-react';
+import { ExternalLink, FileUp, Pencil, RotateCcw, Search, Send, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -113,6 +113,7 @@ export function KnowledgeWorkbenchView() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [items, setItems] = useState<KnowledgeItemRecord[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [initialLoading, setInitialLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<KnowledgeItemRecord | null>(null);
@@ -124,33 +125,39 @@ export function KnowledgeWorkbenchView() {
   const [contentOrAnswer, setContentOrAnswer] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const loadItems = useCallback(async (silent = false) => {
-    if (!silent) setInitialLoading(true);
-    try {
-      const data = await knowledgeApi.listItems();
-      const sorted = [...data].sort(
-        (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
-      );
-      setItems(sorted);
-      setLoadError(null);
-      setSelectedItem((prev) =>
-        prev ? (sorted.find((it) => it.item_id === prev.item_id) ?? null) : null,
-      );
-    } catch (err) {
-      const message = normalizeHttpError(err, 'Không tải được danh sách tri thức.');
-      setLoadError(message);
-      if (!silent) {
-        toast.error(message);
+  const loadItems = useCallback(
+    async (silent = false, query = searchQuery) => {
+      if (!silent) setInitialLoading(true);
+      try {
+        const trimmed = query.trim();
+        const data = trimmed
+          ? await knowledgeApi.searchItems(trimmed)
+          : await knowledgeApi.listItems();
+        const sorted = [...data].sort(
+          (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
+        );
+        setItems(sorted);
+        setLoadError(null);
+        setSelectedItem((prev) =>
+          prev ? (sorted.find((it) => it.item_id === prev.item_id) ?? null) : null,
+        );
+      } catch (err) {
+        const message = normalizeHttpError(err, 'Không tải được danh sách tri thức.');
+        setLoadError(message);
+        if (!silent) {
+          toast.error(message);
+        }
+      } finally {
+        if (!silent) setInitialLoading(false);
       }
-    } finally {
-      if (!silent) setInitialLoading(false);
-    }
-  }, []);
+    },
+    [searchQuery],
+  );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadItems(false), 0);
+    const timer = window.setTimeout(() => void loadItems(false, searchQuery), 250);
     return () => window.clearTimeout(timer);
-  }, [loadItems]);
+  }, [loadItems, searchQuery]);
 
   const hasProcessing = items.some((it) => it.status === 'PROCESSING');
 
@@ -346,6 +353,55 @@ export function KnowledgeWorkbenchView() {
             title="Danh sách Tri thức"
             subtitle="Nhấn vào từng dòng để xem chi tiết và thực hiện thao tác theo trạng thái"
           >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 14,
+                padding: '8px 12px',
+                borderRadius: 10,
+                border: '1px solid var(--border-color, #e2e8f0)',
+                backgroundColor: 'var(--surface-color, #ffffff)',
+              }}
+            >
+              <Search size={16} style={{ opacity: 0.6, flexShrink: 0 }} />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm theo tiêu đề, nội dung, phạm vi..."
+                aria-label="Tìm kiếm tri thức"
+                style={{
+                  flex: 1,
+                  border: 'none',
+                  outline: 'none',
+                  background: 'transparent',
+                  fontSize: 14,
+                  color: 'inherit',
+                }}
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: 'none',
+                    background: 'transparent',
+                    cursor: 'pointer',
+                    padding: 2,
+                    opacity: 0.65,
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              ) : null}
+            </div>
+
             {initialLoading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: 36 }}>
                 <Spinner size={28} />
@@ -361,10 +417,22 @@ export function KnowledgeWorkbenchView() {
                 }
               />
             ) : items.length === 0 ? (
-              <EmptyState
-                title="Chưa có mục tri thức nào"
-                description="Khi bạn gửi bất kỳ form nào trong 9 biểu mẫu Tri thức hoặc soạn nhanh ở trên, bản ghi sẽ xuất hiện tại đây."
-              />
+              searchQuery.trim() ? (
+                <EmptyState
+                  title="Không tìm thấy mục tri thức phù hợp"
+                  description={`Không có kết quả nào khớp với "${searchQuery.trim()}".`}
+                  action={
+                    <Button variant="secondary" size="sm" onClick={() => setSearchQuery('')}>
+                      Xóa tìm kiếm
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title="Chưa có mục tri thức nào"
+                  description="Khi bạn gửi bất kỳ form nào trong 9 biểu mẫu Tri thức hoặc soạn nhanh ở trên, bản ghi sẽ xuất hiện tại đây."
+                />
+              )
             ) : (
               <div className={styles.workbenchList}>
                 {items.map((item) => {

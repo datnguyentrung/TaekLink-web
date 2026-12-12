@@ -8,29 +8,50 @@ import type {
   ChatReplyPreview,
   TBotProcessingStatus,
 } from '../types/chat.types';
-import { buildIntelligentTBotFallbackReply } from '../utils/chat.utils';
 import { TBOT_CATALOG_ID } from '../generative-ui/a2ui-adapter';
-import type { InteractionEvent } from '../generative-ui/types';
+import {
+  compiledTemplateBundleSchema,
+  type CompiledTemplateBundle,
+} from '../generative-ui/template-cache';
+import { COMPONENT_TYPES, type InteractionEvent } from '../generative-ui/types';
+import {
+  classifyFrontendChatError,
+  getFallbackMessageForCode,
+  InvalidChatResponseError,
+  normalizeChatErrorCode,
+} from '../utils/chat-error.utils';
 
-const capabilities = {
+export type ClientCapabilities = {
+  supportsA2ui: boolean;
+  supportedProtocolVersions: string[];
+  supportedCatalogIds: string[];
+  supportedComponentTypes: string[];
+};
+
+const capabilities: ClientCapabilities = {
   supportsA2ui: true,
   supportedProtocolVersions: ['1.0'],
   supportedCatalogIds: [TBOT_CATALOG_ID],
+  supportedComponentTypes: [...COMPONENT_TYPES],
 };
 
 const richResponseSchema = z.object({
   messageId: z.string(), conversationId: z.string(), sessionId: z.string(), requestId: z.string(),
   role: z.literal('assistant'), schemaVersion: z.literal('1.0'),
   catalogId: z.string().nullable().optional(), catalogHash: z.string().nullable().optional(),
+  actionResult: z.object({ kind: z.literal('BUSINESS_ACTION'), status: z.string(), message: z.string(), code: z.string().optional(), completed: z.boolean() }).nullable().optional(),
+  templates: z.record(z.string(), z.record(z.string(), z.unknown())).nullable().optional(),
   content: z.array(z.discriminatedUnion('type', [
     z.object({ type: z.literal('markdown'), text: z.string() }),
     z.object({ type: z.literal('a2ui'), messages: z.array(z.record(z.string(), z.unknown())) }),
-  ])).min(1),
+  ])),
 });
 export type RichChatResponse = z.infer<typeof richResponseSchema>;
 
 export type AdkSseEvent =
-  | { type: 'session'; sessionId: string; userId: string }
+  | { type: 'session'; sessionId: string; userId: string; conversationId?: string }
+  | { type: 'content_block'; requestId: string; messageId: string; index: number;
+      block: RichChatResponse['content'][number]; catalogId?: string; catalogHash?: string }
   | {
       type: 'status';
       requestId: string;
@@ -41,19 +62,23 @@ export type AdkSseEvent =
       type: 'final';
       requestId: string;
       messageId: string;
+      conversationId?: string;
       content: string;
       contentBlocks?: RichChatResponse['content'];
+      templates?: Record<string, Record<string, unknown>>;
       catalogId?: string;
       catalogHash?: string;
       createdAt?: string;
+      fallbackUsed?: boolean;
+      errorCode?: string;
     }
   | { type: 'error'; requestId?: string; code?: string; error: string }
-  | { type: 'done'; requestId?: string; sessionId: string; userId: string };
+  | { type: 'done'; requestId?: string; sessionId: string; userId: string; conversationId?: string };
 
 const DEFAULT_STATUS_MESSAGES: Record<TBotProcessingStatus, string> = {
   RECEIVED: 'TBot đang xử lý...',
   PROCESSING: 'TBot đang suy nghĩ...',
-  SEARCHING: 'TBot đang tìm thông tin trong GraphRAG...',
+  SEARCHING: 'TBot đang tra cứu thông tin...',
   GENERATING: 'TBot đang soạn câu trả lời...',
   COMPLETED: '',
   FAILED: 'TBot chưa thể trả lời lúc này. Vui lòng thử lại.',
@@ -89,6 +114,7 @@ export function decodeAdkSseEnvelope(envelope: SseEnvelope): AdkSseEvent | null 
         type: 'session',
         sessionId: String(parsed.sessionId ?? ''),
         userId: String(parsed.userId ?? ''),
+        conversationId: typeof parsed.conversationId === 'string' ? parsed.conversationId : undefined,
       };
     case 'status': {
       const status = normalizeStatus(parsed.status);
@@ -103,19 +129,34 @@ export function decodeAdkSseEnvelope(envelope: SseEnvelope): AdkSseEvent | null 
         message,
       };
     }
+    case 'content_block': {
+      const block = richResponseSchema.shape.content.element.safeParse(parsed.block);
+      if (!block.success || typeof parsed.messageId !== 'string' || !Number.isInteger(parsed.index)) return null;
+      return { type: 'content_block', requestId: String(parsed.requestId ?? ''),
+        messageId: parsed.messageId, index: Number(parsed.index), block: block.data,
+        catalogId: typeof parsed.catalogId === 'string' ? parsed.catalogId : undefined,
+        catalogHash: typeof parsed.catalogHash === 'string' ? parsed.catalogHash : undefined };
+    }
     case 'final':
     case 'message':
       return {
         type: 'final',
         requestId: String(parsed.requestId ?? ''),
         messageId: String(parsed.messageId ?? parsed.invocationId ?? ''),
+        conversationId: typeof parsed.conversationId === 'string' ? parsed.conversationId : undefined,
         content: String(parsed.content ?? parsed.text ?? ''),
         contentBlocks: Array.isArray(parsed.contentBlocks)
           ? (parsed.contentBlocks as RichChatResponse['content'])
           : undefined,
+        templates:
+          parsed.templates && typeof parsed.templates === 'object' && !Array.isArray(parsed.templates)
+            ? (parsed.templates as Record<string, Record<string, unknown>>)
+            : undefined,
         catalogId: typeof parsed.catalogId === 'string' ? parsed.catalogId : undefined,
         catalogHash: typeof parsed.catalogHash === 'string' ? parsed.catalogHash : undefined,
         createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : undefined,
+        fallbackUsed: Boolean(parsed.fallbackUsed),
+        errorCode: typeof parsed.errorCode === 'string' ? parsed.errorCode : undefined,
       };
     case 'tool_call':
     case 'tool_response':
@@ -125,17 +166,15 @@ export function decodeAdkSseEnvelope(envelope: SseEnvelope): AdkSseEvent | null 
         status: 'SEARCHING',
         message: DEFAULT_STATUS_MESSAGES.SEARCHING,
       };
-    case 'error':
+    case 'error': {
+      const code = typeof parsed.code === 'string' ? parsed.code : undefined;
       return {
         type: 'error',
         requestId: typeof parsed.requestId === 'string' ? parsed.requestId : undefined,
-        code: typeof parsed.code === 'string' ? parsed.code : undefined,
-        error: String(
-          parsed.message ??
-            parsed.error ??
-            'TBot chưa thể trả lời lúc này. Vui lòng thử lại.',
-        ),
+        code,
+        error: getFallbackMessageForCode(code),
       };
+    }
     case 'done':
       return {
         type: 'done',
@@ -151,6 +190,7 @@ export function decodeAdkSseEnvelope(envelope: SseEnvelope): AdkSseEvent | null 
 export type SendChatStreamPayload = {
   clientMessageId: string;
   conversationId: string;
+  backendConversationId?: string | null;
   senderId: string;
   tenantId: string;
   sessionId: string | null;
@@ -161,6 +201,7 @@ export type SendChatStreamPayload = {
   createdAt: number;
   accessToken?: string | null;
   guestTenantId?: string | null;
+  authHeaders?: Record<string, string>;
 };
 
 export type ChatStreamCallbacks = {
@@ -171,6 +212,7 @@ export type ChatStreamCallbacks = {
     serverAcceptedAt: number;
   }) => void;
   onSessionBound: (sessionId: string) => void;
+  onConversationBound?: (conversationId: string) => void;
   onDeliveryCursorUpdated: (deliveredCursor: number, deliveredAt: number) => void;
   onReadCursorUpdated: (readCursor: number, readAt: number) => void;
   onPeerTyping: (isTyping: boolean) => void;
@@ -187,18 +229,15 @@ export async function dispatchChatMessageStream(
   callbacks: ChatStreamCallbacks,
   signal: AbortSignal,
 ): Promise<void> {
-  if (payload.text.includes('[fail]')) {
-    window.setTimeout(() => {
-      callbacks.onFailed(payload.clientMessageId);
-    }, 300);
-    return;
-  }
-
   sequenceCounter += 1;
   const userSeq = sequenceCounter;
 
   let acknowledged = false;
   let hasReceivedFinal = false;
+  let lastSseErrorCode: string | null = null;
+  let streamMessageId: string | null = null;
+  const streamedBlocks: RichChatResponse['content'] = [];
+  let streamSequence: number | undefined;
 
   const markAccepted = () => {
     if (acknowledged) return;
@@ -211,8 +250,58 @@ export async function dispatchChatMessageStream(
       serverAcceptedAt: now,
     });
     callbacks.onDeliveryCursorUpdated(userSeq, now);
-    callbacks.onReadCursorUpdated(userSeq, now);
     callbacks.onPeerTyping(true);
+  };
+
+  const emitGracefulFallback = (cause: unknown) => {
+    const classified = classifyFrontendChatError(cause, lastSseErrorCode);
+    markAccepted();
+    callbacks.onPeerTyping(false);
+    callbacks.onPeerStatus('COMPLETED', '');
+
+    if (streamedBlocks.length > 0 && streamMessageId) {
+      const now = Date.now();
+      const partialText =
+        streamedBlocks
+          .filter((block) => block.type === 'markdown')
+          .map((block) => block.text)
+          .join('\n\n') || 'Nội dung tương tác';
+      callbacks.onPeerMessage({
+        id: streamMessageId,
+        clientMessageId: streamMessageId,
+        conversationId: payload.conversationId,
+        senderId: peer.id,
+        sender: 'peer',
+        sequenceNo: streamSequence ?? ++sequenceCounter,
+        type: 'text',
+        text: partialText,
+        contentBlocks: [...streamedBlocks],
+        timestamp: formatChatTime(new Date(now)),
+        createdAt: now,
+        isIncomplete: true,
+        errorCode: classified.code,
+        retryClientMessageId: payload.clientMessageId,
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const fallbackId = `tbot-fallback-${payload.clientMessageId}`;
+    callbacks.onPeerMessage({
+      id: fallbackId,
+      clientMessageId: fallbackId,
+      conversationId: payload.conversationId,
+      senderId: peer.id,
+      sender: 'peer',
+      sequenceNo: streamSequence ?? ++sequenceCounter,
+      type: 'text',
+      text: classified.message,
+      timestamp: formatChatTime(new Date(now)),
+      createdAt: now,
+      isFallback: true,
+      errorCode: classified.code,
+      retryClientMessageId: payload.clientMessageId,
+    });
   };
 
   const isGuest = Boolean(payload.guestTenantId);
@@ -226,9 +315,10 @@ export async function dispatchChatMessageStream(
     'X-User-Id': isGuest
       ? `guest-${payload.sessionId || payload.conversationId || 'visitor'}`
       : payload.senderId,
+    ...(payload.authHeaders ?? {}),
   };
 
-  if (!isGuest && payload.accessToken) {
+  if (!isGuest && payload.accessToken && !headers.Authorization) {
     headers.Authorization = `Bearer ${payload.accessToken}`;
   }
 
@@ -240,7 +330,11 @@ export async function dispatchChatMessageStream(
     if (payload.sessionId) {
       formData.append('session_id', payload.sessionId);
     }
-    formData.append('stream_tokens', 'false');
+    if (payload.backendConversationId) {
+      formData.append('conversationId', payload.backendConversationId);
+    }
+    formData.append('clientMessageId', payload.clientMessageId);
+    formData.append('stream_tokens', 'true');
     formData.append('capabilities', JSON.stringify(capabilities));
     formData.append('files', payload.attachmentFile);
     body = formData;
@@ -250,8 +344,10 @@ export async function dispatchChatMessageStream(
       message: payload.text,
       user_id: payload.senderId,
       session_id: payload.sessionId,
+      conversationId: payload.backendConversationId ?? undefined,
+      clientMessageId: payload.clientMessageId,
       attachments: [],
-      stream_tokens: false,
+      stream_tokens: true,
       capabilities,
       referralJourneyToken: new URLSearchParams(window.location.search).get('referralJourneyToken'),
     });
@@ -272,6 +368,9 @@ export async function dispatchChatMessageStream(
 
       switch (event.type) {
         case 'session': {
+          if (event.conversationId) {
+            callbacks.onConversationBound?.(event.conversationId);
+          }
           if (event.sessionId) {
             callbacks.onSessionBound(event.sessionId);
           }
@@ -285,16 +384,32 @@ export async function dispatchChatMessageStream(
           callbacks.onPeerStatus(event.status, event.message);
           break;
         }
+        case 'content_block': {
+          if (event.index !== streamedBlocks.length || event.catalogId !== TBOT_CATALOG_ID) break;
+          markAccepted();
+          streamMessageId = event.messageId;
+          streamedBlocks.push(event.block);
+          streamSequence ??= ++sequenceCounter;
+          callbacks.onPeerMessage({
+            id: event.messageId, clientMessageId: event.messageId,
+            conversationId: payload.conversationId, senderId: peer.id, sender: 'peer',
+            sequenceNo: streamSequence, type: 'text',
+            text: streamedBlocks.filter(block => block.type === 'markdown').map(block => block.text).join('\n\n') || 'Nội dung tương tác',
+            contentBlocks: [...streamedBlocks], catalogId: event.catalogId, catalogHash: event.catalogHash,
+            timestamp: formatChatTime(new Date()), createdAt: Date.now(),
+          });
+          break;
+        }
         case 'final': {
           markAccepted();
-          if (!event.content.trim()) break;
+          if (!event.content.trim() && !event.contentBlocks?.length) break;
           hasReceivedFinal = true;
           callbacks.onPeerTyping(false);
           callbacks.onPeerStatus('COMPLETED', '');
-          sequenceCounter += 1;
-          const replySeq = sequenceCounter;
+          const replySeq = streamSequence ?? ++sequenceCounter;
           const createdAtMs = event.createdAt ? Date.parse(event.createdAt) || Date.now() : Date.now();
           const messageId = event.messageId || `tbot-${payload.clientMessageId}`;
+          const normalizedCode = normalizeChatErrorCode(event.errorCode) ?? undefined;
           callbacks.onPeerMessage({
             id: messageId,
             clientMessageId: messageId,
@@ -305,20 +420,22 @@ export async function dispatchChatMessageStream(
             type: 'text',
             text: event.content,
             contentBlocks: event.contentBlocks,
+            templates: event.templates,
             catalogId: event.catalogId,
             catalogHash: event.catalogHash,
             timestamp: formatChatTime(new Date(createdAtMs)),
             createdAt: createdAtMs,
+            isFallback: Boolean(event.fallbackUsed),
+            errorCode: normalizedCode,
+            retryClientMessageId: event.fallbackUsed ? payload.clientMessageId : undefined,
           });
           break;
         }
         case 'error': {
-          callbacks.onPeerTyping(false);
-          callbacks.onPeerStatus('FAILED', event.error);
-          if (!hasReceivedFinal) {
-            callbacks.onFailed(payload.clientMessageId);
+          if (event.code) {
+            lastSseErrorCode = event.code;
           }
-          return;
+          break;
         }
         case 'done': {
           if (event.sessionId) {
@@ -329,47 +446,12 @@ export async function dispatchChatMessageStream(
         }
       }
     }
-  } catch {
+    if (!hasReceivedFinal && !signal.aborted) {
+      throw new InvalidChatResponseError('Stream ended without final response');
+    }
+  } catch (error) {
     if (signal.aborted) return;
-    // Khi Python/Java server chưa chạy cục bộ, tự động chạy luồng TBot mô phỏng các bước SSE (RECEIVED -> SEARCHING -> GENERATING -> FINAL)
-    markAccepted();
-    callbacks.onPeerStatus('RECEIVED', DEFAULT_STATUS_MESSAGES.RECEIVED);
-
-    await new Promise((r) => window.setTimeout(r, 320));
-    if (signal.aborted) return;
-    callbacks.onPeerStatus('SEARCHING', DEFAULT_STATUS_MESSAGES.SEARCHING);
-
-    await new Promise((r) => window.setTimeout(r, 420));
-    if (signal.aborted) return;
-    callbacks.onPeerStatus('GENERATING', DEFAULT_STATUS_MESSAGES.GENERATING);
-
-    await new Promise((r) => window.setTimeout(r, 380));
-    if (signal.aborted) return;
-
-    callbacks.onPeerTyping(false);
-    callbacks.onPeerStatus('COMPLETED', '');
-    sequenceCounter += 1;
-    const replySeq = sequenceCounter;
-    const now = Date.now();
-    const fallbackReply = buildIntelligentTBotFallbackReply(
-      payload.text,
-      peer,
-      Boolean(payload.imageUri || payload.attachmentFile),
-    );
-
-    callbacks.onPeerMessage({
-      id: `tbot-local-${now}-${replySeq}`,
-      clientMessageId: `tbot-local-${now}-${replySeq}`,
-      conversationId: payload.conversationId,
-      senderId: peer.id,
-      sender: 'peer',
-      sequenceNo: replySeq,
-      type: 'text',
-      text: fallbackReply,
-      timestamp: formatChatTime(new Date(now)),
-      createdAt: now,
-      serverAcceptedAt: now,
-    });
+    emitGracefulFallback(error);
   }
 }
 
@@ -381,6 +463,7 @@ export type A2uiActionDispatch = {
   guestTenantId?: string | null;
   tenantId?: string | null;
   userId?: string | null;
+  authHeaders?: Record<string, string>;
   signal?: AbortSignal;
 };
 
@@ -396,13 +479,14 @@ export async function dispatchA2uiAction(input: A2uiActionDispatch): Promise<Ric
     'X-User-Id': isGuest
       ? `guest-${input.sessionId || input.conversationId || 'visitor'}`
       : (input.userId || 'user'),
+    ...(input.authHeaders ?? {}),
   };
-  if (!isGuest && input.accessToken) headers.Authorization = `Bearer ${input.accessToken}`;
+  if (!isGuest && input.accessToken && !headers.Authorization) headers.Authorization = `Bearer ${input.accessToken}`;
   const response = await fetch(url, {
     method: 'POST', headers, signal: input.signal,
     body: JSON.stringify({
       version: '1.0', sessionId: input.sessionId, conversationId: input.conversationId,
-      eventId: `${input.event.messageId}:${input.event.componentId}:${input.event.submittedAt ?? Date.now()}`,
+      eventId: input.event.eventId ?? crypto.randomUUID(),
       capabilities,
       action: {
         name: input.event.actionName, userMessage: input.event.userMessage,
@@ -419,19 +503,34 @@ export async function dispatchA2uiAction(input: A2uiActionDispatch): Promise<Ric
     throw new Error(typeof body?.detail === 'string' ? body.detail : `Không gửi được tương tác (${response.status}).`);
   }
   const parsed = richResponseSchema.parse(await response.json());
-  if (parsed.catalogId !== TBOT_CATALOG_ID) throw new Error('A2UI catalog mismatch');
+  if (parsed.catalogId && parsed.catalogId !== TBOT_CATALOG_ID) throw new Error('A2UI catalog mismatch');
   return parsed;
 }
 
-export async function syncInteractionLifecycle(input: Omit<A2uiActionDispatch, 'event'>): Promise<void> {
-  const response = await fetch(`${envConfig.agentApiUrl}/api/v1/agent/interactions?session_id=${encodeURIComponent(input.sessionId)}`, {
-    headers: {
-      'X-Tenant-Id': input.guestTenantId || input.tenantId || envConfig.defaultTenantId,
-      'X-User-Id': input.userId || 'guest-anonymous',
-      ...(!input.guestTenantId && input.accessToken ? { Authorization: `Bearer ${input.accessToken}` } : {}),
-    }, signal: input.signal,
-  });
-  if (!response.ok) return;
-  const body = z.object({ interactions: z.array(z.object({ surfaceId: z.string(), status: z.string() }).passthrough()) }).parse(await response.json());
-  window.dispatchEvent(new CustomEvent('tbot:a2ui:lifecycle', { detail: body.interactions }));
+export async function fetchA2uiTemplate(input: {
+  templateId: string;
+  version?: string;
+  accessToken?: string | null;
+  guestTenantId?: string;
+  tenantId?: string | null;
+  userId?: string | null;
+  authHeaders?: Record<string, string>;
+  signal?: AbortSignal;
+}): Promise<CompiledTemplateBundle> {
+  const isGuest = Boolean(input.guestTenantId);
+  const query = input.version ? `?version=${encodeURIComponent(input.version)}` : '';
+  const url = `${envConfig.agentApiUrl}/api/v1/agent/a2ui/templates/${encodeURIComponent(input.templateId)}${query}`;
+  const headers: Record<string, string> = {
+    'X-Tenant-Id': input.guestTenantId || input.tenantId || envConfig.defaultTenantId,
+    'X-User-Id': isGuest ? 'guest-visitor' : (input.userId || 'user'),
+    ...(input.authHeaders ?? {}),
+  };
+  if (!isGuest && input.accessToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${input.accessToken}`;
+  }
+  const response = await fetch(url, { method: 'GET', headers, signal: input.signal });
+  if (!response.ok) {
+    throw new Error(`Không tải được biểu mẫu (${response.status}).`);
+  }
+  return compiledTemplateBundleSchema.parse(await response.json());
 }

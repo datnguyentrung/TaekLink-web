@@ -1,6 +1,4 @@
 import { create } from 'zustand';
-import { STORAGE_KEYS } from '@/constants/storage.constants';
-import { localStorageService } from '@/services/storage/local-storage.service';
 import { truncateText } from '@/utils/string.utils';
 import { TBOT_PEER } from '../constants/chat.constants';
 import type {
@@ -21,39 +19,42 @@ function createInitialPeerState(conversationId: string): ConversationMemberState
   };
 }
 
-function createEmptyInitialThread(): ChatThread {
+export function createDraftThread(): ChatThread {
   const now = Date.now();
-  const id = `thread-${now}`;
+  const id = `draft-${now}-${Math.random().toString(36).slice(2, 6)}`;
   return {
     id,
     title: 'Cuộc trò chuyện mới',
     sessionId: null,
     createdAt: now,
     updatedAt: now,
+    isLoaded: true,
     messages: [],
-    peerState: {
-      conversationId: `conv-${id}`,
-      userId: TBOT_PEER.id,
-      deliveredCursor: 0,
-      readCursor: 0,
-      readReceiptEnabled: true,
-    },
+    peerState: createInitialPeerState(id),
   };
 }
 
-function loadInitialThreads(): ChatThread[] {
-  const saved = localStorageService.get<ChatThread[] | null>(STORAGE_KEYS.CHAT_THREADS, null);
-  if (saved && Array.isArray(saved) && saved.length > 0) {
-    return saved;
-  }
-  const seed = [createEmptyInitialThread()];
-  localStorageService.set(STORAGE_KEYS.CHAT_THREADS, seed);
-  return seed;
+export function isDraftThreadId(threadId: string | null | undefined): boolean {
+  return Boolean(threadId && threadId.startsWith('draft-'));
 }
 
 type ChatThreadsState = {
   threads: ChatThread[];
+  draftThread: ChatThread;
   activeThreadId: string;
+  isLoadingThreads: boolean;
+  isLoadingMessages: boolean;
+  hasMoreThreads: boolean;
+  threadsOffset: number;
+
+  setLoadingThreads: (loading: boolean) => void;
+  setLoadingMessages: (loading: boolean) => void;
+  setThreads: (threads: ChatThread[], hasMore: boolean, nextOffset: number) => void;
+  appendThreads: (threads: ChatThread[], hasMore: boolean, nextOffset: number) => void;
+  setThreadMessages: (threadId: string, messages: ChatMessage[], title?: string) => void;
+  promoteDraftThread: (draftId: string, conversationId: string) => void;
+  clearAll: () => void;
+
   createNewThread: () => string;
   selectThread: (threadId: string) => void;
   deleteThread: (threadId: string) => void;
@@ -78,125 +79,183 @@ type ChatThreadsState = {
   recallMessage: (threadId: string, messageId: string) => void;
 };
 
-const initialThreads = loadInitialThreads();
-const initialActiveId =
-  localStorageService.get<string | null>(STORAGE_KEYS.ACTIVE_THREAD_ID, null) ??
-  initialThreads[0].id;
-
-function persistThreads(threads: ChatThread[], activeThreadId?: string) {
-  localStorageService.set(STORAGE_KEYS.CHAT_THREADS, threads);
-  if (activeThreadId) {
-    localStorageService.set(STORAGE_KEYS.ACTIVE_THREAD_ID, activeThreadId);
-  }
-}
+const initialDraft = createDraftThread();
 
 export const useChatStore = create<ChatThreadsState>((set, get) => ({
-  threads: initialThreads,
-  activeThreadId: initialThreads.some((t) => t.id === initialActiveId)
-    ? initialActiveId
-    : initialThreads[0].id,
+  threads: [],
+  draftThread: initialDraft,
+  activeThreadId: initialDraft.id,
+  isLoadingThreads: false,
+  isLoadingMessages: false,
+  hasMoreThreads: false,
+  threadsOffset: 0,
+
+  setLoadingThreads: (loading) => set({ isLoadingThreads: loading }),
+  setLoadingMessages: (loading) => set({ isLoadingMessages: loading }),
+
+  setThreads: (incoming, hasMore, nextOffset) => {
+    set((state) => {
+      const existingById = new Map(state.threads.map((t) => [t.id, t]));
+      const merged = incoming.map((item) => {
+        const prev = existingById.get(item.id);
+        if (prev && prev.isLoaded && prev.messages.length > 0) {
+          return {
+            ...item,
+            isLoaded: true,
+            messages: prev.messages,
+            peerState: prev.peerState,
+          };
+        }
+        return item;
+      });
+      return {
+        threads: merged,
+        hasMoreThreads: hasMore,
+        threadsOffset: nextOffset,
+      };
+    });
+  },
+
+  appendThreads: (incoming, hasMore, nextOffset) => {
+    set((state) => {
+      const existingIds = new Set(state.threads.map((t) => t.id));
+      const additions = incoming.filter((t) => !existingIds.has(t.id));
+      return {
+        threads: [...state.threads, ...additions],
+        hasMoreThreads: hasMore,
+        threadsOffset: nextOffset,
+      };
+    });
+  },
+
+  setThreadMessages: (threadId, messages, title) => {
+    set((state) => ({
+      threads: state.threads.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              title: title ?? t.title,
+              isLoaded: true,
+              messages,
+            }
+          : t,
+      ),
+    }));
+  },
+
+  promoteDraftThread: (draftId, conversationId) => {
+    set((state) => {
+      const target =
+        state.draftThread.id === draftId
+          ? state.draftThread
+          : state.threads.find((t) => t.id === draftId);
+      if (!target) return state;
+
+      const promoted: ChatThread = {
+        ...target,
+        id: conversationId,
+        sessionId: conversationId,
+        isLoaded: true,
+        messages: target.messages.map((m) => ({ ...m, conversationId })),
+        peerState: { ...target.peerState, conversationId },
+      };
+
+      const withoutDup = state.threads.filter((t) => t.id !== conversationId && t.id !== draftId);
+      const nextDraft =
+        state.draftThread.id === draftId ? createDraftThread() : state.draftThread;
+
+      return {
+        threads: [promoted, ...withoutDup],
+        draftThread: nextDraft,
+        activeThreadId:
+          state.activeThreadId === draftId ? conversationId : state.activeThreadId,
+      };
+    });
+  },
+
+  clearAll: () => {
+    const freshDraft = createDraftThread();
+    set({
+      threads: [],
+      draftThread: freshDraft,
+      activeThreadId: freshDraft.id,
+      isLoadingThreads: false,
+      isLoadingMessages: false,
+      hasMoreThreads: false,
+      threadsOffset: 0,
+    });
+  },
 
   createNewThread: () => {
-    const existingEmpty = get().threads.find((t) => t.messages.length === 0);
-    if (existingEmpty) {
-      localStorageService.set(STORAGE_KEYS.ACTIVE_THREAD_ID, existingEmpty.id);
-      set({ activeThreadId: existingEmpty.id });
-      return existingEmpty.id;
-    }
-
-    const now = Date.now();
-    const id = `thread-${now}-${Math.random().toString(36).slice(2, 7)}`;
-    const newThread: ChatThread = {
-      id,
-      title: 'Cuộc trò chuyện mới',
-      sessionId: null,
-      createdAt: now,
-      updatedAt: now,
-      messages: [],
-      peerState: createInitialPeerState(`conv-${id}`),
-    };
-    const nextThreads = [newThread, ...get().threads];
-    persistThreads(nextThreads, id);
-    set({ threads: nextThreads, activeThreadId: id });
-    return id;
+    const freshDraft = createDraftThread();
+    set({
+      draftThread: freshDraft,
+      activeThreadId: freshDraft.id,
+    });
+    return freshDraft.id;
   },
 
   selectThread: (threadId) => {
-    if (!get().threads.some((t) => t.id === threadId)) return;
-    localStorageService.set(STORAGE_KEYS.ACTIVE_THREAD_ID, threadId);
-    set({ activeThreadId: threadId });
+    const state = get();
+    if (state.draftThread.id === threadId || state.threads.some((t) => t.id === threadId)) {
+      set({ activeThreadId: threadId });
+    }
   },
 
   deleteThread: (threadId) => {
-    const remaining = get().threads.filter((t) => t.id !== threadId);
-    if (remaining.length === 0) {
-      const now = Date.now();
-      const fallbackId = `thread-${now}`;
-      const fallback: ChatThread = {
-        id: fallbackId,
-        title: 'Cuộc trò chuyện mới',
-        sessionId: null,
-        createdAt: now,
-        updatedAt: now,
-        messages: [],
-        peerState: createInitialPeerState(`conv-${fallbackId}`),
-      };
-      persistThreads([fallback], fallbackId);
-      set({ threads: [fallback], activeThreadId: fallbackId });
-      return;
-    }
-
-    const nextActiveId =
-      get().activeThreadId === threadId ? remaining[0].id : get().activeThreadId;
-    persistThreads(remaining, nextActiveId);
-    set({ threads: remaining, activeThreadId: nextActiveId });
+    set((state) => {
+      const remaining = state.threads.filter((t) => t.id !== threadId);
+      const nextActiveId =
+        state.activeThreadId === threadId
+          ? (remaining[0]?.id ?? state.draftThread.id)
+          : state.activeThreadId;
+      return { threads: remaining, activeThreadId: nextActiveId };
+    });
   },
 
   renameThread: (threadId, title) => {
     const cleaned = title.trim();
     if (!cleaned) return;
-    const nextThreads = get().threads.map((t) =>
-      t.id === threadId ? { ...t, title: cleaned, updatedAt: Date.now() } : t,
-    );
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
+    set((state) => ({
+      threads: state.threads.map((t) =>
+        t.id === threadId ? { ...t, title: cleaned, updatedAt: Date.now() } : t,
+      ),
+    }));
   },
 
   resetActiveThread: () => {
-    const activeId = get().activeThreadId;
-    const now = Date.now();
-    const nextThreads = get().threads.map((t) =>
-      t.id === activeId
-        ? {
-            ...t,
-            title: 'Cuộc trò chuyện mới',
-            sessionId: null,
-            updatedAt: now,
-            messages: [],
-            peerState: createInitialPeerState(`conv-${activeId}`),
-          }
-        : t,
-    );
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
+    const freshDraft = createDraftThread();
+    set({ draftThread: freshDraft, activeThreadId: freshDraft.id });
   },
 
   bindSessionId: (threadId, sessionId) => {
-    const nextThreads = get().threads.map((t) =>
-      t.id === threadId ? { ...t, sessionId } : t,
-    );
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
+    set((state) => {
+      if (state.draftThread.id === threadId) {
+        return { draftThread: { ...state.draftThread, sessionId } };
+      }
+      return {
+        threads: state.threads.map((t) =>
+          t.id === threadId ? { ...t, sessionId } : t,
+        ),
+      };
+    });
   },
 
   appendMessage: (threadId, message) => {
-    const nextThreads = get().threads.map((t) => {
-      if (t.id !== threadId) return t;
+    const updateThread = (t: ChatThread): ChatThread => {
       if (
         t.messages.some(
           (m) => m.id === message.id || m.clientMessageId === message.clientMessageId,
         )
       ) {
+        if (message.sender === 'peer') {
+          return {
+            ...t,
+            messages: t.messages.map((existing) =>
+              existing.id === message.id ? { ...existing, ...message } : existing,
+            ),
+          };
+        }
         return t;
       }
       const isFirstUserMessage =
@@ -205,7 +264,7 @@ export const useChatStore = create<ChatThreadsState>((set, get) => ({
         t.title === 'Cuộc trò chuyện mới';
       const nextTitle =
         isFirstUserMessage && message.text.trim()
-          ? truncateText(message.text, 38)
+          ? truncateText(message.text, 55)
           : t.title;
       return {
         ...t,
@@ -213,108 +272,123 @@ export const useChatStore = create<ChatThreadsState>((set, get) => ({
         updatedAt: Date.now(),
         messages: [...t.messages, message],
       };
+    };
+
+    set((state) => {
+      if (state.draftThread.id === threadId) {
+        return { draftThread: updateThread(state.draftThread) };
+      }
+      return {
+        threads: state.threads.map((t) => (t.id === threadId ? updateThread(t) : t)),
+      };
     });
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
   },
 
   acknowledgeMessage: (threadId, ack) => {
-    const nextThreads = get().threads.map((t) => {
-      if (t.id !== threadId) return t;
+    const updateThread = (t: ChatThread): ChatThread => ({
+      ...t,
+      messages: t.messages.map((m) =>
+        m.clientMessageId === ack.clientMessageId
+          ? {
+              ...m,
+              id: ack.serverMessageId,
+              sequenceNo: ack.sequenceNo,
+              serverAcceptedAt: ack.serverAcceptedAt,
+              status: advanceMessageStatus(m.status, 'SENT'),
+            }
+          : m,
+      ),
+    });
+
+    set((state) => {
+      if (state.draftThread.id === threadId) {
+        return { draftThread: updateThread(state.draftThread) };
+      }
       return {
-        ...t,
-        messages: t.messages.map((m) =>
-          m.clientMessageId === ack.clientMessageId
-            ? {
-                ...m,
-                id: ack.serverMessageId,
-                sequenceNo: ack.sequenceNo,
-                serverAcceptedAt: ack.serverAcceptedAt,
-                status: advanceMessageStatus(m.status, 'SENT'),
-              }
-            : m,
-        ),
+        threads: state.threads.map((t) => (t.id === threadId ? updateThread(t) : t)),
       };
     });
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
   },
 
   markMessageFailed: (threadId, clientMessageId) => {
-    const nextThreads = get().threads.map((t) => {
-      if (t.id !== threadId) return t;
+    const updateThread = (t: ChatThread): ChatThread => ({
+      ...t,
+      messages: t.messages.map((m) =>
+        m.clientMessageId === clientMessageId ? { ...m, status: 'FAILED' } : m,
+      ),
+    });
+
+    set((state) => {
+      if (state.draftThread.id === threadId) {
+        return { draftThread: updateThread(state.draftThread) };
+      }
       return {
-        ...t,
-        messages: t.messages.map((m) =>
-          m.clientMessageId === clientMessageId
-            ? { ...m, status: advanceMessageStatus(m.status, 'FAILED') }
-            : m,
-        ),
+        threads: state.threads.map((t) => (t.id === threadId ? updateThread(t) : t)),
       };
     });
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
   },
 
   prepareRetryMessage: (threadId, clientMessageId) => {
-    const thread = get().threads.find((t) => t.id === threadId);
-    if (!thread) return null;
-    const target = thread.messages.find(
-      (m) => m.clientMessageId === clientMessageId && m.status === 'FAILED',
-    );
+    const state = get();
+    const thread =
+      state.draftThread.id === threadId
+        ? state.draftThread
+        : state.threads.find((t) => t.id === threadId);
+    const target = thread?.messages.find((m) => m.clientMessageId === clientMessageId) ?? null;
     if (!target) return null;
 
-    const cleanedText = target.text.replace(/\s*\[fail\]\s*/g, ' ').trim();
-    const retried: ChatMessage = {
-      ...target,
-      text: cleanedText || target.text,
-      status: 'SENDING',
-    };
+    const now = Date.now();
+    const fallbackId = `tbot-fallback-${clientMessageId}`;
+    const updateThread = (t: ChatThread): ChatThread => ({
+      ...t,
+      messages: t.messages
+        .filter(
+          (m) =>
+            m.id !== fallbackId &&
+            m.retryClientMessageId !== clientMessageId,
+        )
+        .map((m) =>
+          m.clientMessageId === clientMessageId
+            ? { ...m, status: 'SENDING', createdAt: now }
+            : m,
+        ),
+    });
 
-    const nextThreads = get().threads.map((t) =>
-      t.id === threadId
-        ? {
-            ...t,
-            messages: t.messages.map((m) =>
-              m.clientMessageId === clientMessageId ? retried : m,
-            ),
-          }
-        : t,
+    set((s) =>
+      s.draftThread.id === threadId
+        ? { draftThread: updateThread(s.draftThread) }
+        : { threads: s.threads.map((t) => (t.id === threadId ? updateThread(t) : t)) },
     );
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
-    return retried;
+
+    return { ...target, status: 'SENDING', createdAt: now };
   },
 
   updateDeliveryCursor: (threadId, deliveredCursor, deliveredAt) => {
-    const nextThreads = get().threads.map((t) => {
-      if (t.id !== threadId) return t;
+    const updateThread = (t: ChatThread): ChatThread => {
       const nextCursor = advanceCursor(t.peerState.deliveredCursor, deliveredCursor);
       return {
         ...t,
-        peerState: {
-          ...t.peerState,
-          deliveredCursor: nextCursor,
-          deliveredAt,
-        },
-        messages: t.messages.map((m) =>
-          m.sender === 'user' && m.sequenceNo != null && m.sequenceNo <= nextCursor
-            ? {
-                ...m,
-                deliveredAt: m.deliveredAt ?? deliveredAt,
-                status: advanceMessageStatus(m.status, 'DELIVERED'),
-              }
-            : m,
-        ),
+        peerState: { ...t.peerState, deliveredCursor: nextCursor, deliveredAt },
+        messages: t.messages.map((m) => {
+          if (m.sender !== 'user' || !m.sequenceNo || m.sequenceNo > nextCursor) return m;
+          return {
+            ...m,
+            deliveredAt: m.deliveredAt ?? deliveredAt,
+            status: advanceMessageStatus(m.status, 'DELIVERED'),
+          };
+        }),
       };
-    });
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
+    };
+
+    set((state) =>
+      state.draftThread.id === threadId
+        ? { draftThread: updateThread(state.draftThread) }
+        : { threads: state.threads.map((t) => (t.id === threadId ? updateThread(t) : t)) },
+    );
   },
 
   updateReadCursor: (threadId, readCursor, readAt) => {
-    const nextThreads = get().threads.map((t) => {
-      if (t.id !== threadId) return t;
+    const updateThread = (t: ChatThread): ChatThread => {
       const nextRead = advanceCursor(t.peerState.readCursor, readCursor);
       const nextDelivered = advanceCursor(t.peerState.deliveredCursor, nextRead);
       return {
@@ -325,63 +399,66 @@ export const useChatStore = create<ChatThreadsState>((set, get) => ({
           readCursor: nextRead,
           readAt,
         },
-        messages: t.messages.map((m) =>
-          m.sender === 'user' && m.sequenceNo != null && m.sequenceNo <= nextRead
-            ? {
-                ...m,
-                deliveredAt: m.deliveredAt ?? readAt,
-                readAt: m.readAt ?? readAt,
-                status: advanceMessageStatus(m.status, 'READ'),
-              }
-            : m,
-        ),
+        messages: t.messages.map((m) => {
+          if (m.sender !== 'user' || !m.sequenceNo || m.sequenceNo > nextRead) return m;
+          return {
+            ...m,
+            deliveredAt: m.deliveredAt ?? readAt,
+            readAt: m.readAt ?? readAt,
+            status: advanceMessageStatus(m.status, 'READ'),
+          };
+        }),
       };
-    });
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
+    };
+
+    set((state) =>
+      state.draftThread.id === threadId
+        ? { draftThread: updateThread(state.draftThread) }
+        : { threads: state.threads.map((t) => (t.id === threadId ? updateThread(t) : t)) },
+    );
   },
 
   toggleMessageReaction: (threadId, messageId, emoji) => {
-    const nextThreads = get().threads.map((t) => {
-      if (t.id !== threadId) return t;
-      return {
-        ...t,
-        messages: t.messages.map((m) => {
-          if (m.id !== messageId || m.isRecalled) return m;
-          const existing = m.reactions ?? [];
-          const next = existing.includes(emoji)
-            ? existing.filter((item) => item !== emoji)
-            : [...existing, emoji];
-          return { ...m, reactions: next };
-        }),
-      };
+    const updateThread = (t: ChatThread): ChatThread => ({
+      ...t,
+      messages: t.messages.map((m) => {
+        if (m.id !== messageId) return m;
+        const current = m.reactions ?? [];
+        const next = current.includes(emoji)
+          ? current.filter((item) => item !== emoji)
+          : [...current, emoji];
+        return { ...m, reactions: next };
+      }),
     });
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
+
+    set((state) =>
+      state.draftThread.id === threadId
+        ? { draftThread: updateThread(state.draftThread) }
+        : { threads: state.threads.map((t) => (t.id === threadId ? updateThread(t) : t)) },
+    );
   },
 
   recallMessage: (threadId, messageId) => {
     const recalledAt = Date.now();
-    const nextThreads = get().threads.map((t) => {
-      if (t.id !== threadId) return t;
-      return {
-        ...t,
-        messages: t.messages.map((m) =>
-          m.id === messageId && m.sender === 'user'
-            ? {
-                ...m,
-                text: 'Bạn đã thu hồi một tin nhắn',
-                imageUri: undefined,
-                attachmentName: undefined,
-                reactions: undefined,
-                recalledAt,
-                isRecalled: true,
-              }
-            : m,
-        ),
-      };
+    const updateThread = (t: ChatThread): ChatThread => ({
+      ...t,
+      messages: t.messages.map((m) =>
+        m.id === messageId
+          ? {
+              ...m,
+              isRecalled: true,
+              recalledAt,
+              text: 'Tin nhắn đã được thu hồi',
+              imageUri: undefined,
+            }
+          : m,
+      ),
     });
-    persistThreads(nextThreads);
-    set({ threads: nextThreads });
+
+    set((state) =>
+      state.draftThread.id === threadId
+        ? { draftThread: updateThread(state.draftThread) }
+        : { threads: state.threads.map((t) => (t.id === threadId ? updateThread(t) : t)) },
+    );
   },
 }));

@@ -1,0 +1,22 @@
+{
+  "item_id": "a0c9a177-3aeb-432c-a25e-65da7a90c2d4",
+  "create_graph": [
+    {
+      "properties": "{\"rule_code\": \"rule-8e58623b-3198-4ed4-9f0b-4130d16e7c4e\", \"name\": \"Ưu đãi Taekwondo kiểm thử WEBFIX 20261211\", \"discount_type\": \"PERCENTAGE\", \"discount_value\": 10.0, \"min_months\": 1, \"min_students\": 1, \"promo_code\": null, \"stackable\": false, \"priority\": 10, \"applicable_plan_ids\": [], \"valid_from\": null, \"valid_to\": null, \"description\": \"Kiểm thử đồng bộ mức giảm học phí Taekwondo\", \"branch_ids\": []}",
+      "value": "10.0",
+      "statement": "Ưu đãi Taekwondo kiểm thử WEBFIX 20261211 — discount_value: 10.0"
+    }
+  ],
+  "update_status": "PUBLISHED",
+  "version": 2,
+  "update_graph": [
+    {
+      "properties": "{\"rule_code\": \"rule-8e58623b-3198-4ed4-9f0b-4130d16e7c4e\", \"name\": \"Ưu đãi Taekwondo kiểm thử WEBFIX 20261211\", \"discount_type\": \"PERCENTAGE\", \"discount_value\": 15.0, \"min_months\": 1, \"min_students\": 1, \"promo_code\": null, \"stackable\": false, \"priority\": 10, \"applicable_plan_ids\": [], \"valid_from\": null, \"valid_to\": null, \"description\": \"Kiểm thử đồng bộ mức giảm học phí Taekwondo\", \"branch_ids\": []}",
+      "value": "15.0",
+      "statement": "Ưu đãi Taekwondo kiểm thử WEBFIX 20261211 — discount_value: 15.0"
+    }
+  ],
+  "delete_http": 200,
+  "after_delete_http": 404,
+  "remaining_nodes": 0
+}

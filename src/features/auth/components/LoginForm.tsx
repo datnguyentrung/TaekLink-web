@@ -16,6 +16,8 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/Spinner';
 import { ROUTES } from '@/constants/route.constants';
+import { STORAGE_KEYS } from '@/constants/storage.constants';
+import { sessionStorageService } from '@/services/storage/session-storage.service';
 import { normalizeHttpError } from '@/services/http/http.error';
 import { useLoginMutation } from '../queries/auth.mutations';
 import { validateLoginInput, type LoginValidationErrors } from '../schemas/auth.schema';
@@ -85,6 +87,10 @@ export function LoginForm() {
     if (isGoogleLoading) return;
     setIsGoogleLoading(true);
     try {
+      const tenantPath = useAuthStore.getState().activeTenant?.path;
+      if (tenantPath && !sessionStorageService.get(STORAGE_KEYS.AUTH_TENANT_PATH, null)) {
+        sessionStorageService.set(STORAGE_KEYS.AUTH_TENANT_PATH, tenantPath);
+      }
       // A Google session must never leave Java access/refresh tokens active.
       authService.clearLocalSession();
       await supabaseAuthService.signInWithGoogle();

@@ -1,0 +1,29 @@
+{
+  "item_id": "bf523ec5-145a-493c-a6ee-8eb18ab3170f",
+  "get_http": 200,
+  "status": "PUBLISHED",
+  "version": 2,
+  "payload": {
+    "name": "E2E-WEB-20261211 Tham tap UPDATED",
+    "category": "MAT",
+    "branch_id": 2,
+    "tenant_id": "00000000-0000-4000-8000-000000000001",
+    "_graph_sync": "SYNCED",
+    "description": "E2E-WEB-20261211 kiem thu thiet bi Taekwondo UPDATED",
+    "quantity_note": "1 bo kiem thu"
+  },
+  "graph_before_delete": [
+    {
+      "title": "E2E-WEB-20261211 Tham tap UPDATED",
+      "text": "E2E-WEB-20261211 Tham tap UPDATED: E2E-WEB-20261211 kiem thu thiet bi Taekwondo UPDATED"
+    }
+  ],
+  "delete_http": 200,
+  "delete_response": {
+    "deleted": true,
+    "item_id": "bf523ec5-145a-493c-a6ee-8eb18ab3170f",
+    "neo4j_deleted": 1
+  },
+  "after_delete_http": 404,
+  "remaining_nodes": 0
+}

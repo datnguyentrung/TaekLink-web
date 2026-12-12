@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DynamicUiRenderer } from '../src/features/chat/generative-ui/renderer/DynamicUiRenderer';
-import { adaptA2uiMessages } from '../src/features/chat/generative-ui/a2ui-adapter';
+import { adaptA2uiMessages, TBOT_CATALOG_ID } from '../src/features/chat/generative-ui/a2ui-adapter';
 import { dispatchA2uiAction, type RichChatResponse } from '../src/features/chat/services/chat.service';
 import { envConfig } from '../src/config/env.config';
 
-function Harness() {
+export function Harness() {
   const [responses, setResponses] = useState<RichChatResponse[]>([]);
   const [sessionId] = useState(() => `browser-${crypto.randomUUID()}`);
   return <main style={{ maxWidth: 600, margin: 'auto' }}>
     <button onClick={async () => {
       const response = await fetch(`${envConfig.agentApiUrl}/api/v1/agent/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'Tôi muốn đăng ký học thử', sessionId }),
+        body: JSON.stringify({ message: 'Tôi muốn ghi danh', sessionId, capabilities: {
+          supportsA2ui: true, supportedProtocolVersions: ['1.0'], supportedCatalogIds: [TBOT_CATALOG_ID],
+        } }),
       });
       setResponses([await response.json()]);
     }}>Đăng ký học thử</button>

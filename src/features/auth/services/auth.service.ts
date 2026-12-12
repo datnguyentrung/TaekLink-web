@@ -1,3 +1,5 @@
+import { clearCachedUserChatToken } from '@/features/chat/services/chat-identity.service';
+import { useChatStore } from '@/features/chat/stores/chat.store';
 import { STORAGE_KEYS } from '@/constants/storage.constants';
 import { queryClient } from '@/lib/query-client';
 import { configureHttpClients } from '@/services/http/http.client';
@@ -170,6 +172,8 @@ export const authService = {
     localStorageService.remove(STORAGE_KEYS.AUTH_TOKENS);
     localStorageService.remove(STORAGE_KEYS.AUTH_SNAPSHOT);
     queryClient.clear();
+    clearCachedUserChatToken();
+    useChatStore.getState().clearAll();
     useAuthStore.getState().setAnonymous();
   },
 

@@ -183,6 +183,20 @@ export const knowledgeApi = {
     return response.data;
   },
 
+  async searchItems(
+    query: string,
+    status?: KnowledgeItemStatus,
+  ): Promise<KnowledgeItemRecord[]> {
+    const trimmed = query.trim();
+    const response = await javaHttpClient.get<KnowledgeItemRecord[]>('/knowledge/items/search', {
+      params: {
+        ...(trimmed ? { q: trimmed } : {}),
+        ...(status ? { status } : {}),
+      },
+    });
+    return response.data;
+  },
+
   async getItem(itemId: string): Promise<KnowledgeItemRecord> {
     const response = await javaHttpClient.get<KnowledgeItemRecord>(`/knowledge/items/${itemId}`);
     return response.data;

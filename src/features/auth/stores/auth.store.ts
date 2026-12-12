@@ -27,12 +27,13 @@ export type AuthState = {
   provider: AuthProvider;
   method: AuthMethod;
   supabaseUser: SupabaseAuthUser | null;
+  supabaseAccessToken: string | null;
   applyResponse: (response: AuthResponseDto, nextAccessToken?: string, isDemo?: boolean) => void;
   hydrate: (accessToken: string, snapshot: AuthSnapshot, isDemo?: boolean) => void;
   setAnonymous: () => void;
   setBootstrapping: () => void;
   setRecoverableError: (message: string) => void;
-  setSupabaseUser: (user: SupabaseAuthUser | null) => void;
+  setSupabaseUser: (user: SupabaseAuthUser | null, accessToken?: string | null) => void;
 };
 
 const EMPTY_AUTH = {
@@ -49,6 +50,7 @@ const EMPTY_AUTH = {
   provider: 'guest' as AuthProvider,
   method: 'guest' as AuthMethod,
   supabaseUser: null as SupabaseAuthUser | null,
+  supabaseAccessToken: null as string | null,
 };
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
@@ -116,15 +118,17 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       ...EMPTY_AUTH,
       status: 'anonymous',
       supabaseUser: state.supabaseUser,
+      supabaseAccessToken: state.supabaseAccessToken,
       provider: state.supabaseUser ? 'supabase' : 'guest',
       method: state.supabaseUser ? 'google' : 'guest',
     })),
   setBootstrapping: () => set({ status: 'bootstrapping', recoveryMessage: null }),
   setRecoverableError: (recoveryMessage) =>
     set({ status: 'recoverable-error', recoveryMessage }),
-  setSupabaseUser: (supabaseUser) =>
+  setSupabaseUser: (supabaseUser, supabaseAccessToken = null) =>
     set((state) => ({
       supabaseUser,
+      supabaseAccessToken: supabaseUser ? supabaseAccessToken : null,
       provider: state.accessToken ? 'legacy' : supabaseUser ? 'supabase' : 'guest',
       method: state.accessToken ? 'password' : supabaseUser ? 'google' : 'guest',
     })),
@@ -139,7 +143,7 @@ export const selectCurrentTenantId = (state: AuthState) =>
   state.activeTenant?.tenantId ?? 'van-quan-tenant-01';
 
 export const selectCurrentUserId = (state: AuthState) =>
-  state.user?.userId ?? 'guest_user';
+  state.user?.userId ?? state.supabaseUser?.id ?? 'guest_user';
 
 export const selectDisplayUserName = (state: AuthState) =>
   state.activeContext?.displayName ??
@@ -147,3 +151,9 @@ export const selectDisplayUserName = (state: AuthState) =>
   state.supabaseUser?.fullName ??
   state.supabaseUser?.email ??
   'Khách';
+
+export const selectIsChatAuthenticated = (state: AuthState) =>
+  selectIsAuthenticated(state) || Boolean(state.supabaseUser && state.supabaseAccessToken);
+
+export const selectChatAccessToken = (state: AuthState) =>
+  state.accessToken ?? state.supabaseAccessToken;

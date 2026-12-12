@@ -440,6 +440,40 @@
   }
 }
 
+.fallbackFooter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 0 2px;
+}
+
+.incompleteBadge {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.fallbackRetryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background-color: var(--bg-hover);
+    border-color: var(--brand-primary);
+    color: var(--brand-primary);
+  }
+}
+
 /* Typing Indicator */
 .typingRow {
   display: flex;

@@ -1,7 +1,6 @@
 import type {
   ChatMessage,
   ChatMessageStatus,
-  ChatPeer,
   ChatReceiptDisplay,
   ChatRenderItem,
   ConversationMemberState,
@@ -161,92 +160,3 @@ export function buildChatRenderItems(
   });
 }
 
-export function buildIntelligentTBotFallbackReply(
-  userText: string,
-  peer: ChatPeer,
-  hasAttachment = false,
-): string {
-  if (!peer.isBot) {
-    return `Cảm ơn bạn đã nhắn tin cho ${peer.name}. Mình đã nhận được thông tin và sẽ phản hồi sớm nhất ạ!`;
-  }
-
-  const normalized = userText.trim().toLowerCase();
-
-  if (hasAttachment && !normalized) {
-    return 'Em đã nhận được tệp hình ảnh/tài liệu anh/chị đính kèm. Anh/chị cần em kiểm tra thông tin võ phục, lịch tập hay trích xuất tri thức từ tệp này ạ?';
-  }
-
-  if (
-    normalized.includes('học phí') ||
-    normalized.includes('giá') ||
-    normalized.includes('gói') ||
-    normalized.includes('ưu đãi') ||
-    normalized.includes('tiền')
-  ) {
-    return [
-      'Dạ tại **CLB Taekwondo Văn Quán**, các gói học phí hiện tại gồm:',
-      '- **Gói Cơ bản (3 buổi/tuần):** 450.000đ/tháng.',
-      '- **Gói Chuyên sâu & Đội tuyển:** 650.000đ/tháng.',
-      '- **Ưu đãi đặc biệt:** Giảm **10%** khi đóng gói 3 tháng, giảm **15% + tặng võ phục** khi đóng 6 tháng, hoặc giảm thêm **5%** cho nhóm anh chị em ruột.',
-      '',
-      'Anh/chị muốn em tính học phí cụ thể cho mấy học viên hoặc gói mấy tháng ạ?',
-    ].join('\n');
-  }
-
-  if (
-    normalized.includes('học thử') ||
-    normalized.includes('đăng ký') ||
-    normalized.includes('trải nghiệm')
-  ) {
-    return [
-      'Dạ CLB có chương trình **Học thử miễn phí 02 buổi đầu tiên** cho học viên mới!',
-      '- **Quy trình đăng ký:** Anh/chị chỉ cần cung cấp **Họ tên học viên + Năm sinh + Cơ sở muốn tập** (Hà Đông hoặc Mỗ Lao).',
-      '- **Trang phục:** Khi đi học thử bé mặc đồ thể thao thoải mái, CLB đã trang bị thảm EVA 4cm và dụng cụ bảo hộ đầy đủ ạ.',
-    ].join('\n');
-  }
-
-  if (
-    normalized.includes('lớp') ||
-    normalized.includes('tuổi') ||
-    normalized.includes('thiếu nhi') ||
-    normalized.includes('tư vấn')
-  ) {
-    return [
-      'CLB phân chia lớp theo độ tuổi và mục tiêu tập luyện chuẩn giáo trình Kukkiwon:',
-      '- **Lớp Mầm non (5 - 6 tuổi):** Làm quen vận động, phản xạ, rèn sự tự tin.',
-      '- **Lớp Cơ bản Thiếu nhi (7 - 11 tuổi):** Tấn pháp, đòn đá cơ bản, bài quyền Taegeuk 1-4 và kỷ luật võ đạo.',
-      '- **Lớp Thiếu niên & Người lớn (12+ tuổi):** Thể lực chuyên sâu, kỹ thuật tự vệ và đối kháng Kyorugi.',
-      '',
-      'Bé hoặc học viên nhà mình bao nhiêu tuổi để em gợi ý ca tập phù hợp nhất ạ?',
-    ].join('\n');
-  }
-
-  if (
-    normalized.includes('lịch') ||
-    normalized.includes('giờ') ||
-    normalized.includes('thời khóa biểu')
-  ) {
-    return [
-      'Lịch hoạt động các ca tập tại **CLB Taekwondo Văn Quán**:',
-      '- **Thứ 2 đến Thứ 6:** Ca 1 (17:30 - 19:00) · Ca 2 (19:00 - 20:30).',
-      '- **Thứ 7 & Chủ nhật:** Ca sáng (08:30 - 10:00) · Ca chiều (16:00 - 17:30 & 17:30 - 19:00).',
-      '',
-      'Anh/chị có thể linh hoạt chọn lịch 2-4-6 hoặc 3-5-CN tùy thời gian biểu của gia đình ạ.',
-    ].join('\n');
-  }
-
-  if (
-    normalized.includes('đai') ||
-    normalized.includes('thi') ||
-    normalized.includes('quyền') ||
-    normalized.includes('poomsae')
-  ) {
-    return [
-      'Hệ thống cấp đai tại CLB đi từ **Đai Trắng (Cấp 10) -> Đai Vàng -> Đai Xanh Lá -> Đai Xanh Lam -> Đai Đỏ -> Đai Đen (Dan)**.',
-      '- **Kỳ thi lên đai:** Tổ chức định kỳ **3 tháng/lần**.',
-      '- **Nội dung thi:** Bài quyền (Poomsae: Thái Cực 1 đến 8), kỹ thuật đòn chân cơ bản, đối kháng (Kyorugi) và thể lực.',
-    ].join('\n');
-  }
-
-  return 'Em đã ghi nhận câu hỏi của anh/chị. Anh/chị có thể chọn nhanh các gợi ý **Tư vấn lớp học, Xem học phí, Đăng ký học thử, Lịch tập** ở thanh bên dưới hoặc mở mục **Bổ sung tri thức trung tâm** từ menu Avatar góc trái dưới để cập nhật dữ liệu cho TBot nhé!';
-}

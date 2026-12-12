@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { ROUTES, tenantRoutes } from '@/constants/route.constants';
+import { STORAGE_KEYS } from '@/constants/storage.constants';
+import { localStorageService } from '@/services/storage/local-storage.service';
+import { sessionStorageService } from '@/services/storage/session-storage.service';
+import { routeAfterGoogleLogin } from '@/features/auth/utils/auth.utils';
 import { authApi, authService, useAuthStore } from '@/features/auth';
 import type { PublicTenantInfo } from '@/features/auth/types/auth.types';
 import { Button } from '@/components/ui/Button';
@@ -9,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 export function RootRedirect() {
   const authStatus = useAuthStore((state) => state.status);
   const activeTenant = useAuthStore((state) => state.activeTenant);
+  const supabaseUser = useAuthStore((state) => state.supabaseUser);
 
   if (authStatus === 'bootstrapping') {
     return (
@@ -21,6 +26,9 @@ export function RootRedirect() {
   if (activeTenant?.path) {
     return <Navigate to={tenantRoutes.root(activeTenant.path)} replace />;
   }
+
+  const googleChatPath = supabaseUser ? routeAfterGoogleLogin() : ROUTES.ROOT;
+  if (googleChatPath !== ROUTES.ROOT) return <Navigate to={googleChatPath} replace />;
 
   return <Navigate to={ROUTES.LOGIN} replace />;
 }
@@ -47,6 +55,13 @@ export function TenantPathGate() {
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
+
+  useEffect(() => {
+    if (publicTenant?.status === 'ACTIVE' && publicTenant.path) {
+      sessionStorageService.set(STORAGE_KEYS.AUTH_TENANT_PATH, publicTenant.path);
+      localStorageService.set(STORAGE_KEYS.AUTH_TENANT_PATH, publicTenant.path);
+    }
+  }, [publicTenant]);
 
   useEffect(() => {
     if (

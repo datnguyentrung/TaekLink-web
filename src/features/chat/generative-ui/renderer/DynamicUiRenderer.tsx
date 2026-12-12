@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { componentRegistry } from '../registry';
 import { parseUiMessage } from '../schema';
 import type { InteractionEvent, UiMessage, UiNode, UiValue } from '../types';
@@ -18,17 +18,9 @@ function restoreState(message: UiMessage) {
     if (node.children) walk(node.children);
   });
   walk(message.content);
-  try {
-    const persisted = window.localStorage.getItem(`tbot:a2ui:submitted:${message.messageId}`);
-    if (persisted) {
-      const restoredSubmitted = JSON.parse(persisted) as Record<string, UiValue>;
-      Object.assign(values, restoredSubmitted);
-      Object.assign(submitted, restoredSubmitted);
-    }
-  } catch { /* corrupt browser state is ignored */ }
   return { values, submitted };
 }
-export type DynamicUiRendererProps = { message: UiMessage | unknown; onInteraction?: (event: InteractionEvent) => Promise<void> | void };
+export type DynamicUiRendererProps = { message: UiMessage | unknown; onInteraction?: (event: InteractionEvent) => Promise<void | { completed: boolean }> | void };
 export function DynamicUiRenderer({ message, onInteraction }: DynamicUiRendererProps) {
   const valid = parseUiMessage(message);
   const [restored] = useState(() => valid ? restoreState(valid) : { values: {}, submitted: {} });
@@ -38,20 +30,7 @@ export function DynamicUiRenderer({ message, onInteraction }: DynamicUiRendererP
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const inFlight = useRef(false);
-  const messageKey = valid?.messageId;
-  useEffect(() => {
-    if (!messageKey) return;
-    const update = (event: Event) => {
-      const changes = (event as CustomEvent<Array<{ surfaceId: string; status: string }>>).detail;
-      if (changes.some(change => messageKey.endsWith(`:${change.surfaceId}`) && ['COMPLETED', 'DISMISSED', 'EXPIRED'].includes(change.status))) {
-        setSubmitted(old => ({ ...old, __surfaceCompleted: true }));
-        // Persist completion only. Never write form values to browser storage.
-        try { window.localStorage.setItem(`tbot:a2ui:submitted:${messageKey}`, JSON.stringify({ __surfaceCompleted: true })); } catch { /* optional */ }
-      }
-    };
-    window.addEventListener('tbot:a2ui:lifecycle', update);
-    return () => window.removeEventListener('tbot:a2ui:lifecycle', update);
-  }, [messageKey]);
+  const attempts = useRef(new Map<string, string>());
   if (!valid) return <div className={styles.fallback} role="status">Không thể hiển thị nội dung tương tác này.</div>;
   const emit = async (event: InteractionEvent) => {
     setValues((old) => ({ ...old, [event.componentId]: event.value }));
@@ -62,12 +41,11 @@ export function DynamicUiRenderer({ message, onInteraction }: DynamicUiRendererP
     setError('');
     setFieldErrors({});
     try {
-      await onInteraction?.(event);
-    if (event.actionName && (event.eventType === 'submit' || event.eventType === 'confirm' || event.eventType === 'select' || event.eventType === 'click' || event.eventType === 'feedback')) setSubmitted((old) => {
-      const next = { ...old, [event.componentId]: true, __surfaceCompleted: true };
-      try { window.localStorage.setItem(`tbot:a2ui:submitted:${valid.messageId}`, JSON.stringify(next)); } catch { /* storage is optional */ }
-      return next;
-    });
+      const key = JSON.stringify([event.componentId, event.actionName, event.value]);
+      const eventId = attempts.current.get(key) ?? crypto.randomUUID();
+      attempts.current.set(key, eventId);
+      const result = await onInteraction?.({ ...event, eventId });
+      if (result?.completed) setSubmitted((old) => ({ ...old, [event.componentId]: true }));
     } catch (cause) {
       const details = (cause as { fieldErrors?: Record<string, string> })?.fieldErrors;
       if (details) setFieldErrors(details);
@@ -85,7 +63,7 @@ export function DynamicUiRenderer({ message, onInteraction }: DynamicUiRendererP
     return <Registered key={node.id} node={node} context={{ messageId: valid.messageId, values, submitted, fieldErrors, onInteraction: emit, renderNode }} />;
   };
   return <div className={styles.message} aria-busy={pending}>
-    <fieldset disabled={pending || Boolean(submitted.__surfaceCompleted)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+    <fieldset disabled={pending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {valid.content.map((node) => <div key={node.id}>{renderNode(node)}</div>)}
     </fieldset>
     {pending && <span role="status">Đang xử lý…</span>}

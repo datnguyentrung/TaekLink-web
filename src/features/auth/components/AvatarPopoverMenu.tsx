@@ -20,7 +20,7 @@ import { useAppStore } from '@/stores/app.store';
 import { useLogoutMutation } from '../queries/auth.mutations';
 import {
   selectDisplayUserName,
-  selectIsAuthenticated,
+  selectIsChatAuthenticated,
   useAuthStore,
 } from '../stores/auth.store';
 import { contextRoleLabel } from '../utils/auth.utils';
@@ -31,8 +31,9 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
   const rootRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  const isAuthenticated = useAuthStore(selectIsAuthenticated);
+  const isAuthenticated = useAuthStore(selectIsChatAuthenticated);
   const displayName = useAuthStore(selectDisplayUserName);
+  const provider = useAuthStore((state) => state.provider);
   const activeContext = useAuthStore((state) => state.activeContext);
   const activeTenant = useAuthStore((state) => state.activeTenant);
   const setSettingsModalOpen = useAppStore((state) => state.setSettingsModalOpen);
@@ -60,7 +61,7 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
   }, [isOpen]);
 
   const roleSubtitle = isAuthenticated
-    ? `${contextRoleLabel(activeContext)} · Plus`
+    ? provider === 'supabase' ? 'Tài khoản Google' : `${contextRoleLabel(activeContext)} · Plus`
     : 'Chưa đăng nhập · Khách';
 
   const { tenantPath: paramTenantPath } = useParams<{ tenantPath: string }>();
@@ -193,7 +194,7 @@ export function AvatarPopoverMenu({ isSidebarOpen }: { isSidebarOpen: boolean })
               </span>
             </button>
 
-            {isAuthenticated ? (
+            {isAuthenticated && provider === 'legacy' ? (
               <button
                 type="button"
                 role="menuitem"

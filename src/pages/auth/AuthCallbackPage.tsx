@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/Spinner';
 import { ROUTES } from '@/constants/route.constants';
 import { supabaseAuthService } from '@/features/auth/services/supabase-auth.service';
+import { routeAfterGoogleLogin } from '@/features/auth/utils/auth.utils';
 import styles from '@/features/auth/components/auth.module.scss';
 
 function callbackError(): string | null {
@@ -33,7 +34,7 @@ export default function AuthCallbackPage() {
         }
         window.history.replaceState({}, document.title, window.location.pathname);
         toast.success('Đăng nhập Google thành công.');
-        navigate(ROUTES.ROOT, { replace: true });
+        navigate(routeAfterGoogleLogin(), { replace: true });
       } catch {
         if (active) setError('Không thể đăng nhập bằng Google. Vui lòng thử lại.');
       }
