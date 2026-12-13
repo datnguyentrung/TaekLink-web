@@ -1,0 +1,2284 @@
+{
+  "schemaVersion": 1,
+  "kind": "music",
+  "generatedAt": "2026-12-09T13:34:47.077Z",
+  "totalAssets": 67,
+  "corruptCount": 0,
+  "duplicateGroups": 0,
+  "assets": [
+    {
+      "id": "bgm-ambient-mixkit-deep-meditation-109",
+      "path": "assets/music/ambient/mixkit-deep-meditation-109.mp3",
+      "fileName": "mixkit-deep-meditation-109.mp3",
+      "measured": {
+        "duration": 146.952,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256003,
+        "bytes": 4702534,
+        "mtimeMs": 1796821957143.7744,
+        "sha256": "d282d58655fffc3a1342264a392e0aa1ae32566ac8241595a7ad2c6fc0467272",
+        "integratedLufs": -14.4,
+        "truePeakDbtp": 1
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-ambient-mixkit-opalescent-593",
+      "path": "assets/music/ambient/mixkit-opalescent-593.mp3",
+      "fileName": "mixkit-opalescent-593.mp3",
+      "measured": {
+        "duration": 284.108,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256031,
+        "bytes": 9092583,
+        "mtimeMs": 1796821904089.6433,
+        "sha256": "760e23eaaff7bc508139bbf70f2466976e1c598261ccfea180fb26980a64980f",
+        "integratedLufs": -11.3,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-ambient-mixkit-pilates-and-yoga-419",
+      "path": "assets/music/ambient/mixkit-pilates-and-yoga-419.mp3",
+      "fileName": "mixkit-pilates-and-yoga-419.mp3",
+      "measured": {
+        "duration": 96.052,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256073,
+        "bytes": 3074551,
+        "mtimeMs": 1796821928662.6333,
+        "sha256": "64e6a40e89a30fe78079b0b5b812461aff0e19c04d0506a70ecabc6c7a662ac1",
+        "integratedLufs": -13.9,
+        "truePeakDbtp": -0.2
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-ambient-mixkit-relax-beat-292",
+      "path": "assets/music/ambient/mixkit-relax-beat-292.mp3",
+      "fileName": "mixkit-relax-beat-292.mp3",
+      "measured": {
+        "duration": 108.042,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256065,
+        "bytes": 3458238,
+        "mtimeMs": 1796821965855.1758,
+        "sha256": "7e160d5dc09f99b24a2f48c50aa1b2f78701fccdc3b7f5412368f4283df19375",
+        "integratedLufs": -30.5,
+        "truePeakDbtp": -17.5
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-ambient-mixkit-relaxation-07-760",
+      "path": "assets/music/ambient/mixkit-relaxation-07-760.mp3",
+      "fileName": "mixkit-relaxation-07-760.mp3",
+      "measured": {
+        "duration": 144.118,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 320000,
+        "bytes": 5764701,
+        "mtimeMs": 1796821920624.639,
+        "sha256": "30d63886409615893b8e942dc4120133bc998a7014e5c0cf685007f6aa7bd34a",
+        "integratedLufs": -15.8,
+        "truePeakDbtp": 0
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-ambient-mixkit-sonor-2-570",
+      "path": "assets/music/ambient/mixkit-sonor-2-570.mp3",
+      "fileName": "mixkit-sonor-2-570.mp3",
+      "measured": {
+        "duration": 261.956,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256034,
+        "bytes": 8383724,
+        "mtimeMs": 1796821936700.1323,
+        "sha256": "e98aaa4574f3e83ac9aefe2aa32ae8bedd1da4e9f5517858f2ccc3cb4c5f3221",
+        "integratedLufs": -13.7,
+        "truePeakDbtp": -0.2
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-ambient-mixkit-valley-sunset-127",
+      "path": "assets/music/ambient/mixkit-valley-sunset-127.mp3",
+      "fileName": "mixkit-valley-sunset-127.mp3",
+      "measured": {
+        "duration": 133.776,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256004,
+        "bytes": 4280902,
+        "mtimeMs": 1796821912811.1833,
+        "sha256": "f50d822cb8d6cb3da8bc9d6cfccc020786fb0c25e2c222a75d11ca06091050e7",
+        "integratedLufs": -17.5,
+        "truePeakDbtp": -3.5
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-ambient-mixkit-zanarkand-forest-169",
+      "path": "assets/music/ambient/mixkit-zanarkand-forest-169.mp3",
+      "fileName": "mixkit-zanarkand-forest-169.mp3",
+      "measured": {
+        "duration": 113.476,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256004,
+        "bytes": 3631299,
+        "mtimeMs": 1796821897132.7488,
+        "sha256": "be5f98c9c7a7a8f526f4d8d7b930a453a2ece45ddc0aedae97472fda1fecf943",
+        "integratedLufs": -13.4,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "ambient",
+        "mood": "atmospheric, spacious, calm",
+        "energy": "low",
+        "useCases": [
+          "empathy",
+          "outro",
+          "background"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-a-new-life-543",
+      "path": "assets/music/cinematic/mixkit-a-new-life-543.mp3",
+      "fileName": "mixkit-a-new-life-543.mp3",
+      "measured": {
+        "duration": 99.422,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256091,
+        "bytes": 3182640,
+        "mtimeMs": 1796819078151.3735,
+        "sha256": "bad126a1306f9488914ea240fa0d1f984b89dc988691b1fd0b509e6f33438273",
+        "integratedLufs": -14.8,
+        "truePeakDbtp": -0.3
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-drawing-the-sky-606",
+      "path": "assets/music/cinematic/mixkit-drawing-the-sky-606.mp3",
+      "fileName": "mixkit-drawing-the-sky-606.mp3",
+      "measured": {
+        "duration": 206.576,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256043,
+        "bytes": 6611577,
+        "mtimeMs": 1796819088585.552,
+        "sha256": "2057e6513605a3da566dfb72fb3335e7e704e346e882ecfafce42b4a53e6ad8e",
+        "integratedLufs": -13.3,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-epical-drums-01-676",
+      "path": "assets/music/cinematic/mixkit-epical-drums-01-676.mp3",
+      "fileName": "mixkit-epical-drums-01-676.mp3",
+      "measured": {
+        "duration": 105.979,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256085,
+        "bytes": 3392455,
+        "mtimeMs": 1796819155004.986,
+        "sha256": "47182a9547cbbbbf7d833e60c06fcdc08c7b064d084f4802b1b68557cba5780b",
+        "integratedLufs": -16.7,
+        "truePeakDbtp": -0.3
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-epical-drums-05-680",
+      "path": "assets/music/cinematic/mixkit-epical-drums-05-680.mp3",
+      "fileName": "mixkit-epical-drums-05-680.mp3",
+      "measured": {
+        "duration": 102.426,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256088,
+        "bytes": 3278770,
+        "mtimeMs": 1796819115738.2048,
+        "sha256": "bb2ba182bcf8ac8a115290668414a6baf33644e89c6f88d232d0896cb3eb34b3",
+        "integratedLufs": -17.9,
+        "truePeakDbtp": -2.6
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-follow-me-home-350",
+      "path": "assets/music/cinematic/mixkit-follow-me-home-350.mp3",
+      "fileName": "mixkit-follow-me-home-350.mp3",
+      "measured": {
+        "duration": 73.691,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256095,
+        "bytes": 2359005,
+        "mtimeMs": 1796819164286.4617,
+        "sha256": "bafc459d0f08474a779845f61e47d7dfabf533a907e927f9bbb306c2b6828378",
+        "integratedLufs": -20.3,
+        "truePeakDbtp": -4.7
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-i-wont-surrender-846",
+      "path": "assets/music/cinematic/mixkit-i-wont-surrender-846.mp3",
+      "fileName": "mixkit-i-wont-surrender-846.mp3",
+      "measured": {
+        "duration": 114.469,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 282588,
+        "bytes": 4043432,
+        "mtimeMs": 1796819141165.2673,
+        "sha256": "f808de57c5ac1da5b5272c982e86a50b6ef8d2a0948e87a60eb03b0f7705fb2a",
+        "integratedLufs": -14.4,
+        "truePeakDbtp": -4.7
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-silent-descent-614",
+      "path": "assets/music/cinematic/mixkit-silent-descent-614.mp3",
+      "fileName": "mixkit-silent-descent-614.mp3",
+      "measured": {
+        "duration": 160.418,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256056,
+        "bytes": 5134509,
+        "mtimeMs": 1796819133182.383,
+        "sha256": "601955cacab6c38417687b144754c914f392f6508c35c241372695ad3987ec2b",
+        "integratedLufs": -13.3,
+        "truePeakDbtp": -0.1
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-the-journey-79",
+      "path": "assets/music/cinematic/mixkit-the-journey-79.mp3",
+      "fileName": "mixkit-the-journey-79.mp3",
+      "measured": {
+        "duration": 108.199,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256074,
+        "bytes": 3463380,
+        "mtimeMs": 1796819147864.2563,
+        "sha256": "8833ecd8301ecb7eeba77d9c073af481cdd560319dbbe08c597dddd69a19f7f3",
+        "integratedLufs": -10.5,
+        "truePeakDbtp": 0.2
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-vastness-184",
+      "path": "assets/music/cinematic/mixkit-vastness-184.mp3",
+      "fileName": "mixkit-vastness-184.mp3",
+      "measured": {
+        "duration": 229.851,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256030,
+        "bytes": 7356125,
+        "mtimeMs": 1796819107475.277,
+        "sha256": "3ffae7ccd5ea6f612f75efdf9a8318ccce79a5e4f355b26e233631330a57660f",
+        "integratedLufs": -13.5,
+        "truePeakDbtp": -0.3
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-cinematic-mixkit-we-will-get-it-598",
+      "path": "assets/music/cinematic/mixkit-we-will-get-it-598.mp3",
+      "fileName": "mixkit-we-will-get-it-598.mp3",
+      "measured": {
+        "duration": 269.349,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256033,
+        "bytes": 8620289,
+        "mtimeMs": 1796819100136.483,
+        "sha256": "5ac5e03b2c2d946b88c7514900712574b912421ac794563c6460ec30add67b3c",
+        "integratedLufs": -11.2,
+        "truePeakDbtp": -0.1
+      },
+      "inferred": {
+        "category": "cinematic",
+        "mood": "epic, inspiring, dramatic",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "solution-reveal",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-curiosity-480",
+      "path": "assets/music/corporate/mixkit-curiosity-480.mp3",
+      "fileName": "mixkit-curiosity-480.mp3",
+      "measured": {
+        "duration": 100.18,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 288591,
+        "bytes": 3613867,
+        "mtimeMs": 1796818987702.9443,
+        "sha256": "181e91737f341ca61a1641b2955cc794fa6276ca0854d06266d55841d655a24b",
+        "integratedLufs": -11.2,
+        "truePeakDbtp": 0.5
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-golden-storm-470",
+      "path": "assets/music/corporate/mixkit-golden-storm-470.mp3",
+      "fileName": "mixkit-golden-storm-470.mp3",
+      "measured": {
+        "duration": 95.478,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256073,
+        "bytes": 3056161,
+        "mtimeMs": 1796819021222.119,
+        "sha256": "32e5a363ce84f0b633579d0b10cf3c758ae3c02f5121147a321e2483e3384e26",
+        "integratedLufs": -11.1,
+        "truePeakDbtp": 0.8
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-its-love-834",
+      "path": "assets/music/corporate/mixkit-its-love-834.mp3",
+      "fileName": "mixkit-its-love-834.mp3",
+      "measured": {
+        "duration": 96.627,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256009,
+        "bytes": 3092180,
+        "mtimeMs": 1796818996349.1145,
+        "sha256": "c69dc74479239f63442a369891a57c7f9a05236a7090e4b694057c13f3843cf9",
+        "integratedLufs": -11.5,
+        "truePeakDbtp": 0.5
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-lo-fi-04-766",
+      "path": "assets/music/corporate/mixkit-lo-fi-04-766.mp3",
+      "fileName": "mixkit-lo-fi-04-766.mp3",
+      "measured": {
+        "duration": 164.362,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 320000,
+        "bytes": 6574497,
+        "mtimeMs": 1796819011128.9402,
+        "sha256": "a390d7785e8283979dccbe7a0faeee7af04a0a9f6d1ddc98ec25dcedbdcc7b2d",
+        "integratedLufs": -10.4,
+        "truePeakDbtp": 0.3
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-motivating-mornings-33",
+      "path": "assets/music/corporate/mixkit-motivating-mornings-33.mp3",
+      "fileName": "mixkit-motivating-mornings-33.mp3",
+      "measured": {
+        "duration": 96.235,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256069,
+        "bytes": 3080358,
+        "mtimeMs": 1796818979907.696,
+        "sha256": "9b433f0fa9f16f1dbc0a5fb374945eeb858d9441087eeadb540636622f056e86",
+        "integratedLufs": -9.9,
+        "truePeakDbtp": 0.3
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-running-out-of-time-77",
+      "path": "assets/music/corporate/mixkit-running-out-of-time-77.mp3",
+      "fileName": "mixkit-running-out-of-time-77.mp3",
+      "measured": {
+        "duration": 96.496,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256083,
+        "bytes": 3088889,
+        "mtimeMs": 1796818970252.2068,
+        "sha256": "c728f4cb858a22e6d12cf91be8e5348590c9beb91068312f914803bf3bd5a7c4",
+        "integratedLufs": -10.1,
+        "truePeakDbtp": 0.5
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-what-about-action-474",
+      "path": "assets/music/corporate/mixkit-what-about-action-474.mp3",
+      "fileName": "mixkit-what-about-action-474.mp3",
+      "measured": {
+        "duration": 117.081,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256060,
+        "bytes": 3747466,
+        "mtimeMs": 1796819041497.9746,
+        "sha256": "4bcd99a13f3d71c6d356c2459f6f585f0d3f91ca8912aeef81ac626b8c8e3133",
+        "integratedLufs": -12.2,
+        "truePeakDbtp": 0.6
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-corporate-mixkit-wind-leaves-617",
+      "path": "assets/music/corporate/mixkit-wind-leaves-617.mp3",
+      "fileName": "mixkit-wind-leaves-617.mp3",
+      "measured": {
+        "duration": 204.722,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256044,
+        "bytes": 6552227,
+        "mtimeMs": 1796819031717.4673,
+        "sha256": "923ef4735f2fc3a59ed38697ac7d6b56e7c618f966c2a309594275f50aa70f82",
+        "integratedLufs": -9.3,
+        "truePeakDbtp": 1.1
+      },
+      "inferred": {
+        "category": "corporate",
+        "mood": "confident, trustworthy, clean",
+        "energy": "medium",
+        "useCases": [
+          "solution",
+          "benefit",
+          "brand"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-day-dreamin-with-u-988",
+      "path": "assets/music/emotional/mixkit-day-dreamin-with-u-988.mp3",
+      "fileName": "mixkit-day-dreamin-with-u-988.mp3",
+      "measured": {
+        "duration": 118.047,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256059,
+        "bytes": 3778395,
+        "mtimeMs": 1796821653780.5105,
+        "sha256": "643509191c18481fea4a1ee620d4a02a5a7365d181d19fc7c48ab7ed219bab9c",
+        "integratedLufs": -19.8,
+        "truePeakDbtp": -5.6
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-discover-587",
+      "path": "assets/music/emotional/mixkit-discover-587.mp3",
+      "fileName": "mixkit-discover-587.mp3",
+      "measured": {
+        "duration": 144.039,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256062,
+        "bytes": 4610388,
+        "mtimeMs": 1796821588888.2075,
+        "sha256": "cc92050b8e2e3a1c8a13d4ee85bc74cd95799c2088096e680167a73b2b390560",
+        "integratedLufs": -14.2,
+        "truePeakDbtp": -0.9
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-forest-mist-whispers-148",
+      "path": "assets/music/emotional/mixkit-forest-mist-whispers-148.mp3",
+      "fileName": "mixkit-forest-mist-whispers-148.mp3",
+      "measured": {
+        "duration": 150.936,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256003,
+        "bytes": 4830022,
+        "mtimeMs": 1796821603423.2292,
+        "sha256": "30232da0b9521ed35e009162bfe7c63d06c9c8e4ca81ea5137ab63a9dc66cd98",
+        "integratedLufs": -14.8,
+        "truePeakDbtp": 0
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-i-believe-2-955",
+      "path": "assets/music/emotional/mixkit-i-believe-2-955.mp3",
+      "fileName": "mixkit-i-believe-2-955.mp3",
+      "measured": {
+        "duration": 104.046,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256067,
+        "bytes": 3330342,
+        "mtimeMs": 1796821622563.7656,
+        "sha256": "e06bdf3b434390bdb455bbb9ab765c03ff43f5061d1227c7d9d528f5d9fef338",
+        "integratedLufs": -24.7,
+        "truePeakDbtp": -9
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-lifes-a-movie-322",
+      "path": "assets/music/emotional/mixkit-lifes-a-movie-322.mp3",
+      "fileName": "mixkit-lifes-a-movie-322.mp3",
+      "measured": {
+        "duration": 121.182,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256058,
+        "bytes": 3878705,
+        "mtimeMs": 1796821611454.9326,
+        "sha256": "0756e185c635ee849337bf0807d68821dfe6b6ccaf104ba828dafdd2b1bd1cd9",
+        "integratedLufs": -19.3,
+        "truePeakDbtp": -0.9
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-piano-reflections-22",
+      "path": "assets/music/emotional/mixkit-piano-reflections-22.mp3",
+      "fileName": "mixkit-piano-reflections-22.mp3",
+      "measured": {
+        "duration": 198.896,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256036,
+        "bytes": 6365591,
+        "mtimeMs": 1796821594661.4668,
+        "sha256": "7d58c4255d91f58e29e61520b6011cabd5a54b3e89b54646cebac9d37295bbec",
+        "integratedLufs": -13,
+        "truePeakDbtp": 0.7
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-the-long-road-52",
+      "path": "assets/music/emotional/mixkit-the-long-road-52.mp3",
+      "fileName": "mixkit-the-long-road-52.mp3",
+      "measured": {
+        "duration": 97.202,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256082,
+        "bytes": 3111459,
+        "mtimeMs": 1796821634483.2444,
+        "sha256": "48b665c8e001f551a9a1026717c2713e8ab5d5754ae63dd972476c17fae5fb3b",
+        "integratedLufs": -14.3,
+        "truePeakDbtp": 0
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-emotional-mixkit-well-be-okay-1081",
+      "path": "assets/music/emotional/mixkit-well-be-okay-1081.mp3",
+      "fileName": "mixkit-well-be-okay-1081.mp3",
+      "measured": {
+        "duration": 104.072,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256067,
+        "bytes": 3331178,
+        "mtimeMs": 1796821644187.275,
+        "sha256": "a07e945508eb65714fc0673a18af43f09b602fa726493dfafc6a726e63d6055d",
+        "integratedLufs": -24.2,
+        "truePeakDbtp": -5.9
+      },
+      "inferred": {
+        "category": "emotional",
+        "mood": "warm, empathetic, heartfelt",
+        "energy": "low-medium",
+        "useCases": [
+          "problem",
+          "empathy",
+          "storytelling"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-minimal-mixkit-little-bells-506",
+      "path": "assets/music/minimal/mixkit-little-bells-506.mp3",
+      "fileName": "mixkit-little-bells-506.mp3",
+      "measured": {
+        "duration": 102.818,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256068,
+        "bytes": 3291054,
+        "mtimeMs": 1796820496399.0989,
+        "sha256": "f69583e38a066edec7221475d76f82b16e15a2416b1af88adf2679947623bec3",
+        "integratedLufs": -8,
+        "truePeakDbtp": 0
+      },
+      "inferred": {
+        "category": "minimal",
+        "mood": "focused, clean, unobtrusive",
+        "energy": "low-medium",
+        "useCases": [
+          "product-demo",
+          "problem",
+          "explainer"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-minimal-mixkit-placeit-world-02-725",
+      "path": "assets/music/minimal/mixkit-placeit-world-02-725.mp3",
+      "fileName": "mixkit-placeit-world-02-725.mp3",
+      "measured": {
+        "duration": 96,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 320000,
+        "bytes": 3839999,
+        "mtimeMs": 1796820490940.907,
+        "sha256": "3d0966c47e0ca73b0d04b513e42e59084a03f390f00002efe68688ba3dc2d01c",
+        "integratedLufs": -11.7,
+        "truePeakDbtp": 0
+      },
+      "inferred": {
+        "category": "minimal",
+        "mood": "focused, clean, unobtrusive",
+        "energy": "low-medium",
+        "useCases": [
+          "product-demo",
+          "problem",
+          "explainer"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-premium-mixkit-pop-08-701",
+      "path": "assets/music/premium/mixkit-pop-08-701.mp3",
+      "fileName": "mixkit-pop-08-701.mp3",
+      "measured": {
+        "duration": 144.039,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256062,
+        "bytes": 4610388,
+        "mtimeMs": 1796821724586.1846,
+        "sha256": "4be693703fa79b3309899dd76435d7467d8ce335dc70cfa1cab0e53f0d8bb54c",
+        "integratedLufs": -10.2,
+        "truePeakDbtp": 0.2
+      },
+      "inferred": {
+        "category": "premium",
+        "mood": "polished, sophisticated, modern",
+        "energy": "medium",
+        "useCases": [
+          "brand",
+          "solution-reveal",
+          "outro"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-premium-mixkit-see-line-funk-105",
+      "path": "assets/music/premium/mixkit-see-line-funk-105.mp3",
+      "fileName": "mixkit-see-line-funk-105.mp3",
+      "measured": {
+        "duration": 132.888,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256004,
+        "bytes": 4252486,
+        "mtimeMs": 1796821720389.7964,
+        "sha256": "8d70b3b66bcdd76d7992eb29fc0099107ebf9318099ae05ad3c1eec1a4c2b6ba",
+        "integratedLufs": -10.5,
+        "truePeakDbtp": 0.6
+      },
+      "inferred": {
+        "category": "premium",
+        "mood": "polished, sophisticated, modern",
+        "energy": "medium",
+        "useCases": [
+          "brand",
+          "solution-reveal",
+          "outro"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-bopper-from-memphis-1131",
+      "path": "assets/music/sport/mixkit-bopper-from-memphis-1131.mp3",
+      "fileName": "mixkit-bopper-from-memphis-1131.mp3",
+      "measured": {
+        "duration": 111.491,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256063,
+        "bytes": 3568579,
+        "mtimeMs": 1796820437259.0562,
+        "sha256": "46a42b1063ecf43edc89366465486015624de6d18246e0be4393cff99685eae7",
+        "integratedLufs": -12.1,
+        "truePeakDbtp": -3
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-daredevil-80",
+      "path": "assets/music/sport/mixkit-daredevil-80.mp3",
+      "fileName": "mixkit-daredevil-80.mp3",
+      "measured": {
+        "duration": 103.889,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256077,
+        "bytes": 3325454,
+        "mtimeMs": 1796820425303.932,
+        "sha256": "a12ef6354e8e568d56e0862595daca6ca83fd6192afc11d17dacda505dcf7d31",
+        "integratedLufs": -8.9,
+        "truePeakDbtp": 0.4
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-dirty-thinkin-989",
+      "path": "assets/music/sport/mixkit-dirty-thinkin-989.mp3",
+      "fileName": "mixkit-dirty-thinkin-989.mp3",
+      "measured": {
+        "duration": 89.182,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256078,
+        "bytes": 2854705,
+        "mtimeMs": 1796820401636.1545,
+        "sha256": "e36220dbbaf56e0380bb106e32779b1832fa8f4bd8d40edcaf15b07a17bb9a8f",
+        "integratedLufs": -16.1,
+        "truePeakDbtp": 0.3
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-games-music-706",
+      "path": "assets/music/sport/mixkit-games-music-706.mp3",
+      "fileName": "mixkit-games-music-706.mp3",
+      "measured": {
+        "duration": 118.335,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256007,
+        "bytes": 3786828,
+        "mtimeMs": 1796820369519.0352,
+        "sha256": "c1129accbe28650b96f19e065b229ac5769d77fd09a184a9f628e2c87571a9ab",
+        "integratedLufs": -8.8,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-happy-times-158",
+      "path": "assets/music/sport/mixkit-happy-times-158.mp3",
+      "fileName": "mixkit-happy-times-158.mp3",
+      "measured": {
+        "duration": 100.101,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256005,
+        "bytes": 3203309,
+        "mtimeMs": 1796820389865.0266,
+        "sha256": "2b5bb1c0e47e765c77c97dbbbed420d3639f1643230cfc4aea3f26a116489bff",
+        "integratedLufs": -9.7,
+        "truePeakDbtp": 1
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-karma-1183",
+      "path": "assets/music/sport/mixkit-karma-1183.mp3",
+      "fileName": "mixkit-karma-1183.mp3",
+      "measured": {
+        "duration": 135.262,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256052,
+        "bytes": 4329265,
+        "mtimeMs": 1796820378858.8115,
+        "sha256": "56f331c37552486a1a31c65a443f1669ed37f7fb3bd99d9078d23ec55caa052f",
+        "integratedLufs": -13.8,
+        "truePeakDbtp": -2.6
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-ko-1068",
+      "path": "assets/music/sport/mixkit-ko-1068.mp3",
+      "fileName": "mixkit-ko-1068.mp3",
+      "measured": {
+        "duration": 101.094,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256069,
+        "bytes": 3235884,
+        "mtimeMs": 1796820359134.3896,
+        "sha256": "ddebd9fdaca9c2f9a273ce704b6bd823166590ca624fe452a5416dfceaa4da5f",
+        "integratedLufs": -17.1,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-sports-highlights-51",
+      "path": "assets/music/sport/mixkit-sports-highlights-51.mp3",
+      "fileName": "mixkit-sports-highlights-51.mp3",
+      "measured": {
+        "duration": 96.392,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256083,
+        "bytes": 3085545,
+        "mtimeMs": 1796820324228.0032,
+        "sha256": "165df8e17e9d23645f9dcd2ef4a8252b8f3c32e74bd5e7bc8f868be9f3044223",
+        "integratedLufs": -9.8,
+        "truePeakDbtp": 0.2
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-sports-rock-78",
+      "path": "assets/music/sport/mixkit-sports-rock-78.mp3",
+      "fileName": "mixkit-sports-rock-78.mp3",
+      "measured": {
+        "duration": 101.799,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256079,
+        "bytes": 3258580,
+        "mtimeMs": 1796820413325.6597,
+        "sha256": "3e7b58e45334e4a5be57a0d3518deca3ec799a278f68c95acbae99663c7ee84a",
+        "integratedLufs": -9.8,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-sport-mixkit-trap-electro-vibes-126",
+      "path": "assets/music/sport/mixkit-trap-electro-vibes-126.mp3",
+      "fileName": "mixkit-trap-electro-vibes-126.mp3",
+      "measured": {
+        "duration": 115.776,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256004,
+        "bytes": 3704902,
+        "mtimeMs": 1796820338156.9873,
+        "sha256": "7c82480484f0e689bf7a3ef98c4eeef7e7502ef8bc3684363f2433a9b1c2e916",
+        "integratedLufs": -9.8,
+        "truePeakDbtp": 1.3
+      },
+      "inferred": {
+        "category": "sport",
+        "mood": "energetic, driving, motivational",
+        "energy": "high",
+        "useCases": [
+          "hook",
+          "martial-arts",
+          "cta"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-suspense-mixkit-fallen-asper-565",
+      "path": "assets/music/suspense/mixkit-fallen-asper-565.mp3",
+      "fileName": "mixkit-fallen-asper-565.mp3",
+      "measured": {
+        "duration": 294.896,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256003,
+        "bytes": 9436800,
+        "mtimeMs": 1796821837839.52,
+        "sha256": "3d1d4ee42d13c167dcba407e52b57073b4e402cf68718662bef9cbe0a2fb4ef4",
+        "integratedLufs": -14.6,
+        "truePeakDbtp": -0.1
+      },
+      "inferred": {
+        "category": "suspense",
+        "mood": "tense, intriguing, urgent",
+        "energy": "medium-high",
+        "useCases": [
+          "hook",
+          "problem"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-suspense-mixkit-placeit-world-01-724",
+      "path": "assets/music/suspense/mixkit-placeit-world-01-724.mp3",
+      "fileName": "mixkit-placeit-world-01-724.mp3",
+      "measured": {
+        "duration": 96,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 320000,
+        "bytes": 3839999,
+        "mtimeMs": 1796821821533.8706,
+        "sha256": "bae0ed2620f755cd145e15f98fa777a5f979dc5f9a7664fada511d34095216b0",
+        "integratedLufs": -10.4,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "suspense",
+        "mood": "tense, intriguing, urgent",
+        "energy": "medium-high",
+        "useCases": [
+          "hook",
+          "problem"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-suspense-mixkit-sci-fi-score-464",
+      "path": "assets/music/suspense/mixkit-sci-fi-score-464.mp3",
+      "fileName": "mixkit-sci-fi-score-464.mp3",
+      "measured": {
+        "duration": 97.489,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256072,
+        "bytes": 3120527,
+        "mtimeMs": 1796821799170.3,
+        "sha256": "81761db851aedc0ce062e3dabe6c365769b8cc82c3aece1bf8f05a7501713eb0",
+        "integratedLufs": -11.9,
+        "truePeakDbtp": -0.1
+      },
+      "inferred": {
+        "category": "suspense",
+        "mood": "tense, intriguing, urgent",
+        "energy": "medium-high",
+        "useCases": [
+          "hook",
+          "problem"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-suspense-mixkit-slow-rain-122",
+      "path": "assets/music/suspense/mixkit-slow-rain-122.mp3",
+      "fileName": "mixkit-slow-rain-122.mp3",
+      "measured": {
+        "duration": 129.216,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256004,
+        "bytes": 4134982,
+        "mtimeMs": 1796821830351.032,
+        "sha256": "b8f82c7ddf7afb35be4127b100e6d17729bacea21d53aad99f854328ca6e85e8",
+        "integratedLufs": -9.8,
+        "truePeakDbtp": 0.4
+      },
+      "inferred": {
+        "category": "suspense",
+        "mood": "tense, intriguing, urgent",
+        "energy": "medium-high",
+        "useCases": [
+          "hook",
+          "problem"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-suspense-mixkit-stripped-bare-72",
+      "path": "assets/music/suspense/mixkit-stripped-bare-72.mp3",
+      "fileName": "mixkit-stripped-bare-72.mp3",
+      "measured": {
+        "duration": 102.165,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256078,
+        "bytes": 3270283,
+        "mtimeMs": 1796821812197.519,
+        "sha256": "0d1a48fbae12a8f52ac6545792ea8bf832748d8ee2231f4cafb431a98b6d6d75",
+        "integratedLufs": -11.9,
+        "truePeakDbtp": 0.2
+      },
+      "inferred": {
+        "category": "suspense",
+        "mood": "tense, intriguing, urgent",
+        "energy": "medium-high",
+        "useCases": [
+          "hook",
+          "problem"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-suspense-mixkit-techno-fest-feel-125",
+      "path": "assets/music/suspense/mixkit-techno-fest-feel-125.mp3",
+      "fileName": "mixkit-techno-fest-feel-125.mp3",
+      "measured": {
+        "duration": 114.36,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256004,
+        "bytes": 3659590,
+        "mtimeMs": 1796821845608.084,
+        "sha256": "da8a8c14426f1b7816ad5ee3d660324c9c8cabb7d17f9f9e5c38b2fbcc88a253",
+        "integratedLufs": -8.2,
+        "truePeakDbtp": 1.1
+      },
+      "inferred": {
+        "category": "suspense",
+        "mood": "tense, intriguing, urgent",
+        "energy": "medium-high",
+        "useCases": [
+          "hook",
+          "problem"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-better-times-are-coming-173",
+      "path": "assets/music/technology/mixkit-better-times-are-coming-173.mp3",
+      "fileName": "mixkit-better-times-are-coming-173.mp3",
+      "measured": {
+        "duration": 100.075,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256005,
+        "bytes": 3202473,
+        "mtimeMs": 1796818584004.288,
+        "sha256": "9606a32daac982a5cc42ab4f333ca427ee394f9242a433617007952f4b20ea10",
+        "integratedLufs": -12.3,
+        "truePeakDbtp": 0.4
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-close-up-1167",
+      "path": "assets/music/technology/mixkit-close-up-1167.mp3",
+      "fileName": "mixkit-close-up-1167.mp3",
+      "measured": {
+        "duration": 95.138,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256073,
+        "bytes": 3045294,
+        "mtimeMs": 1796818445513.1475,
+        "sha256": "a7f05a29d07a84d38072ccd2b35204bca812db86e75b2a837e71cc144d3e739b",
+        "integratedLufs": -16,
+        "truePeakDbtp": 0
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-cyberpunk-city-140",
+      "path": "assets/music/technology/mixkit-cyberpunk-city-140.mp3",
+      "fileName": "mixkit-cyberpunk-city-140.mp3",
+      "measured": {
+        "duration": 99.736,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256009,
+        "bytes": 3191654,
+        "mtimeMs": 1796818620111.6956,
+        "sha256": "08e4b8058344db486580e409edfead2e72f0d1b4ad02d5ad1176caa71f2e011a",
+        "integratedLufs": -10.8,
+        "truePeakDbtp": 0.2
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-digital-clouds-175",
+      "path": "assets/music/technology/mixkit-digital-clouds-175.mp3",
+      "fileName": "mixkit-digital-clouds-175.mp3",
+      "measured": {
+        "duration": 101.016,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256005,
+        "bytes": 3232566,
+        "mtimeMs": 1796818454424.1265,
+        "sha256": "71cd4ea39edcc7532672bd97311abadfd318d00e7a828310a88b4f57fad9cd48",
+        "integratedLufs": -13.1,
+        "truePeakDbtp": 0.7
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-infinity-440",
+      "path": "assets/music/technology/mixkit-infinity-440.mp3",
+      "fileName": "mixkit-infinity-440.mp3",
+      "measured": {
+        "duration": 102.896,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256068,
+        "bytes": 3293562,
+        "mtimeMs": 1796818593074.7856,
+        "sha256": "b39a014450d406cfb5dc59dedb41823e44c0f9c89ca228c44b52ed63c8a39861",
+        "integratedLufs": -12.2,
+        "truePeakDbtp": 0.1
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-new-bass-01-720",
+      "path": "assets/music/technology/mixkit-new-bass-01-720.mp3",
+      "fileName": "mixkit-new-bass-01-720.mp3",
+      "measured": {
+        "duration": 96,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 320000,
+        "bytes": 3839999,
+        "mtimeMs": 1796818627076.8862,
+        "sha256": "6389a142c19ca427a32517a815f06eeaa2b6be0512edb5137c502bf840ac0f63",
+        "integratedLufs": -18.1,
+        "truePeakDbtp": 0.3
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-pop-track-03-729",
+      "path": "assets/music/technology/mixkit-pop-track-03-729.mp3",
+      "fileName": "mixkit-pop-track-03-729.mp3",
+      "measured": {
+        "duration": 96.888,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 320000,
+        "bytes": 3875525,
+        "mtimeMs": 1796818560213.8538,
+        "sha256": "0bb90793c71a07e6d698afdd434b32ffb4fe93dbbdb0577d3e71a4de80b0337b",
+        "integratedLufs": -10.9,
+        "truePeakDbtp": 0.7
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-ramp-it-up-69",
+      "path": "assets/music/technology/mixkit-ramp-it-up-69.mp3",
+      "fileName": "mixkit-ramp-it-up-69.mp3",
+      "measured": {
+        "duration": 102.165,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256078,
+        "bytes": 3270283,
+        "mtimeMs": 1796818513868.236,
+        "sha256": "9bc229673cc94e25df71d77ff9ced2a4cd6f73fc51f5d572c886c5621301957c",
+        "integratedLufs": -10.4,
+        "truePeakDbtp": 0.5
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-stylz-102",
+      "path": "assets/music/technology/mixkit-stylz-102.mp3",
+      "fileName": "mixkit-stylz-102.mp3",
+      "measured": {
+        "duration": 99.605,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256080,
+        "bytes": 3188363,
+        "mtimeMs": 1796818540437.7815,
+        "sha256": "a0307e929eb60ed10488eacfdf8b3fddc893cf9b8680f5a55b65fb51b7075fdc",
+        "integratedLufs": -9.8,
+        "truePeakDbtp": 0.5
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-techno-fest-vibes-124",
+      "path": "assets/music/technology/mixkit-techno-fest-vibes-124.mp3",
+      "fileName": "mixkit-techno-fest-vibes-124.mp3",
+      "measured": {
+        "duration": 133.8,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 48000,
+        "channels": 2,
+        "bitRate": 256004,
+        "bytes": 4281670,
+        "mtimeMs": 1796818653764.6926,
+        "sha256": "8b194d167ca8ae4eb45f8c20ea753eabc7d5175f64666ac22b5813facb2d9e40",
+        "integratedLufs": -9.5,
+        "truePeakDbtp": 1.3
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-uplifting-bass-726",
+      "path": "assets/music/technology/mixkit-uplifting-bass-726.mp3",
+      "fileName": "mixkit-uplifting-bass-726.mp3",
+      "measured": {
+        "duration": 96,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 320000,
+        "bytes": 3839999,
+        "mtimeMs": 1796818609477.4187,
+        "sha256": "6cdd3514fb6ce919f7b9e8984d9c11c3e2a7de9b39ec0e2658be0c64e69fd5e0",
+        "integratedLufs": -11.8,
+        "truePeakDbtp": 0.6
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-technology-mixkit-your-breath-634",
+      "path": "assets/music/technology/mixkit-your-breath-634.mp3",
+      "fileName": "mixkit-your-breath-634.mp3",
+      "measured": {
+        "duration": 236.121,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256038,
+        "bytes": 7557001,
+        "mtimeMs": 1796818529583.3284,
+        "sha256": "8b837348a9c5b61f359fa458af832bfe957f3da461039af3ba0ba6c6f467ed0e",
+        "integratedLufs": -9.5,
+        "truePeakDbtp": 0.4
+      },
+      "inferred": {
+        "category": "technology",
+        "mood": "innovative, modern, crisp",
+        "energy": "medium-high",
+        "useCases": [
+          "product-demo",
+          "ui-walkthrough",
+          "solution"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    },
+    {
+      "id": "bgm-upbeat-mixkit-upbeat-jazz-644",
+      "path": "assets/music/upbeat/mixkit-upbeat-jazz-644.mp3",
+      "fileName": "mixkit-upbeat-jazz-644.mp3",
+      "measured": {
+        "duration": 110.237,
+        "format": "mp3",
+        "codec": "mp3",
+        "sampleRate": 44100,
+        "channels": 2,
+        "bitRate": 256008,
+        "bytes": 3527693,
+        "mtimeMs": 1796821674553.4797,
+        "sha256": "47427e8614cb7472c55093a11649974738e0a1528cf0eb54ff95fa8c1df90e3a",
+        "integratedLufs": -11.6,
+        "truePeakDbtp": 0
+      },
+      "inferred": {
+        "category": "upbeat",
+        "mood": "positive, bright, cheerful",
+        "energy": "high",
+        "useCases": [
+          "benefit",
+          "cta",
+          "social"
+        ],
+        "recommendedOffset": 4
+      },
+      "unverified": {
+        "bpm": null,
+        "beats": [],
+        "license": "unverified"
+      }
+    }
+  ],
+  "corrupt": [],
+  "duplicates": []
+}

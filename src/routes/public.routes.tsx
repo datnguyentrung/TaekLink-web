@@ -1,15 +1,30 @@
-import type { RouteObject } from 'react-router-dom';
+import { Navigate, type RouteObject } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
 import { AuthLayout } from '@/layouts/AuthLayout';
+import { SupportLayout } from '@/features/support/components/SupportLayout/SupportLayout';
+import SupportHubPage from '@/features/support/pages/SupportHubPage/SupportHubPage';
+import SpriteSheetStudioPage from '@/features/support/tools/sprite-sheet-studio/pages/SpriteSheetStudioPage';
 import ContextSelectPage from '@/pages/auth/ContextSelectPage';
 import LoginPage from '@/pages/auth/LoginPage';
 import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
-import { RootRedirect } from './guards/TenantPathGate';
 
 export const publicRoutes: RouteObject[] = [
   {
     path: ROUTES.ROOT,
-    element: <RootRedirect />,
+    element: <Navigate to={ROUTES.GAME} replace />,
+  },
+  {
+    element: <SupportLayout />,
+    children: [
+      {
+        path: ROUTES.SUPPORT,
+        element: <SupportHubPage />,
+      },
+      {
+        path: ROUTES.SUPPORT_SPRITE_SHEET_STUDIO,
+        element: <SpriteSheetStudioPage />,
+      },
+    ],
   },
   {
     element: <AuthLayout />,

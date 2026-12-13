@@ -1,5 +1,6 @@
 export const ROUTES = {
   ROOT: '/',
+  GAME: '/game',
   LOGIN: '/login',
   AUTH_CALLBACK: '/auth/callback',
   CONTEXT_SELECT: '/context/select',
@@ -15,6 +16,8 @@ export const ROUTES = {
   TKD_PRACTICE_ROOM: (roomCode: string) => `/tkd/practice/${roomCode}`,
   PRACTICE: '/practice',
   PRACTICE_ROOM: (roomCode: string) => `/practice/${roomCode}`,
+  SUPPORT: '/support',
+  SUPPORT_SPRITE_SHEET_STUDIO: '/support/sprite-sheet-studio',
   NOT_FOUND: '*',
 } as const;
 
