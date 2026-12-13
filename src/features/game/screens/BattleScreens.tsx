@@ -140,11 +140,25 @@ export function BattlePrepScreen() {
               Trợ giúp (Dễ hơn)
             </button>
           </div>
-          {difficulty === 'FRIENDLY' && (
-            <p className="mt-1.5 text-[11px] text-emerald-300">
-              Chế độ Trợ giúp giảm chỉ số đối thủ để dễ vượt ải, không cấp sao chuẩn hoặc tính xếp hạng.
-            </p>
-          )}
+          <div
+            data-testid="stage-star-criteria"
+            className="mt-2 rounded-xl border border-slate-700/70 bg-slate-900/75 px-3 py-2 text-[11px]"
+          >
+            {difficulty === 'STANDARD' ? (
+              <div className="space-y-0.5 text-slate-200">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                  Điều kiện đạt sao
+                </div>
+                <div>★1: Chiến thắng ải</div>
+                <div>★2: Không có đồng đội bị hạ gục</div>
+                <div>★3: Thắng trong ≤ {stage.isChapterBoss ? 10 : 8} vòng</div>
+              </div>
+            ) : (
+              <div className="text-emerald-300">
+                Chế độ Trợ giúp không chấm sao (chỉ mở khóa ải tiếp theo). Chọn chế độ Chuẩn để nhận 1–3 ★.
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -620,12 +634,14 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
 
       {/* Bottom Receipt & Actions */}
       <div className="z-10 shrink-0 space-y-2.5">
-        {victory && lastBattleReceipt && (lastBattleReceipt.gainG > 0 || lastBattleReceipt.gainXp > 0) && (
+        {victory && lastBattleReceipt && (lastBattleReceipt.gainG > 0 || lastBattleReceipt.gainXp > 0 || (lastBattleReceipt.gainFragments ?? 0) > 0 || (lastBattleReceipt.rewardCards?.length ?? 0) > 0) && (
           <div className="rpg-hud-bar space-y-1.5 p-3 text-xs">
             <div className="font-extrabold uppercase tracking-wider text-amber-300">
               {lastBattleReceipt.firstClear ? 'Thưởng vượt ải lần đầu' : 'Thưởng hoàn thành ải'}
             </div>
-            <div className="flex items-center justify-center gap-5 text-sm font-extrabold">
+            <div className="flex flex-wrap items-center justify-center gap-3 text-sm font-extrabold">
+              {(lastBattleReceipt.gainFragments ?? 0) > 0 && <span className="text-emerald-300">+{lastBattleReceipt.gainFragments} mảnh</span>}
+              {lastBattleReceipt.rewardCards?.map((id) => <span key={id} className="text-amber-200">Thẻ {CARDS_BY_ID.get(id)?.name ?? id}</span>)}
               {lastBattleReceipt.gainG > 0 && (
                 <span className="flex items-center gap-1.5 text-amber-200">
                   <img src="/items/G_COIN.png" alt="" className="h-5 w-5 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />

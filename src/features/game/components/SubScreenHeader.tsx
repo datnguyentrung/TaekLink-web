@@ -17,8 +17,8 @@ export function SubScreenHeader({
   const goBack = useGameStore((s) => s.goBack);
 
   return (
-    <div className="rpg-topbar flex items-center justify-between gap-2 px-2 py-1">
-      <div className="flex min-w-0 items-center gap-1.5">
+    <div className="rpg-topbar rpg-subscreen-header flex items-center justify-between gap-2 px-2 py-1" data-testid="subscreen-header">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <button
           type="button"
           onClick={() => goBack(fallback)}
@@ -27,9 +27,9 @@ export function SubScreenHeader({
         >
           <IconBack size={20} />
         </button>
-        <h2 className="truncate text-sm font-extrabold uppercase tracking-wider text-amber-100">{title}</h2>
+        <h2 className="min-w-0 text-sm font-extrabold uppercase tracking-wider text-amber-100">{title}</h2>
       </div>
-      {rightSlot && <div className="shrink-0 pr-1.5">{rightSlot}</div>}
+      {rightSlot && <div className="rpg-subscreen-header-actions min-w-0 shrink-0 pr-1.5">{rightSlot}</div>}
     </div>
   );
 }

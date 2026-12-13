@@ -11,6 +11,13 @@ import {
 } from '../combat/local-combat-engine';
 import { CombatTimelineEngine } from '../timeline/CombatTimelineEngine';
 import { ActorAnimationFSM } from '../animation/ActorAnimationFSM';
+import { useGameStore } from '../state/useGameStore';
+import {
+  ACCOUNT_LEVEL_CAP,
+  cumulativeXpForLevel,
+  resolveAccountProgression,
+  xpRequiredForNextLevel,
+} from '../progression/account-level';
 
 describe('GDD V6.0 Catalog & Formula Invariants', () => {
   it('contains exact catalog counts per GDD V6.0', () => {
@@ -145,5 +152,127 @@ describe('GDD V6.0 Catalog & Formula Invariants', () => {
     }
     // 180 days spans 26 calendar weeks (ceil(180/7) = 26), max 28 J/week = 728 J
     expect(attJ).toBeLessThanOrEqual(Math.ceil(180 / 7) * 28);
+  });
+
+  it('manual milestone chest claiming requires reaching points and rewards once', () => {
+    useGameStore.setState({
+      dailyPoints: 10,
+      claimedMilestones: [],
+      wallet: { goldG: 300, attendanceJ: 0, cardFragments: 0 },
+      stamina: 50,
+      staminaMax: 100,
+      missions: [
+        { group: 'LOGIN', status: 'PASS', templateId: 'LOGIN', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'MOVE_L', status: 'AVAILABLE', templateId: 'V01', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'MOVE_M', status: 'AVAILABLE', templateId: 'V09', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'MOVE_H', status: 'AVAILABLE', templateId: 'V17', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'QUIZ_BASIC', status: 'AVAILABLE', templateId: 'QUIZ_BASIC', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'QUIZ_ADV', status: 'AVAILABLE', templateId: 'QUIZ_ADV', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+      ],
+    });
+
+    const store = useGameStore.getState();
+    store.completeMissionPass('QUIZ_ADV');
+
+    let next = useGameStore.getState();
+    expect(next.dailyPoints).toBe(30);
+    expect(next.claimedMilestones).toEqual([]);
+    expect(next.wallet.goldG).toBe(360);
+
+    // 20đ chest is claimable once
+    expect(next.claimMilestone(20)).toBe(true);
+    next = useGameStore.getState();
+    expect(next.claimedMilestones).toEqual([20]);
+    expect(next.wallet.goldG).toBe(380);
+    expect(next.claimMilestone(20)).toBe(false);
+
+    // 40đ chest cannot be claimed at 30đ
+    expect(next.claimMilestone(40)).toBe(false);
+
+    // 60đ chest grants +60G and +10 ST; 100đ chest grants +40G and +2 fragments
+    useGameStore.setState({ dailyPoints: 100 });
+    expect(useGameStore.getState().claimMilestone(60)).toBe(true);
+    next = useGameStore.getState();
+    expect(next.wallet.goldG).toBe(440);
+    expect(next.stamina).toBe(60);
+
+    expect(next.claimMilestone(100)).toBe(true);
+    next = useGameStore.getState();
+    expect(next.wallet.goldG).toBe(480);
+    expect(next.wallet.cardFragments).toBe(2);
+  });
+
+  it('account level progression formulas and title milestones follow GDD cap 50', () => {
+    expect(xpRequiredForNextLevel(1)).toBe(100);
+    expect(xpRequiredForNextLevel(2)).toBe(125);
+    expect(xpRequiredForNextLevel(49)).toBe(1300);
+    expect(xpRequiredForNextLevel(50)).toBe(0);
+    expect(xpRequiredForNextLevel(99)).toBe(0);
+
+    expect(cumulativeXpForLevel(1)).toBe(0);
+    expect(cumulativeXpForLevel(2)).toBe(100);
+    expect(cumulativeXpForLevel(3)).toBe(225);
+    expect(cumulativeXpForLevel(50)).toBe(34300);
+
+    const lv1 = resolveAccountProgression(0);
+    expect(lv1.level).toBe(1);
+    expect(lv1.xpInLevel).toBe(0);
+    expect(lv1.xpForNextLevel).toBe(100);
+    expect(lv1.activeTitle).toBeNull();
+    expect(lv1.nextTitleMilestone).toEqual({ level: 5, title: 'Võ sinh Chăm chỉ' });
+
+    const lv2 = resolveAccountProgression(100);
+    expect(lv2.level).toBe(2);
+    expect(lv2.xpInLevel).toBe(0);
+    expect(lv2.xpForNextLevel).toBe(125);
+
+    const lv3 = resolveAccountProgression(225);
+    expect(lv3.level).toBe(3);
+    expect(lv3.xpInLevel).toBe(0);
+
+    const lv5 = resolveAccountProgression(cumulativeXpForLevel(5));
+    expect(lv5.level).toBe(5);
+    expect(lv5.activeTitle).toBe('Võ sinh Chăm chỉ');
+    expect(lv5.nextTitleMilestone).toEqual({ level: 10, title: 'Học trò Kiên trì' });
+
+    const cap = resolveAccountProgression(34300);
+    expect(cap.level).toBe(ACCOUNT_LEVEL_CAP);
+    expect(cap.isMaxLevel).toBe(true);
+    expect(cap.xpForNextLevel).toBe(0);
+    expect(cap.progressPct).toBe(100);
+    expect(cap.activeTitle).toBe('Cao thủ Võ đường');
+    expect(cap.nextTitleMilestone).toBeNull();
+
+    const overflow = resolveAccountProgression(50000);
+    expect(overflow.level).toBe(ACCOUNT_LEVEL_CAP);
+    expect(overflow.isMaxLevel).toBe(true);
+    expect(overflow.xpInLevel).toBe(50000 - 34300);
+    expect(overflow.progressPct).toBe(100);
+  });
+
+  it('useGameStore increments accountLevel automatically on XP gain', () => {
+    useGameStore.setState((s) => ({
+      profile: {
+        ...s.profile,
+        accountXp: 90,
+        accountLevel: 1,
+      },
+      dailyPoints: 10,
+      claimedMilestones: [],
+      missions: [
+        { group: 'LOGIN', status: 'PASS', templateId: 'LOGIN', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'MOVE_L', status: 'AVAILABLE', templateId: 'V01', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'MOVE_M', status: 'AVAILABLE', templateId: 'V09', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'MOVE_H', status: 'AVAILABLE', templateId: 'V17', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'QUIZ_BASIC', status: 'AVAILABLE', templateId: 'QUIZ_BASIC', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+        { group: 'QUIZ_ADV', status: 'AVAILABLE', templateId: 'QUIZ_ADV', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+      ],
+    }));
+
+    useGameStore.getState().completeMissionPass('QUIZ_ADV');
+    const updated = useGameStore.getState();
+    expect(updated.profile.accountXp).toBeGreaterThanOrEqual(100);
+    expect(updated.profile.accountLevel).toBe(2);
+    expect(updated.lastRewardBanner).toContain('Lên cấp Lv.2!');
   });
 });

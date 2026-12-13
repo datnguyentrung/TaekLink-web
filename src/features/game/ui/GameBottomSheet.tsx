@@ -5,16 +5,20 @@ interface GameBottomSheetProps {
   open: boolean;
   onClose: () => void;
   title?: string;
+  footer?: ReactNode;
+  sheetClassName?: string;
+  variant?: 'sheet' | 'dialog';
+  suspended?: boolean;
   children: ReactNode;
 }
 
-export function GameBottomSheet({ open, onClose, title, children }: GameBottomSheetProps) {
+export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, variant = 'sheet', suspended = false, children }: GameBottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || suspended) return;
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const focusTimer = window.setTimeout(() => {
@@ -50,15 +54,15 @@ export function GameBottomSheet({ open, onClose, title, children }: GameBottomSh
       document.removeEventListener('keydown', onKeyDown);
       previousFocusRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open, suspended, onClose]);
 
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="tk-game-root">
+    <div className="tk-game-root" inert={suspended} aria-hidden={suspended || undefined}>
       <div
-        className="rpg-sheet-backdrop"
-        style={{ zIndex: 9999 }}
+        className={`rpg-sheet-backdrop ${variant === 'dialog' ? 'rpg-sheet-backdrop--centered' : ''}`}
+        style={{ zIndex: variant === 'dialog' ? 10000 : 9999 }}
         role="dialog"
         aria-modal="true"
         aria-label={title ?? 'Chi tiết'}
@@ -66,12 +70,12 @@ export function GameBottomSheet({ open, onClose, title, children }: GameBottomSh
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div ref={sheetRef} className="rpg-sheet">
-          <div className="flex justify-center pb-2 pt-1">
+        <div ref={sheetRef} className={`rpg-sheet ${variant === 'dialog' ? 'rpg-sheet--dialog' : ''} ${sheetClassName ?? ''}`}>
+          {variant === 'sheet' && <div className="flex shrink-0 justify-center pb-2 pt-1">
             <div className="h-1 w-10 rounded-full bg-slate-600" />
-          </div>
+          </div>}
           {title && (
-            <div className="mb-2.5 flex items-center justify-between border-b border-slate-800 pb-2">
+            <div className="mb-2.5 flex shrink-0 items-center justify-between border-b border-slate-800 pb-2">
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-300">{title}</h3>
               <button
                 ref={closeBtnRef}
@@ -84,7 +88,8 @@ export function GameBottomSheet({ open, onClose, title, children }: GameBottomSh
               </button>
             </div>
           )}
-          <div className="rpg-sheet-body">{children}</div>
+          <div className="rpg-sheet-body min-h-0 flex-1">{children}</div>
+          {footer && <div className="rpg-sheet-footer shrink-0">{footer}</div>}
         </div>
       </div>
     </div>,

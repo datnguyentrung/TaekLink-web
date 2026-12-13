@@ -13,6 +13,8 @@ import type {
 import { GAME_CATALOG } from '../catalog';
 import { createLocalBattleSnapshot, stepLocalCommand } from '../combat/local-combat-engine';
 import { gameAudio } from '../audio/GameAudioDirector';
+import { resolveAccountProgression } from '../progression/account-level';
+import { creditFragments, currentWeeklyChallenge, eligibleFragmentAchievements, rewardPeriods, towerProgress, victoryFragmentRewards } from './fragment-rewards';
 
 export type GameScreenId =
   | 'U01_WELCOME' | 'U02_CONSENT' | 'U03_TUTORIAL' | 'U04_HUB'
@@ -54,6 +56,8 @@ export interface BattleReceipt {
   firstClear: boolean;
   gainG: number;
   gainXp: number;
+  gainFragments?: number;
+  rewardCards?: string[];
   stars: number;
   refundSt: number;
   enemyId: string;
@@ -101,10 +105,15 @@ export interface GameStoreState {
   missions: MissionProgressState[];
   dailyPoints: number;
   claimedMilestones: number[];
+  missionDay: string;
   unlockedAchievements: string[];
   inboxItems: Array<{ id: string; itemId: string; quantity: number; claimed: boolean }>;
   towerFloorCleared: number;
   weeklyChallengeCleared: boolean;
+  rewardClaimIds: string[];
+  winningCardIds: string[];
+  activeBattleTarget: string | null;
+  activeBattleRewardPeriods: ReturnType<typeof rewardPeriods> | null;
 
   // Battle Authoritative vs Presentation State
   authoritativeBattle: BattleSnapshot | null;
@@ -138,6 +147,7 @@ export interface GameStoreState {
 
   // Missions & Quiz
   completeMissionPass: (group: MissionGroup) => void;
+  claimMilestone: (points: number) => boolean;
   replaceMissionWithQuiz: (group: MissionGroup) => void;
 
   // Team, Cards, Equipment
@@ -153,6 +163,7 @@ export interface GameStoreState {
   buyShopSku: (sku: string, useJ?: boolean) => boolean;
   consumePotion: (amount: 10 | 30 | 50) => boolean;
   claimInboxItem: (id: string) => void;
+  claimFragmentAchievement: (id: string) => void;
 
   // Battle
   startBattle: (mode: BattleSnapshot['mode'], targetId: string, difficulty?: string) => boolean;
@@ -181,17 +192,33 @@ const STARTER_CARDS = Array.from({ length: 12 }, (_, i) => `C${String(i + 1).pad
 
 export const useGameStore = create<GameStoreState>((set, get) => {
   const persisted = loadPersistedState();
+  const refreshDailyProgress = () => {
+    const state = get();
+    const today = rewardPeriods().day;
+    if (state.missionDay === today) return;
+    set({ missionDay: today, dailyPoints: 10, claimedMilestones: [],
+      missions: state.missions.map((mission) => ({ ...mission, status: mission.group === 'LOGIN' ? 'PASS' : 'AVAILABLE', quizAttemptsUsed: 0, moveAttemptsUsed: 0 })),
+    });
+  };
+  const initialXp = typeof persisted.profile?.accountXp === 'number' ? persisted.profile.accountXp : 10;
+  const initialLevel = resolveAccountProgression(initialXp).level;
   return {
-  profile: persisted.profile ?? {
-    id: 'local-profile-1',
-    studentId: 'student-1',
-    visualId: 'P01',
-    accountXp: 0,
-    accountLevel: 1,
-    highestStageCleared: 0,
-    leaderboardOptIn: false,
-    tutorialCompleted: false,
-  },
+  profile: persisted.profile
+    ? {
+        ...persisted.profile,
+        accountXp: initialXp,
+        accountLevel: initialLevel,
+      }
+    : {
+        id: 'local-profile-1',
+        studentId: 'student-1',
+        visualId: 'P01',
+        accountXp: initialXp,
+        accountLevel: initialLevel,
+        highestStageCleared: 0,
+        leaderboardOptIn: false,
+        tutorialCompleted: false,
+      },
   wallet: persisted.wallet ?? { goldG: 500, attendanceJ: 0, cardFragments: 0 },
   stamina: typeof persisted.stamina === 'number' ? persisted.stamina : 100,
   staminaMax: 100,
@@ -240,10 +267,15 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   ],
   dailyPoints: typeof persisted.dailyPoints === 'number' ? persisted.dailyPoints : 10,
   claimedMilestones: persisted.claimedMilestones ?? [],
+  missionDay: persisted.missionDay ?? rewardPeriods().day,
   unlockedAchievements: persisted.unlockedAchievements ?? [],
   inboxItems: persisted.inboxItems ?? [],
   towerFloorCleared: typeof persisted.towerFloorCleared === 'number' ? persisted.towerFloorCleared : 0,
   weeklyChallengeCleared: Boolean(persisted.weeklyChallengeCleared),
+  rewardClaimIds: persisted.rewardClaimIds ?? [],
+  winningCardIds: persisted.winningCardIds ?? [],
+  activeBattleTarget: null,
+  activeBattleRewardPeriods: null,
 
   authoritativeBattle: null,
   presentationBattle: null,
@@ -264,6 +296,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   lastRewardBanner: null,
 
   navigate: (screen, params = {}) => {
+    refreshDailyProgress();
     gameAudio.playCue('UI_TAP');
     const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', 'U14_FORMATION', 'U25_CHAPTER_MAP'];
     set((s) => {
@@ -332,7 +365,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
   toggleFeatureFlag: (key, val) =>
     set((s) => ({ featureFlags: { ...s.featureFlags, [key]: val } })),
 
-  completeMissionPass: (group) =>
+  completeMissionPass: (group) => {
+    refreshDailyProgress();
     set((s) => {
       const m = s.missions.find((x) => x.group === group);
       if (!m || m.status === 'PASS') return s;
@@ -341,30 +375,64 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const rewG = gCfg?.rewardG ?? 30;
       const rewXp = gCfg?.rewardXp ?? 10;
       const nextPts = Math.min(100, s.dailyPoints + pts);
-      let bonusG = 0;
-      let bonusFrag = 0;
-      const newClaimed = [...s.claimedMilestones];
-      for (const ms of GAME_CATALOG.missions.milestones) {
-        if (nextPts >= ms.points && !newClaimed.includes(ms.points)) {
-          newClaimed.push(ms.points);
-          bonusG += ms.rewardG;
-          if (ms.item === 'CARD_FRAGMENT') bonusFrag += ms.qty ?? 2;
-        }
-      }
+      const newlyUnlocked = GAME_CATALOG.missions.milestones.filter(
+        (ms) => s.dailyPoints < ms.points && nextPts >= ms.points && !s.claimedMilestones.includes(ms.points)
+      );
+      const unlockHint =
+        newlyUnlocked.length > 0
+          ? ` · Mở khóa rương ${newlyUnlocked.map((ms) => `${ms.points}đ`).join(', ')}!`
+          : '';
+      const nextXp = s.profile.accountXp + rewXp;
+      const nextLevel = resolveAccountProgression(nextXp).level;
+      const leveledUp = nextLevel > s.profile.accountLevel;
+      const levelUpHint = leveledUp ? ` · Lên cấp Lv.${nextLevel}!` : '';
       gameAudio.playCue('REWARD');
+      if (leveledUp) {
+        gameAudio.playCue('ACHIEVEMENT');
+      }
       return {
         missions: s.missions.map((x) => (x.group === group ? { ...x, status: 'PASS' } : x)),
         dailyPoints: nextPts,
-        claimedMilestones: newClaimed,
         wallet: {
           ...s.wallet,
-          goldG: s.wallet.goldG + rewG + bonusG,
-          cardFragments: Math.min(999, s.wallet.cardFragments + bonusFrag),
+          goldG: s.wallet.goldG + rewG,
         },
-        profile: { ...s.profile, accountXp: s.profile.accountXp + rewXp },
-        lastRewardBanner: `+${rewG + bonusG} G${bonusFrag > 0 ? `, +${bonusFrag} mảnh thẻ` : ''}`,
+        profile: {
+          ...s.profile,
+          accountXp: nextXp,
+          accountLevel: nextLevel,
+        },
+        lastRewardBanner: `+${rewG} G, +${rewXp} XP${unlockHint}${levelUpHint}`,
       };
-    }),
+    });
+  },
+
+  claimMilestone: (points) => {
+    refreshDailyProgress();
+    const s = get();
+    const ms = GAME_CATALOG.missions.milestones.find((m) => m.points === points);
+    if (!ms || s.claimedMilestones.includes(points)) return false;
+    if (s.dailyPoints < ms.points) {
+      set({ inlineError: `Cần đạt ${ms.points} điểm hoạt động để mở rương này.` });
+      return false;
+    }
+    const bonusG = ms.rewardG;
+    const bonusFrag = ms.item === 'CARD_FRAGMENT' ? (ms.qty ?? 2) : 0;
+    const bonusSt = ms.item === 'ST_POTION_SMALL' ? 10 : 0;
+    gameAudio.playCue('REWARD');
+    set({
+      claimedMilestones: [...s.claimedMilestones, points],
+      wallet: {
+        ...s.wallet,
+        goldG: s.wallet.goldG + bonusG,
+        cardFragments: Math.min(999, s.wallet.cardFragments + bonusFrag),
+      },
+      stamina: Math.min(s.staminaMax, s.stamina + bonusSt),
+      inlineError: null,
+      lastRewardBanner: `Mở rương ${points}đ: +${bonusG} G${bonusSt > 0 ? `, +${bonusSt} ST` : ''}${bonusFrag > 0 ? `, +${bonusFrag} mảnh thẻ` : ''}`,
+    });
+    return true;
+  },
 
   replaceMissionWithQuiz: (group) =>
     set((s) => ({
@@ -539,6 +607,16 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     const s = get();
     const item = GAME_CATALOG.shop.skus.find((x) => x.sku === sku);
     if (!item) return false;
+    const fragmentChest = sku === 'S01' || sku === 'S02';
+    const period = rewardPeriods();
+    const chestKey = `shop:${sku}:${sku === 'S01' ? period.day : period.week}`;
+    if (fragmentChest && (s.profile.highestStageCleared < item.unlockStage || s.rewardClaimIds.includes(chestKey))) {
+      set({ inlineError: s.profile.highestStageCleared < item.unlockStage ? `Mở sau Ải ${item.unlockStage}.` : 'Đã mua rương này trong kỳ hiện tại.' }); return false;
+    }
+    const fragGain = sku === 'S01' ? 10 : sku === 'S02' ? 20 : 0;
+    if (s.wallet.cardFragments + fragGain > 999) {
+      set({ inlineError: 'Túi không đủ chỗ chứa mảnh. Hãy dùng bớt trước khi mua.' }); return false;
+    }
     const costG = useJ ? 0 : item.costG;
     const costJ = useJ ? item.costJ : 0;
     if (s.wallet.goldG < costG || s.wallet.attendanceJ < costJ) {
@@ -546,8 +624,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       return false;
     }
     gameAudio.playCue('CHEST_OPEN');
-    const fragGain = sku === 'S01' ? 10 : sku === 'S02' ? 20 : 0;
     set({
+      rewardClaimIds: fragmentChest ? [...s.rewardClaimIds, chestKey] : s.rewardClaimIds,
       wallet: {
         ...s.wallet,
         goldG: s.wallet.goldG - costG,
@@ -573,9 +651,30 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
   claimInboxItem: (id) => {
     gameAudio.playCue('REWARD');
-    set((s) => ({
-      inboxItems: s.inboxItems.map((it) => (it.id === id ? { ...it, claimed: true } : it)),
-    }));
+    set((s) => {
+      const item = s.inboxItems.find((it) => it.id === id && !it.claimed);
+      if (!item) return s;
+      if (item.itemId !== 'CARD_FRAGMENT') return { inboxItems: s.inboxItems.map((it) => it.id === id ? { ...it, claimed: true } : it) };
+      const amount = Math.min(item.quantity, 999 - s.wallet.cardFragments);
+      if (amount <= 0) return { inlineError: 'Túi đã đủ 999 mảnh. Hãy dùng bớt trước khi nhận.' };
+      return {
+        wallet: { ...s.wallet, cardFragments: s.wallet.cardFragments + amount },
+        inboxItems: s.inboxItems.map((it) => it.id === id ? { ...it, quantity: it.quantity - amount, claimed: amount === it.quantity } : it),
+        lastRewardBanner: `+${amount} mảnh thẻ`,
+      };
+    });
+  },
+
+  claimFragmentAchievement: (id) => {
+    const s = get();
+    if (s.unlockedAchievements.includes(id) || !eligibleFragmentAchievements(s).includes(id)) return;
+    const achievement = GAME_CATALOG.achievements.achievements.find((a) => a.id === id);
+    if (!achievement) return;
+    const credited = creditFragments(s, achievement.rewardFragments, `achievement:${id}`);
+    set({ ...credited, wallet: { ...credited.wallet, goldG: s.wallet.goldG + achievement.rewardG },
+      unlockedAchievements: [...s.unlockedAchievements, id], rewardClaimIds: [...s.rewardClaimIds, `achievement:${id}`],
+      lastRewardBanner: `+${achievement.rewardFragments} mảnh thẻ`,
+    });
   },
 
   startBattle: (mode, targetId, difficulty = 'STANDARD') => {
@@ -584,7 +683,27 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       set({ inlineError: 'Phụ huynh đang tạm khóa chế độ chơi.' });
       return false;
     }
-    const stCost = mode === 'TUTORIAL' || mode === 'BOSS_EVENT' ? 0 : (Number(targetId) % 10 === 0 ? 20 : 10);
+    if (mode === 'BOSS_EVENT' && (s.profile.highestStageCleared < 5 || !s.featureFlags.monthlyBossEnabled)) {
+      set({ inlineError: 'Boss tháng mở sau Ải 5.' }); return false;
+    }
+    if (mode === 'TOWER' && (s.profile.highestStageCleared < 30 || !s.featureFlags.towerEnabled || Number(targetId) > towerProgress(s.rewardClaimIds) + 1 || !GAME_CATALOG.endgame.tower.floors.some((f) => f.floor === Number(targetId)))) {
+      set({ inlineError: 'Tháp mở sau Ải 30; cần vượt tầng trước.' }); return false;
+    }
+    if (mode === 'WEEKLY') {
+      const challenge = currentWeeklyChallenge();
+      const hasStage = challenge.suggestedStages.some((stage) => s.stageStars[stage] !== undefined);
+      if (s.profile.highestStageCleared < 15 || targetId !== challenge.id || !hasStage) {
+        set({ inlineError: 'Thử thách tuần mở sau Ải 15 và cần vượt một ải gợi ý.' }); return false;
+      }
+      if (targetId === 'W3' && s.formation.filter((f) => f.unitId !== 'CH').length > 2) {
+        set({ inlineError: 'Tuần này chỉ dùng Chỉ huy và tối đa 2 đồng hành.' }); return false;
+      }
+      const activeDeck = s.decks.find((d) => d.presetIndex === s.activeDeckIndex) ?? s.decks[0];
+      if (targetId === 'W4' && activeDeck.cardIds.some((id) => GAME_CATALOG.cards.cards.find((c) => c.id === id)?.costNl === 3)) {
+        set({ inlineError: 'Tuần này bộ bài không được có thẻ 3 NL.' }); return false;
+      }
+    }
+    const stCost = mode === 'TUTORIAL' || mode === 'BOSS_EVENT' ? 0 : mode === 'CAMPAIGN' && Number(targetId) % 10 === 0 ? 20 : 10;
     if (s.stamina < stCost) {
       set({ inlineError: `Cần ${stCost} ST để vào trận.` });
       return false;
@@ -603,10 +722,14 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       heroLevels: Object.fromEntries(Object.entries(s.ownedHeroes).map(([k, v]) => [k, v.level])),
       radarScores: radarMap,
       seed: Date.now() & 0xfffffff,
+      weeklyStageNumber: mode === 'WEEKLY' ? currentWeeklyChallenge().suggestedStages.find((stage) => s.stageStars[stage] !== undefined) : undefined,
     });
     gameAudio.playCue('ROUND_START');
     set({
       stamina: s.stamina - stCost,
+      activeBattleTarget: targetId,
+      activeBattleRewardPeriods: rewardPeriods(),
+      screenParams: { ...s.screenParams, stageNumber: mode === 'CAMPAIGN' ? Number(targetId) : 0 },
       authoritativeBattle: snap,
       presentationBattle: structuredClone(snap),
       pendingEvents: [],
@@ -702,12 +825,21 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         const enemyUnit = auth.units.find((u) => !u.isPlayer);
         const enemyId = enemyUnit?.unitId ?? 'S01';
         const enemyName = enemyUnit?.name ?? 'Đối thủ';
-        const stNum = Number(auth.mode === 'CAMPAIGN' ? (s.screenParams.stageNumber ?? 1) : 0);
+        const stNum = Number(auth.mode === 'CAMPAIGN' ? (s.activeBattleTarget ?? s.screenParams.stageNumber ?? 1) : 0);
+        const rewards = victoryFragmentRewards(s, auth);
+        const { gold: bonusG, fragments: gainFragments, cards: rewardCards, ...progress } = rewards;
+        const credited = creditFragments(s, gainFragments, auth.battleId);
         if (auth.mode === 'CAMPAIGN' && stNum > 0) {
           const stCfg = GAME_CATALOG.campaign.stages.find((x) => x.stageNumber === stNum);
           const firstClear = s.stageStars[stNum] === undefined;
-          const gainG = firstClear ? (stCfg?.firstClearG ?? 160) : Math.floor((stCfg?.firstClearG ?? 160) * 0.1);
+          const gainG = (firstClear ? (stCfg?.firstClearG ?? 160) : Math.floor((stCfg?.firstClearG ?? 160) * 0.1)) + bonusG;
           const gainXp = firstClear ? (stCfg?.firstClearXp ?? 10) : 0;
+          const nextXp = s.profile.accountXp + gainXp;
+          const nextLevel = resolveAccountProgression(nextXp).level;
+          const leveledUp = nextLevel > s.profile.accountLevel;
+          if (leveledUp) {
+            gameAudio.playCue('ACHIEVEMENT');
+          }
           const earnedStars = auth.difficulty === 'STANDARD' ? auth.stars : 0;
           set({
             presentationBattle: structuredClone(auth),
@@ -723,27 +855,39 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               firstClear,
               gainG,
               gainXp,
+              gainFragments,
+              rewardCards,
               stars: earnedStars,
               refundSt: 0,
               enemyId,
               enemyName,
             },
-            wallet: { ...s.wallet, goldG: s.wallet.goldG + gainG },
+            ...progress,
+            inboxItems: credited.inboxItems,
+            wallet: { ...credited.wallet, goldG: s.wallet.goldG + gainG },
             profile: {
               ...s.profile,
               highestStageCleared: Math.max(s.profile.highestStageCleared, stNum),
-              accountXp: s.profile.accountXp + gainXp,
+              accountXp: nextXp,
+              accountLevel: nextLevel,
             },
             stageStars: {
               ...s.stageStars,
               [stNum]: auth.difficulty === 'STANDARD' ? Math.max(s.stageStars[stNum] ?? 0, auth.stars) : (s.stageStars[stNum] ?? 0),
             },
             screen: 'U33_VICTORY',
-            lastRewardBanner: null,
+            lastRewardBanner: leveledUp
+              ? (s.lastRewardBanner ? `${s.lastRewardBanner} · Lên cấp Lv.${nextLevel}!` : `Lên cấp Lv.${nextLevel}!`)
+              : null,
           });
           return;
         }
         set({
+          ...progress,
+          inboxItems: credited.inboxItems,
+          wallet: { ...credited.wallet, goldG: s.wallet.goldG + bonusG },
+          towerFloorCleared: towerProgress(progress.rewardClaimIds),
+          weeklyChallengeCleared: progress.rewardClaimIds.includes(`weekly:${rewardPeriods().week}`),
           presentationBattle: structuredClone(auth),
           isResolvingPresentation: false,
           pendingEvents: [],
@@ -755,8 +899,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             outcome: 'WIN',
             stageNumber: stNum,
             firstClear: false,
-            gainG: 0,
+            gainG: bonusG,
             gainXp: 0,
+            gainFragments,
+            rewardCards,
             stars: 0,
             refundSt: 0,
             enemyId,
@@ -840,10 +986,13 @@ if (typeof window !== 'undefined') {
         missions: state.missions,
         dailyPoints: state.dailyPoints,
         claimedMilestones: state.claimedMilestones,
+        missionDay: state.missionDay,
         unlockedAchievements: state.unlockedAchievements,
         inboxItems: state.inboxItems,
         towerFloorCleared: state.towerFloorCleared,
         weeklyChallengeCleared: state.weeklyChallengeCleared,
+        rewardClaimIds: state.rewardClaimIds,
+        winningCardIds: state.winningCardIds,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch {

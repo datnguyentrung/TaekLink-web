@@ -84,6 +84,7 @@ export function createLocalBattleSnapshot(params: {
   heroLevels: Record<string, number>;
   radarScores?: Record<string, number | null>;
   seed?: number;
+  weeklyStageNumber?: number;
 }): BattleSnapshot {
   const r = params.radarScores ?? {};
   const s = effectiveScore(r.STRENGTH);
@@ -145,18 +146,19 @@ export function createLocalBattleSnapshot(params: {
     };
     patternId = boss.id;
   } else {
-    const st = STAGES_BY_NUMBER.get(Number(params.targetId)) ?? STAGES_BY_NUMBER.get(1)!;
+    const tower = params.mode === 'TOWER' ? GAME_CATALOG.endgame.tower.floors.find((fl) => fl.floor === Number(params.targetId)) : undefined;
+    const st = STAGES_BY_NUMBER.get(params.mode === 'WEEKLY' ? (params.weeklyStageNumber ?? 1) : Number(params.targetId)) ?? STAGES_BY_NUMBER.get(1)!;
     const friendly = params.difficulty === 'FRIENDLY';
-    const hp = friendly ? Math.floor(st.hp * 0.82) : st.hp;
+    const hp = tower?.hp ?? (friendly ? Math.floor(st.hp * 0.82) : st.hp);
     enemyUnit = {
       slot: 99, unitId: st.enemyId, visualId: st.enemyId, name: st.enemyName,
       isPlayer: false, isCommander: false, row: 'ENEMY', hp, hpMax: hp,
-      baseAtkCenti: (friendly ? Math.floor(st.atk * 0.85) : st.atk) * 100,
-      baseDefCenti: (friendly ? Math.floor(st.def * 0.9) : st.def) * 100,
+      baseAtkCenti: (tower?.atk ?? (friendly ? Math.floor(st.atk * 0.85) : st.atk)) * 100,
+      baseDefCenti: (tower?.def ?? (friendly ? Math.floor(st.def * 0.9) : st.def)) * 100,
       baseSpdCenti: 0, baseCritBp: 500, baseEvadeBp: 0, baseDrBp: 0,
       cardHealFactorBp: 10000, alive: true, shields: [], statuses: [], nextStunnableRound: 1, passiveAtkStacks: 0,
     };
-    patternId = st.aiPattern;
+    patternId = tower?.aiPattern ?? st.aiPattern;
   }
 
   units.push(enemyUnit);
@@ -348,6 +350,7 @@ export function stepLocalCommand(
       if (!boss.alive || !actor.alive) break;
       const pa = snap.plan.find((p) => p.actorSlot === actor.slot);
       const card = pa ? CARDS_BY_ID.get(pa.cardId) : undefined;
+      if (card && !snap.usedCardIds.includes(card.id)) snap.usedCardIds.push(card.id);
       if (!card || card.actionType === 'TACTICAL') {
         if (card?.actionType === 'TACTICAL') {
           emit('ACTION_RESOLVED', { actorSlot: actor.slot, cardId: card.id, actionKind: 'TACTICAL', targetSlots: [actor.slot], vfxId: card.vfxId, hitCount: 0 });

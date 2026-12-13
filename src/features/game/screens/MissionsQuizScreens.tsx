@@ -7,7 +7,7 @@ import type { MissionGroup } from '../contracts/game.types';
 import { IconBolt, IconCheck, IconScroll, IconSpark } from '../ui/GameIcons';
 
 export function MissionsListScreen() {
-  const { missions, dailyPoints, claimedMilestones, navigate } = useGameStore();
+  const { missions, dailyPoints, claimedMilestones, claimMilestone, navigate } = useGameStore();
 
   const renderGroupIcon = (group: MissionGroup, done: boolean) => {
     if (done) return <IconCheck size={18} />;
@@ -37,24 +37,60 @@ export function MissionsListScreen() {
           {GAME_CATALOG.missions.milestones.map((m) => {
             const reached = dailyPoints >= m.points;
             const claimed = claimedMilestones.includes(m.points);
+            const canClaim = reached && !claimed;
             const chestImg = m.points >= 100 ? '/items/CHEST_SILVER.png' : '/items/CHEST_BRONZE.png';
+            const cardStateClass = canClaim
+              ? 'rpg-chest-card--ready'
+              : claimed
+                ? 'rpg-chest-card--claimed'
+                : 'rpg-chest-card--locked';
+            const rewardLabel = `+${m.rewardG}G${
+              m.item === 'ST_POTION_SMALL'
+                ? ' +10ST'
+                : m.item === 'CARD_FRAGMENT'
+                  ? ` +${m.qty ?? 2} mảnh`
+                  : ''
+            }`;
+            const ariaLabel = canClaim
+              ? `Nhận rương ${m.points}đ`
+              : claimed
+                ? `Rương ${m.points}đ đã nhận`
+                : `Rương ${m.points}đ chưa mở khóa`;
+
             return (
-              <div
+              <button
                 key={m.points}
-                className={`flex flex-col items-center rounded-xl border p-1.5 ${
-                  claimed || reached
-                    ? 'border-amber-400/60 bg-amber-500/15'
-                    : 'border-slate-800 bg-slate-900/60 opacity-75'
-                }`}
+                type="button"
+                data-testid={`milestone-chest-${m.points}`}
+                disabled={!canClaim}
+                onClick={() => claimMilestone(m.points)}
+                aria-label={ariaLabel}
+                className={`rpg-chest-card flex flex-col items-center justify-between p-1.5 ${cardStateClass}`}
               >
-                <img src={chestImg} alt="" className="h-7 w-7 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                <img
+                  src={chestImg}
+                  alt=""
+                  className={`h-10 w-10 object-contain ${claimed ? 'opacity-55' : ''}`}
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                />
                 <span className={`mt-0.5 text-[10px] font-extrabold ${claimed ? 'text-emerald-300' : 'text-amber-200'}`}>
                   {m.points}đ
                 </span>
-                <span className="text-[9px] font-semibold text-slate-300">
-                  +{m.rewardG}G{m.item === 'CARD_FRAGMENT' ? ` +${m.qty ?? 2} mảnh` : ''}
+                <span className="text-[9px] font-semibold text-slate-300 leading-tight">
+                  {rewardLabel}
                 </span>
-              </div>
+                <span
+                  className={`mt-1 inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[9px] font-extrabold ${
+                    canClaim
+                      ? 'rpg-chest-badge--ready'
+                      : claimed
+                        ? 'rpg-chest-badge--claimed'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  {canClaim ? 'Nhận' : claimed ? 'Đã nhận' : 'Chưa đạt'}
+                </span>
+              </button>
             );
           })}
         </div>
@@ -78,7 +114,7 @@ export function MissionsListScreen() {
                   {renderGroupIcon(m.group, done)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-extrabold text-white">{cfg.name}</div>
+                  <div className="text-sm font-extrabold text-white">{cfg.name}</div>
                   <div className="text-[11px] font-semibold text-slate-300">
                     +{cfg.points}đ · +{cfg.rewardG}G · +{cfg.rewardXp}XP
                   </div>

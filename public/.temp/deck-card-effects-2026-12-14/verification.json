@@ -1,0 +1,32 @@
+[
+  {
+    "size": {
+      "width": 320,
+      "height": 500
+    },
+    "cards": 12,
+    "emptySummaries": 0,
+    "overflow": [],
+    "summaries": 12
+  },
+  {
+    "size": {
+      "width": 375,
+      "height": 812
+    },
+    "cards": 12,
+    "emptySummaries": 0,
+    "overflow": [],
+    "summaries": 12
+  },
+  {
+    "size": {
+      "width": 430,
+      "height": 800
+    },
+    "cards": 12,
+    "emptySummaries": 0,
+    "overflow": [],
+    "summaries": 12
+  }
+]

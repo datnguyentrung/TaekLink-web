@@ -14,6 +14,7 @@ interface ActorView {
   visualId: string;
   isPlayer: boolean;
   isCommander: boolean;
+  row: CombatUnit['row'];
   hp: number;
   hpMax: number;
   shield: number;
@@ -208,11 +209,13 @@ export class PixiBattleArena {
     if (this.destroyed) return;
 
     this.arenaContainer.sortableChildren = true;
-    const companions = snapshot.units.filter((u) => u.isPlayer && !u.isCommander).sort((a, b) => a.slot - b.slot);
+    const frontUnits = snapshot.units.filter((u) => u.isPlayer && u.row === 'FRONT').sort((a, b) => a.slot - b.slot);
+    const backUnits = snapshot.units.filter((u) => u.isPlayer && u.row !== 'FRONT').sort((a, b) => a.slot - b.slot);
 
     for (const u of snapshot.units) {
-      const compIdx = companions.findIndex((c) => c.slot === u.slot);
-      const pos = this.computeSlotPosition(u, w, h, compIdx);
+      const rowList = u.row === 'FRONT' ? frontUnits : backUnits;
+      const idxInRow = rowList.findIndex((x) => x.slot === u.slot);
+      const pos = this.computeRowPosition(u.isPlayer, u.row, idxInRow, rowList.length, w, h);
       const root = new Container();
       root.x = pos.x;
       root.y = pos.y;
@@ -287,7 +290,7 @@ export class PixiBattleArena {
       const player = new FramePlayer();
       const totalShield = u.shields?.reduce((s, x) => s + x.amount, 0) ?? 0;
       const av: ActorView = {
-        slot: u.slot, visualId: u.visualId, isPlayer: u.isPlayer, isCommander: u.isCommander,
+        slot: u.slot, visualId: u.visualId, isPlayer: u.isPlayer, isCommander: u.isCommander, row: u.row,
         hp: u.hp, hpMax: u.hpMax, shield: totalShield,
         homeX: pos.x, homeY: pos.y, root, sprite, shadow, hpBarFill, shieldBarFill, hpText, fallbackBadge: badge, fsm, player,
       };
@@ -311,11 +314,28 @@ export class PixiBattleArena {
     }
   }
 
-  private computeSlotPosition(u: CombatUnit, w: number, h: number, compIdx: number): { x: number; y: number } {
-    if (!u.isPlayer) return { x: w * 0.74, y: h * 0.72 };
-    if (u.isCommander) return { x: w * 0.40, y: h * 0.70 };
-    const rowY = [h * 0.44, h * 0.66, h * 0.86];
-    return { x: w * 0.16, y: rowY[Math.max(0, Math.min(2, compIdx))] };
+  private computeRowPosition(
+    isPlayer: boolean,
+    row: CombatUnit['row'],
+    idxInRow: number,
+    countInRow: number,
+    w: number,
+    h: number
+  ): { x: number; y: number } {
+    if (!isPlayer) return { x: w * 0.74, y: h * 0.72 };
+    const safeIdx = Math.max(0, idxInRow);
+    if (row === 'FRONT') {
+      const x = w * 0.40;
+      if (countInRow <= 1) return { x, y: h * 0.68 };
+      if (countInRow === 2) return { x, y: [h * 0.56, h * 0.80][safeIdx] ?? h * 0.68 };
+      const step = (h * 0.40) / Math.max(1, countInRow - 1);
+      return { x, y: h * 0.46 + step * safeIdx };
+    }
+    const x = w * 0.17;
+    if (countInRow <= 1) return { x, y: h * 0.66 };
+    if (countInRow === 2) return { x, y: [h * 0.50, h * 0.76][safeIdx] ?? h * 0.66 };
+    const step = (h * 0.40) / Math.max(1, countInRow - 1);
+    return { x, y: h * 0.44 + step * safeIdx };
   }
 
   private updateActorHpBar(av: ActorView, hp: number, hpMax: number, shield: number, barYOverride?: number, barWOverride?: number): void {
@@ -464,18 +484,17 @@ export class PixiBattleArena {
     const w = Math.max(280, this.host.clientWidth || 360);
     const h = Math.max(140, this.host.clientHeight || 280);
     this.app.renderer.resize(w, h);
-    const companions = [...this.actors.values()].filter((a) => a.isPlayer && !a.isCommander).sort((a, b) => a.slot - b.slot);
+    const frontUnits = [...this.actors.values()].filter((a) => a.isPlayer && a.row === 'FRONT').sort((a, b) => a.slot - b.slot);
+    const backUnits = [...this.actors.values()].filter((a) => a.isPlayer && a.row !== 'FRONT').sort((a, b) => a.slot - b.slot);
     for (const av of this.actors.values()) {
-      const compIdx = companions.findIndex((c) => c.slot === av.slot);
-      const pos = !av.isPlayer
-        ? { x: w * 0.74, y: h * 0.72 }
-        : av.isCommander
-          ? { x: w * 0.40, y: h * 0.70 }
-          : { x: w * 0.16, y: [h * 0.44, h * 0.66, h * 0.86][Math.max(0, Math.min(2, compIdx))] };
+      const rowList = av.row === 'FRONT' ? frontUnits : backUnits;
+      const idxInRow = rowList.findIndex((x) => x.slot === av.slot);
+      const pos = this.computeRowPosition(av.isPlayer, av.row, idxInRow, rowList.length, w, h);
       av.homeX = pos.x;
       av.homeY = pos.y;
       av.root.x = pos.x;
       av.root.y = pos.y;
+      av.root.zIndex = Math.round(pos.y);
       const tH = av.isPlayer
         ? Math.min(h * 0.30, Math.max(44, h * 0.24))
         : Math.min(h * 0.42, Math.max(58, h * 0.35));

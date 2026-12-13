@@ -1,0 +1,167 @@
+[
+  {
+    "screen": "deck",
+    "size": {
+      "width": 320,
+      "height": 500
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 548
+  },
+  {
+    "screen": "deck",
+    "size": {
+      "width": 375,
+      "height": 812
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 236
+  },
+  {
+    "screen": "deck",
+    "size": {
+      "width": 430,
+      "height": 800
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 248
+  },
+  {
+    "screen": "equipment",
+    "size": {
+      "width": 320,
+      "height": 500
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 1714
+  },
+  {
+    "screen": "equipment",
+    "size": {
+      "width": 375,
+      "height": 812
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 1224
+  },
+  {
+    "screen": "equipment",
+    "size": {
+      "width": 430,
+      "height": 800
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 0
+  },
+  {
+    "screen": "cards",
+    "size": {
+      "width": 320,
+      "height": 500
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 0
+  },
+  {
+    "screen": "cards",
+    "size": {
+      "width": 375,
+      "height": 812
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 2631
+  },
+  {
+    "screen": "cards",
+    "size": {
+      "width": 430,
+      "height": 800
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 0
+  },
+  {
+    "screen": "shop",
+    "size": {
+      "width": 320,
+      "height": 500
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 778
+  },
+  {
+    "screen": "shop",
+    "size": {
+      "width": 375,
+      "height": 812
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 387
+  },
+  {
+    "screen": "shop",
+    "size": {
+      "width": 430,
+      "height": 800
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 391
+  },
+  {
+    "screen": "achievements",
+    "size": {
+      "width": 320,
+      "height": 500
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 0
+  },
+  {
+    "screen": "achievements",
+    "size": {
+      "width": 375,
+      "height": 812
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 1279
+  },
+  {
+    "screen": "achievements",
+    "size": {
+      "width": 430,
+      "height": 800
+    },
+    "before": 32,
+    "headerTop": 32,
+    "overflow": [],
+    "scrollTop": 0
+  }
+]

@@ -1,12 +1,14 @@
 import { useEffect, type ReactNode } from 'react';
 import { getSceneConfig, getScreenLayoutMode } from '../assets/scene-registry';
 import { gameAudio } from '../audio/GameAudioDirector';
+import { GameImmersiveProvider, useGameImmersive } from '../immersive/useGameImmersive';
 import { useGameStore } from '../state/useGameStore';
 import { GameDock } from '../ui/GameDock';
 import { PlayerHUD } from '../ui/PlayerHUD';
 
-export function GameLayout({ children }: { children: ReactNode }) {
+function GameLayoutInner({ children }: { children: ReactNode }) {
   const { screen, screenParams, lastRewardBanner, inlineError, goBack } = useGameStore();
+  const { scrollAssistActive, showSwipeCue, immersiveToast, dismissImmersiveToast } = useGameImmersive();
   const mode = getScreenLayoutMode(screen);
   const scene = getSceneConfig(screen, screenParams);
 
@@ -14,6 +16,12 @@ export function GameLayout({ children }: { children: ReactNode }) {
   const showDock = mode === 'LOBBY' || mode === 'PRIMARY_SCENE';
   const isSceneNoScroll =
     mode === 'LOBBY' || mode === 'BATTLE' || screen === 'U14_FORMATION' || screen === 'U25_CHAPTER_MAP';
+  const rootModeClass =
+    mode === 'BATTLE'
+      ? 'tk-game-root--battle'
+      : scrollAssistActive
+        ? 'tk-game-root--scroll-assist'
+        : '';
 
   useEffect(() => {
     const onPopState = () => {
@@ -28,16 +36,17 @@ export function GameLayout({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className="tk-game-root flex w-full items-center justify-center bg-slate-950 text-slate-100"
-      style={{ minHeight: '100dvh' }}
+      className={`tk-game-root w-full bg-slate-950 text-slate-100 ${rootModeClass}`}
       onPointerDown={() => gameAudio.unlockOnGesture()}
+      onTouchStart={() => gameAudio.unlockOnGesture()}
+      onClick={() => gameAudio.unlockOnGesture()}
     >
       {/* Portrait-first mobile game shell (320-430px centered on desktop/landscape) */}
       <div
         className="game-shell relative flex w-full max-w-[430px] flex-col overflow-hidden bg-slate-950 shadow-2xl sm:border-x sm:border-slate-800"
         style={{
-          height: '100dvh',
-          paddingTop: 'env(safe-area-inset-top)',
+          height: 'var(--game-vh, 100dvh)',
+          paddingTop: 'max(12px, env(safe-area-inset-top, 0px))',
         }}
       >
         {/* Layer 1 & 2: Full-bleed Scene Background + Readability Overlay (non-battle) */}
@@ -77,7 +86,66 @@ export function GameLayout({ children }: { children: ReactNode }) {
 
         {/* Layer 6 Bottom: Floating Game Dock (Lobby & Primary Scenes only) */}
         {showDock && <GameDock />}
+
+        {/* Continuous Centered Swipe Cue until browser toolbar collapses */}
+        {showSwipeCue && mode !== 'BATTLE' && (
+          <div className="rpg-edge-swipe-cue pointer-events-none" aria-hidden="true">
+            <span className="rpg-edge-swipe-icon">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 11l-5-5-5 5" />
+                <path d="M17 18l-5-5-5 5" />
+              </svg>
+            </span>
+            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-200">
+              VUỐT LÊN ĐỂ ẨN THANH ĐỊA CHỈ
+            </span>
+            <span className="text-[11px] font-semibold text-slate-300">
+              Giữ thao tác vuốt tự nhiên của trình duyệt
+            </span>
+          </div>
+        )}
+
+        {/* Collapsed / Immersive Toast with restore instructions */}
+        {immersiveToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rpg-immersive-toast flex items-center justify-between gap-2.5 px-3 py-2.5"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="rpg-immersive-toast-icon shrink-0" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                  {immersiveToast.title}
+                </div>
+                <div className="mt-0.5 text-[11px] font-medium leading-snug text-slate-100">
+                  {immersiveToast.subtitle}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissImmersiveToast}
+              aria-label="Đóng thông báo"
+              className="shrink-0 rounded-lg bg-slate-950/50 px-2 py-1 text-xs font-extrabold text-emerald-200"
+            >
+              ✕
+            </button>
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+export function GameLayout({ children }: { children: ReactNode }) {
+  return (
+    <GameImmersiveProvider>
+      <GameLayoutInner>{children}</GameLayoutInner>
+    </GameImmersiveProvider>
   );
 }

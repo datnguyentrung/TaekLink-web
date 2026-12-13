@@ -1,0 +1,262 @@
+{
+  "date": "2026-12-14",
+  "viewport": {
+    "width": 320,
+    "height": 500
+  },
+  "cardsChecked": 36,
+  "results": [
+    {
+      "id": "C01",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n144% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu."
+    },
+    {
+      "id": "C02",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n156% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu."
+    },
+    {
+      "id": "C03",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n138% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nXuyên giáp\n\nBỏ qua 10% DEF\n\nChỉ áp dụng khi tính sát thương đòn này; không giảm vĩnh viễn phòng thủ địch."
+    },
+    {
+      "id": "C04",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTạo khiên\n\n18% HP tối đa\n\nTạo khiên cho bản thân, tính theo HP tối đa của người nhận. Hấp thụ sát thương đến khi bị phá hoặc hết vòng hiện tại. Tổng khiên không vượt 50% HP tối đa."
+    },
+    {
+      "id": "C05",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nHồi máu\n\n24% HP tối đa\n\nHồi ngay cho bản thân, tính theo HP tối đa của người nhận và hệ số hồi của người dùng. Không vượt HP tối đa, không chí mạng và không hồi sinh."
+    },
+    {
+      "id": "C06",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTỷ lệ né\n\n+5 điểm %\n\nTăng tỷ lệ né của bản thân từ lúc áp dụng đến hết vòng hiện tại. Ví dụ +5 điểm % biến 10% thành 15%. Tỷ lệ né sau mọi hiệu ứng tối đa 30%.\n\nTốc độ\n\n+10% SPD\n\nCó hiệu lực đến hết lúc khóa lượt vòng kế tiếp, giúp xếp thứ tự ở lần khóa đó. Không đổi thứ tự hành động đã khóa trong vòng hiện tại."
+    },
+    {
+      "id": "C07",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n216% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu."
+    },
+    {
+      "id": "C08",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTạo khiên\n\n12% HP tối đa\n\nTạo khiên cho bản thân, tính theo HP tối đa của người nhận. Hấp thụ sát thương đến khi bị phá hoặc hết vòng hiện tại. Tổng khiên không vượt 50% HP tối đa.\n\nPhản đòn\n\n50% ATK\n\nMột lần trong vòng, khi nhận đòn không bị né (kể cả khiên hấp thụ hết), phản công nếu cả người dùng và kẻ đánh còn sống. Hết hiệu lực cuối vòng; không kích hoạt chuỗi phản đòn."
+    },
+    {
+      "id": "C09",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTấn công\n\n+20% ATK\n\nTăng ATK của đồng minh được chọn cho các hành động còn lại đến hết vòng hiện tại. Đây là buff tạm thời, không cộng chỉ số vĩnh viễn."
+    },
+    {
+      "id": "C10",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nHồi máu\n\n12% HP tối đa\n\nHồi ngay cho đồng minh được chọn, tính theo HP tối đa của người nhận và hệ số hồi của người dùng. Không vượt HP tối đa, không chí mạng và không hồi sinh."
+    },
+    {
+      "id": "C11",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nGiảm sát thương nhận\n\n25%\n\nÁp dụng cho bản thân từ lúc dùng đến hết vòng hiện tại. Tổng giảm sát thương từ mọi nguồn tối đa 60%.\n\nKhiêu khích\n\nĐổi mục tiêu đòn đánh đơn\n\nChỉ kích hoạt nếu người dùng đứng hàng trước. Sau hành động, kéo đòn đơn có thể chuyển hướng về mình đến hết vòng; không đổi mục tiêu đòn đánh toàn đội."
+    },
+    {
+      "id": "C12",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTấn công\n\n+10% ATK\n\nTăng ATK của mỗi đồng minh còn sống cho các hành động còn lại đến hết vòng hiện tại. Đây là buff tạm thời, không cộng chỉ số vĩnh viễn."
+    },
+    {
+      "id": "C13",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nĐòn 1/2\n\n120% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nĐòn 2/2\n\n120% ATK\n\nĐánh tiếp cùng mục tiêu trong hành động này. Chuỗi đòn dừng nếu võ sĩ sử dụng hoặc mục tiêu bị hạ."
+    },
+    {
+      "id": "C14",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n204% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nXuyên giáp\n\nBỏ qua 40% DEF\n\nChỉ áp dụng khi tính sát thương đòn này; không giảm vĩnh viễn phòng thủ địch."
+    },
+    {
+      "id": "C15",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTạo khiên\n\n36% HP tối đa\n\nTạo khiên cho bản thân, tính theo HP tối đa của người nhận. Hấp thụ sát thương đến khi bị phá hoặc hết vòng hiện tại. Tổng khiên không vượt 50% HP tối đa."
+    },
+    {
+      "id": "C16",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nHồi máu\n\n9,6% HP tối đa\n\nHồi ngay cho đồng minh được chọn, tính theo HP tối đa của người nhận và hệ số hồi của người dùng. Không vượt HP tối đa, không chí mạng và không hồi sinh.\n\nGiải hiệu ứng\n\nXóa 1 hiệu ứng bất lợi\n\nXóa ngay cho đồng minh được chọn; ưu tiên choáng → giảm ATK → giảm DEF → giảm tốc độ → cháy. Không xóa cơ chế giai đoạn hoặc miễn nhiễm của Boss."
+    },
+    {
+      "id": "C17",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nLàm yếu địch\n\n−15% ATK\n\nGiảm ATK của 1 kẻ địch từ lúc áp dụng đến hết vòng hiện tại. Không cần đánh trúng để kích hoạt."
+    },
+    {
+      "id": "C18",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTỷ lệ né\n\n+15 điểm %\n\nTăng tỷ lệ né của bản thân từ lúc áp dụng đến hết vòng hiện tại. Ví dụ +5 điểm % biến 10% thành 15%. Tỷ lệ né sau mọi hiệu ứng tối đa 30%."
+    },
+    {
+      "id": "C19",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n252% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nSau khi đánh trúng\n\nGiảm 15% DEF (phòng thủ) địch\n\nChỉ kích hoạt nếu đòn không bị né và mục tiêu còn sống. Hiệu lực từ sau đòn trúng đến hết vòng hiện tại."
+    },
+    {
+      "id": "C20",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTạo khiên\n\n14,4% HP tối đa\n\nTạo khiên cho mỗi đồng minh còn sống, tính theo HP tối đa của người nhận. Hấp thụ sát thương đến khi bị phá hoặc hết vòng hiện tại. Tổng khiên không vượt 50% HP tối đa."
+    },
+    {
+      "id": "C21",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nHồi máu\n\n14,4% HP tối đa\n\nHồi ngay cho mỗi đồng minh còn sống, tính theo HP tối đa của người nhận và hệ số hồi của người dùng. Không vượt HP tối đa, không chí mạng và không hồi sinh."
+    },
+    {
+      "id": "C22",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTỷ lệ chí mạng\n\n+15 điểm %\n\nTăng tỷ lệ chí mạng của đồng minh được chọn cho các hành động còn lại đến hết vòng hiện tại. Tỷ lệ sau mọi hiệu ứng tối đa 50%."
+    },
+    {
+      "id": "C23",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nChoáng\n\nBỏ qua 1 hành động kế tiếp\n\nÁp dụng lên địch trong vòng hiện tại nếu không miễn choáng; không cần đánh trúng. Hết cuối vòng. Boss miễn choáng trong 2 vòng sau lần choáng có hiệu lực."
+    },
+    {
+      "id": "C24",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nPhá khiên\n\nXóa toàn bộ khiên địch\n\nThực hiện ngay trước khi tính đòn đánh của thẻ. Khiên vẫn bị phá nếu đòn đánh sau đó bị né; nếu người dùng bị choáng trước khi hành động thì không phá.\n\nSát thương\n\n168% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu."
+    },
+    {
+      "id": "C25",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nĐòn 1/3\n\n108% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nĐòn 2/3\n\n108% ATK\n\nĐánh tiếp cùng mục tiêu trong hành động này. Chuỗi đòn dừng nếu võ sĩ sử dụng hoặc mục tiêu bị hạ.\n\nĐòn 3/3\n\n108% ATK\n\nĐánh tiếp cùng mục tiêu trong hành động này. Chuỗi đòn dừng nếu võ sĩ sử dụng hoặc mục tiêu bị hạ."
+    },
+    {
+      "id": "C26",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTạo khiên\n\n24% HP tối đa\n\nTạo khiên cho mỗi đồng minh còn sống, tính theo HP tối đa của người nhận. Hấp thụ sát thương đến khi bị phá hoặc hết vòng hiện tại. Tổng khiên không vượt 50% HP tối đa."
+    },
+    {
+      "id": "C27",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nHồi máu\n\n24% HP tối đa\n\nHồi ngay cho mỗi đồng minh còn sống, tính theo HP tối đa của người nhận và hệ số hồi của người dùng. Không vượt HP tối đa, không chí mạng và không hồi sinh."
+    },
+    {
+      "id": "C28",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n180% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nSau khi đánh trúng\n\nGiảm 25% ATK (tấn công) địch\n\nChỉ kích hoạt nếu đòn không bị né và mục tiêu còn sống. Hiệu lực từ sau đòn trúng đến hết vòng hiện tại."
+    },
+    {
+      "id": "C29",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTỷ lệ chí mạng\n\n+20 điểm %\n\nTăng tỷ lệ chí mạng của bản thân cho các hành động còn lại đến hết vòng hiện tại. Tỷ lệ sau mọi hiệu ứng tối đa 50%.\n\nTỷ lệ né\n\n+10 điểm %\n\nTăng tỷ lệ né của bản thân từ lúc áp dụng đến hết vòng hiện tại. Ví dụ +5 điểm % biến 10% thành 15%. Tỷ lệ né sau mọi hiệu ứng tối đa 30%."
+    },
+    {
+      "id": "C30",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nGiảm sát thương nhận\n\n35%\n\nÁp dụng cho mỗi đồng minh còn sống từ lúc dùng đến hết vòng hiện tại. Tổng giảm sát thương từ mọi nguồn tối đa 60%."
+    },
+    {
+      "id": "C31",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n324% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nXuyên giáp\n\nBỏ qua 25% DEF\n\nChỉ áp dụng khi tính sát thương đòn này; không giảm vĩnh viễn phòng thủ địch."
+    },
+    {
+      "id": "C32",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nHồi máu\n\n18% HP tối đa\n\nHồi ngay cho mỗi đồng minh còn sống, tính theo HP tối đa của người nhận và hệ số hồi của người dùng. Không vượt HP tối đa, không chí mạng và không hồi sinh.\n\nGiải hiệu ứng\n\nXóa 1 hiệu ứng bất lợi\n\nXóa ngay cho mỗi đồng minh còn sống; ưu tiên choáng → giảm ATK → giảm DEF → giảm tốc độ → cháy. Không xóa cơ chế giai đoạn hoặc miễn nhiễm của Boss."
+    },
+    {
+      "id": "C33",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nSát thương\n\n360% ATK\n\nGây sát thương lên 1 kẻ địch trong lần đánh này, dựa trên ATK của võ sĩ dùng thẻ; không tăng vĩnh viễn chỉ số ATK. Sát thương thực tế còn phụ thuộc phòng thủ, né, chí mạng và hiệu ứng chiến đấu.\n\nXuyên giáp có điều kiện\n\nBỏ qua 15% DEF\n\nChỉ áp dụng cho đòn này nếu địch có khiên lúc bắt đầu hành động; không tự phá khiên."
+    },
+    {
+      "id": "C34",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTạo khiên\n\n30% HP tối đa\n\nTạo khiên cho mỗi đồng minh còn sống, tính theo HP tối đa của người nhận. Hấp thụ sát thương đến khi bị phá hoặc hết vòng hiện tại. Tổng khiên không vượt 50% HP tối đa."
+    },
+    {
+      "id": "C35",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nTấn công\n\n+25% ATK\n\nTăng ATK của mỗi đồng minh còn sống cho các hành động còn lại đến hết vòng hiện tại. Đây là buff tạm thời, không cộng chỉ số vĩnh viễn."
+    },
+    {
+      "id": "C36",
+      "emptyParagraphs": 0,
+      "firstValueVisible": true,
+      "overflow": false,
+      "level5": "Hiệu ứng kỹ năng · Cấp 5\nHồi máu\n\n30% HP tối đa\n\nHồi ngay cho mỗi đồng minh còn sống, tính theo HP tối đa của người nhận và hệ số hồi của người dùng. Không vượt HP tối đa, không chí mạng và không hồi sinh."
+    }
+  ]
+}

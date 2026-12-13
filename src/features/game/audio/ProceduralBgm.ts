@@ -50,7 +50,7 @@ export class ProceduralBgm {
     this.volume = Math.max(0, Math.min(1, vol));
     this.muted = muted;
     if (this.gainNode && this.ctx) {
-      this.gainNode.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.25, this.ctx.currentTime, 0.08);
+      this.gainNode.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.48, this.ctx.currentTime, 0.08);
     }
   }
 
@@ -68,26 +68,60 @@ export class ProceduralBgm {
     this.gainNode.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
     window.setTimeout(() => {
       if (!this.ctx || !this.gainNode || this.currentScene !== scene) return;
-      this.gainNode.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.25, this.ctx.currentTime, 0.15);
+      this.gainNode.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.48, this.ctx.currentTime, 0.15);
       this.timer = window.setInterval(() => this.triggerNote(cfg.notes), cfg.tempoMs);
     }, 180);
   }
 
   private triggerNote(notes: number[]): void {
     if (!this.ctx || !this.gainNode || this.muted || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const step = this.stepIdx++;
+    const freq = notes[step % notes.length];
+
+    // Primary pentatonic plucked melody
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
-    const freq = notes[this.stepIdx % notes.length];
-    this.stepIdx++;
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-    env.gain.setValueAtTime(0.001, this.ctx.currentTime);
-    env.gain.exponentialRampToValueAtTime(0.18, this.ctx.currentTime + 0.06);
-    env.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.55);
+    osc.frequency.setValueAtTime(freq, now);
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.exponentialRampToValueAtTime(0.32, now + 0.04);
+    env.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
     osc.connect(env);
     env.connect(this.gainNode);
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.6);
+    osc.start(now);
+    osc.stop(now + 0.66);
+
+    // Warm octave-below harmonic pad on downbeats
+    if (step % 2 === 0) {
+      const pad = this.ctx.createOscillator();
+      const padEnv = this.ctx.createGain();
+      pad.type = 'sine';
+      pad.frequency.setValueAtTime(freq * 0.5, now);
+      padEnv.gain.setValueAtTime(0.001, now);
+      padEnv.gain.exponentialRampToValueAtTime(0.12, now + 0.12);
+      padEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+      pad.connect(padEnv);
+      padEnv.connect(this.gainNode);
+      pad.start(now);
+      pad.stop(now + 0.9);
+    }
+
+    // Subtle wooden taiko/clack pulse on offbeats
+    if (step % 2 === 1) {
+      const perc = this.ctx.createOscillator();
+      const percEnv = this.ctx.createGain();
+      perc.type = 'sine';
+      perc.frequency.setValueAtTime(140, now);
+      perc.frequency.exponentialRampToValueAtTime(62, now + 0.08);
+      percEnv.gain.setValueAtTime(0.001, now);
+      percEnv.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+      percEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      perc.connect(percEnv);
+      percEnv.connect(this.gainNode);
+      perc.start(now);
+      perc.stop(now + 0.12);
+    }
   }
 
   stop(): void {

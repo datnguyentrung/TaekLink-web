@@ -3,7 +3,9 @@ import { CARDS_BY_ID, GAME_CATALOG } from '../catalog';
 import { computeEquipmentRateBp } from '../combat/local-combat-engine';
 import { SubScreenHeader } from '../components/SubScreenHeader';
 import { useGameStore } from '../state/useGameStore';
-import { GameBottomSheet } from '../ui/GameBottomSheet';
+import { CardInspectorSheet } from '../components/CardInspectorSheet';
+import { deckCardEffectLines, describeCardEffects } from '../catalog/card-effects';
+import { IconLock } from '../ui/GameIcons';
 
 const CATEGORY_LABELS: Record<string, string> = {
   T: 'Tấn công',
@@ -39,22 +41,73 @@ const RANK_MAP: Record<string, number> = {
   RED: 7,
 };
 
+const RARITY_ORDER = ['WHITE', 'GREEN', 'BLUE', 'PURPLE', 'ORANGE', 'PINK', 'RED'] as const;
+
+const RARITY_META: Record<string, { rank: number; shortLabel: string; tierTitle: string; key: string }> = {
+  WHITE: { rank: 1, shortLabel: 'Trắng', tierTitle: 'Bậc Trắng · Phổ thông', key: 'white' },
+  GREEN: { rank: 2, shortLabel: 'Lục', tierTitle: 'Bậc Lục · Hiếm', key: 'green' },
+  BLUE: { rank: 3, shortLabel: 'Lam', tierTitle: 'Bậc Lam · Tinh anh', key: 'blue' },
+  PURPLE: { rank: 4, shortLabel: 'Tím', tierTitle: 'Bậc Tím · Sử thi', key: 'purple' },
+  ORANGE: { rank: 5, shortLabel: 'Cam', tierTitle: 'Bậc Cam · Huyền thoại', key: 'orange' },
+  PINK: { rank: 6, shortLabel: 'Hồng', tierTitle: 'Bậc Hồng · Thần thoại', key: 'pink' },
+  RED: { rank: 7, shortLabel: 'Đỏ', tierTitle: 'Bậc Đỏ · Tuyệt đỉnh', key: 'red' },
+};
+
 export function CardsScreen() {
-  const { ownedCards, wallet, navigate, upgradeCard } = useGameStore();
+  const { ownedCards, wallet, navigate } = useGameStore();
   const [catFilter, setCatFilter] = useState<string>('ALL');
+  const [ownershipFilter, setOwnershipFilter] = useState<'ALL' | 'OWNED' | 'LOCKED'>('ALL');
+  const [rarityFilter, setRarityFilter] = useState<string>('ALL');
   const [detailCardId, setDetailCardId] = useState<string | null>(null);
 
-  const filtered = GAME_CATALOG.cards.cards.filter((c) => (catFilter === 'ALL' ? true : c.category === catFilter));
+  const allCards = GAME_CATALOG.cards.cards;
+  const ownedCount = allCards.filter((c) => Boolean(ownedCards[c.id])).length;
+  const lockedCount = allCards.length - ownedCount;
+
+  const filtered = allCards.filter((c) => {
+    if (catFilter !== 'ALL' && c.category !== catFilter) return false;
+    if (rarityFilter !== 'ALL' && c.rarity !== rarityFilter) return false;
+    const isOwned = Boolean(ownedCards[c.id]);
+    if (ownershipFilter === 'OWNED' && !isOwned) return false;
+    if (ownershipFilter === 'LOCKED' && isOwned) return false;
+    return true;
+  });
+
+  const groupedByRarity = RARITY_ORDER.map((rar) => {
+    const cardsInTier = filtered
+      .filter((c) => c.rarity === rar)
+      .sort((a, b) => {
+        const aOwned = ownedCards[a.id] ? 1 : 0;
+        const bOwned = ownedCards[b.id] ? 1 : 0;
+        if (aOwned !== bOwned) return bOwned - aOwned;
+        return a.id.localeCompare(b.id);
+      });
+    const totalInTier = allCards.filter((c) => c.rarity === rar);
+    const ownedInTier = totalInTier.filter((c) => Boolean(ownedCards[c.id])).length;
+    return {
+      rarity: rar,
+      meta: RARITY_META[rar],
+      cards: cardsInTier,
+      ownedInTier,
+      totalInTier: totalInTier.length,
+    };
+  }).filter((g) => g.cards.length > 0);
+
   const detailCard = detailCardId ? CARDS_BY_ID.get(detailCardId) ?? null : null;
-  const detailOwned = detailCardId ? ownedCards[detailCardId] : undefined;
+
+  const resetFilters = () => {
+    setCatFilter('ALL');
+    setOwnershipFilter('ALL');
+    setRarityFilter('ALL');
+  };
 
   return (
-    <div className="space-y-3 pb-4">
+    <div className="space-y-3 pb-4" data-testid="cards-screen">
       <SubScreenHeader
-        title={`Kho thẻ (${Object.keys(ownedCards).length}/36)`}
+        title={`Kho thẻ (${ownedCount}/${allCards.length})`}
         fallback="U04_HUB"
         rightSlot={
-          <button type="button" onClick={() => navigate('U20_DECK_BUILDER')} className="min-h-[40px] rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950">
+          <button type="button" onClick={() => navigate('U20_DECK_BUILDER')} className="min-h-[44px] rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950">
             Bộ bài (12)
           </button>
         }
@@ -65,90 +118,171 @@ export function CardsScreen() {
         <span className="font-bold text-cyan-300">Mảnh thẻ: {wallet.cardFragments}</span>
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+      {/* Ownership status filter */}
+      <div className="grid grid-cols-3 gap-1.5 text-[11px]" role="group" aria-label="Lọc theo trạng thái sở hữu">
+        {[
+          { k: 'ALL' as const, l: `Tất cả (${allCards.length})` },
+          { k: 'OWNED' as const, l: `Đã có (${ownedCount})` },
+          { k: 'LOCKED' as const, l: `Chưa có (${lockedCount})` },
+        ].map((o) => (
+          <button
+            key={o.k}
+            type="button"
+            onClick={() => setOwnershipFilter(o.k)}
+            aria-pressed={ownershipFilter === o.k}
+            className={`min-h-[44px] rounded-xl px-2 font-bold ${ownershipFilter === o.k ? 'rpg-btn-primary' : 'rpg-btn-secondary'}`}
+          >
+            {o.l}
+          </button>
+        ))}
+      </div>
+
+      {/* Category filter (wrap-safe) */}
+      <div className="flex flex-wrap gap-1.5 text-[11px]" role="group" aria-label="Lọc loại thẻ" data-testid="card-category-filters">
         {[
           { k: 'ALL', l: 'Tất cả' },
           { k: 'T', l: 'Tấn công' },
           { k: 'P', l: 'Phòng thủ' },
           { k: 'H', l: 'Hồi phục' },
           { k: 'S', l: 'Hỗ trợ' },
+          { k: 'K', l: 'Đặc biệt' },
         ].map((t) => (
           <button
             key={t.k}
             type="button"
             onClick={() => setCatFilter(t.k)}
-            className={`min-h-[38px] shrink-0 rounded-xl px-3 font-bold ${catFilter === t.k ? 'rpg-btn-primary' : 'rpg-btn-secondary'}`}
+            aria-pressed={catFilter === t.k}
+            className={`rpg-filter-chip inline-flex items-center gap-1.5 px-3 font-bold ${catFilter === t.k ? 'rpg-filter-chip--active' : ''}`}
           >
-            {t.l}
+            {t.k !== 'ALL' && <span className={`rpg-cat-dot rpg-cat-dot--${t.k}`} aria-hidden="true" />}
+            <span>{t.l}</span>
           </button>
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        {filtered.map((c) => {
-          const owned = ownedCards[c.id];
+      {/* Rarity filter */}
+      <div className="flex flex-wrap gap-1.5 text-[11px]" role="group" aria-label="Lọc theo cấp bậc">
+        <button
+          type="button"
+          onClick={() => setRarityFilter('ALL')}
+          aria-pressed={rarityFilter === 'ALL'}
+          className={`rpg-filter-chip rpg-filter-chip--compact px-2.5 font-bold ${rarityFilter === 'ALL' ? 'rpg-filter-chip--active' : ''}`}
+        >
+          Mọi bậc
+        </button>
+        {RARITY_ORDER.map((rar) => {
+          const meta = RARITY_META[rar];
           return (
             <button
-              key={c.id}
+              key={rar}
               type="button"
-              onClick={() => setDetailCardId(c.id)}
-              className={`rounded-xl border p-2.5 text-left ${owned ? 'border-slate-700 bg-slate-900/90' : 'border-slate-800 bg-slate-950/85 opacity-70'}`}
+              onClick={() => setRarityFilter(rar)}
+              aria-pressed={rarityFilter === rar}
+              className={`rpg-filter-chip rpg-filter-chip--compact inline-flex items-center gap-1.5 px-2.5 font-bold ${rarityFilter === rar ? 'rpg-filter-chip--active' : ''}`}
             >
-              <div className="flex items-center gap-2">
-                <img src={c.artPath} alt={c.name} className="h-11 w-11 shrink-0 rounded-lg object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-bold text-white">{c.name}</div>
-                  <div className="text-[11px] text-amber-300">{c.costNl} NL · {CATEGORY_LABELS[c.category] ?? c.category}</div>
-                  <div className="text-[10px] font-semibold text-emerald-300">{owned ? `Lv.${owned.level}/5` : 'Chưa mở khóa'}</div>
-                </div>
-              </div>
+              <span className={`rpg-rarity-dot rpg-rarity-dot--${meta.key}`} aria-hidden="true" />
+              <span>{meta.shortLabel}</span>
             </button>
           );
         })}
       </div>
 
-      <GameBottomSheet open={detailCard !== null} onClose={() => setDetailCardId(null)} title={detailCard?.name ?? 'Chi tiết thẻ'}>
-        {detailCard && (
-          <div className="space-y-3 text-xs">
-            <div className="flex items-center gap-3 rounded-xl bg-slate-900/90 p-3">
-              <img src={detailCard.artPath} alt={detailCard.name} className="h-16 w-16 shrink-0 rounded-xl object-cover" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-extrabold text-white">{detailCard.name}</div>
-                <div className="text-amber-300">{detailCard.costNl} NL · Hồi {detailCard.cooldown} vòng · {CATEGORY_LABELS[detailCard.category] ?? detailCard.category}</div>
-                <div className="mt-1 text-slate-300">{detailOwned ? `Cấp hiện tại: Lv.${detailOwned.level}/5` : 'Chưa sở hữu'}</div>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-700 bg-slate-900/75 p-3 text-slate-200">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Hiệu ứng kỹ năng</div>
-              <p className="mt-1">{detailCard.effectDesc}</p>
-            </div>
-
-            {detailOwned && detailOwned.level < 5 && (() => {
-              const rar = RANK_MAP[detailCard.rarity] ?? 1;
-              const costG = 180 * detailOwned.level * rar;
-              const costFrag = 2 * detailOwned.level;
-              const canUpgrade = wallet.goldG >= costG && wallet.cardFragments >= costFrag;
-              return (
-                <div className="space-y-2">
-                  <div className="flex justify-between rounded-xl bg-slate-900/90 px-3 py-2 text-[11px]">
-                    <span className={wallet.goldG >= costG ? 'text-emerald-300' : 'text-rose-300'}>Cần {costG} G (Có {wallet.goldG})</span>
-                    <span className={wallet.cardFragments >= costFrag ? 'text-emerald-300' : 'text-rose-300'}>Cần {costFrag} mảnh (Có {wallet.cardFragments})</span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!canUpgrade}
-                    onClick={() => upgradeCard(detailCard.id)}
-                    className="rpg-btn-primary min-h-[46px] w-full text-xs disabled:opacity-45"
-                  >
-                    Nâng cấp Lv.{detailOwned.level + 1} ({costG} G + {costFrag} mảnh)
-                  </button>
+      {/* Grouped by Rarity Tier */}
+      {groupedByRarity.length === 0 ? (
+        <div className="rpg-panel flex flex-col items-center justify-center gap-2 p-4 text-center text-xs text-slate-300">
+          <span>Không có thẻ nào khớp bộ lọc hiện tại.</span>
+          <button type="button" onClick={resetFilters} className="rpg-btn-primary min-h-[44px] px-4 text-xs">
+            Đặt lại bộ lọc
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {groupedByRarity.map((group) => (
+            <section key={group.rarity} className="space-y-2" aria-label={group.meta.tierTitle}>
+              <div className={`rpg-tier-header rpg-tier-header--${group.meta.key} flex items-center justify-between px-2.5 py-1.5`}>
+                <div className="flex items-center gap-2">
+                  <span className={`rpg-rarity-dot rpg-rarity-dot--${group.meta.key}`} aria-hidden="true" />
+                  <span className="text-xs font-extrabold text-slate-100">{group.meta.tierTitle}</span>
                 </div>
-              );
-            })()}
-          </div>
-        )}
-      </GameBottomSheet>
+                <span className="text-[11px] font-bold text-slate-300">
+                  {group.ownedInTier}/{group.totalInTier} đã có
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {group.cards.map((c) => {
+                  const owned = ownedCards[c.id];
+                  const rarMeta = RARITY_META[c.rarity] ?? RARITY_META.WHITE;
+                  const catLabel = CATEGORY_LABELS[c.category] ?? c.category;
+                  const lockText = c.unlockStage > 0 ? `Chưa có · Ải ${c.unlockStage}` : 'Chưa có';
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={`Xem thẻ ${c.name} (${rarMeta.shortLabel}, ${catLabel}, ${owned ? `Đã có Lv.${owned.level}` : lockText})`}
+                      data-card-id={c.id}
+                      onClick={() => setDetailCardId(c.id)}
+                      className={`rpg-card-tile flex flex-col justify-between p-2.5 text-left ${
+                        owned ? `rpg-card-tile--owned rpg-rarity-${rarMeta.key}` : 'rpg-card-tile--locked'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-start gap-2">
+                          <div className={`rpg-card-thumb relative shrink-0 ${owned ? `rpg-card-thumb--${rarMeta.key}` : 'rpg-card-thumb--locked'}`}>
+                            <img
+                              src={c.artPath}
+                              alt=""
+                              width={48}
+                              height={48}
+                              className="h-12 w-12 rounded-lg object-cover"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            />
+                            <span className="rpg-card-nl-badge">{c.costNl} NL</span>
+                            {!owned && (
+                              <span className="rpg-card-lock-overlay" aria-hidden="true">
+                                <IconLock size={14} />
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className={`min-w-0 text-xs font-extrabold ${owned ? 'text-white' : 'text-slate-300'}`}>
+                              {c.name}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <span className={`rpg-cat-pill rpg-cat-pill--${c.category}`}>{catLabel}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className={`mt-2 line-clamp-2 text-[11px] leading-tight ${owned ? 'text-slate-200' : 'text-slate-400'}`}>
+                          {describeCardEffects(c, owned?.level ?? 1).map((effect) => `${effect.label}: ${effect.value}`).join(' · ')}
+                        </p>
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between gap-1 pt-1">
+                        {owned ? (
+                          <span className="rpg-status-pill--owned">Đã có · Lv.{owned.level}/5</span>
+                        ) : (
+                          <span className="rpg-status-pill--locked inline-flex items-center gap-1">
+                            <IconLock size={11} />
+                            <span>{lockText}</span>
+                          </span>
+                        )}
+                        {c.commanderOnly && (
+                          <span className="text-[9px] font-extrabold text-amber-300">Chỉ huy</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <CardInspectorSheet card={detailCard} onClose={() => setDetailCardId(null)} />
     </div>
   );
 }
@@ -172,9 +306,16 @@ export function DeckBuilderScreen() {
     if (c?.category === 'P' || c?.category === 'H') phCount++;
   }
   const deckValid = selected.length === 12 && tCount >= 3 && phCount >= 2;
+  const cardGroups = Object.entries(CATEGORY_LABELS).map(([category, label]) => ({
+    category,
+    label,
+    cards: GAME_CATALOG.cards.cards
+      .filter((card) => ownedCards[card.id] && card.category === category)
+      .sort((a, b) => (RANK_MAP[b.rarity] ?? 0) - (RANK_MAP[a.rarity] ?? 0) || a.id.localeCompare(b.id)),
+  })).filter((group) => group.cards.length > 0);
 
   return (
-    <div className="space-y-3 pb-4" data-testid="deck-builder-screen">
+    <div className="rpg-deck-builder space-y-3" data-testid="deck-builder-screen">
       <SubScreenHeader
         title="Xây bộ bài"
         fallback="U18_CARDS"
@@ -187,29 +328,53 @@ export function DeckBuilderScreen() {
         <span className={phCount >= 2 ? 'text-emerald-300' : 'text-rose-300'}>Thủ/Hồi: {phCount}/2+</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        {Object.keys(ownedCards).map((id) => {
-          const c = CARDS_BY_ID.get(id);
+      <div className="space-y-3 text-xs">
+        {cardGroups.map((group) => (
+          <section key={group.category} aria-label={group.label} data-deck-category={group.category}>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-amber-300">{group.label}</h3>
+              <span className="text-[11px] text-slate-300">Đã chọn {group.cards.filter((card) => selected.includes(card.id)).length}/{group.cards.length}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+        {group.cards.map((c) => {
+          const id = c.id;
           const on = selected.includes(id);
+          const rarMeta = RARITY_META[c?.rarity ?? 'WHITE'] ?? RARITY_META.WHITE;
           return (
             <button
               key={id}
               type="button"
+              aria-pressed={on}
+              data-card-id={id}
+              data-rarity-rank={RANK_MAP[c.rarity]}
               onClick={() => toggle(id)}
-              className={`flex min-h-[58px] items-center gap-2 rounded-xl border p-2 text-left ${on ? 'border-emerald-400 bg-emerald-950/60' : 'border-slate-800 bg-slate-900/90'}`}
+              className={`flex min-h-[58px] flex-col gap-2 rounded-xl border p-2 text-left ${on ? 'border-emerald-400 bg-emerald-950/60' : `rpg-card-tile--owned rpg-rarity-${rarMeta.key}`}`}
             >
+              <div className="flex w-full min-w-0 items-center gap-2">
               {c?.artPath && (
                 <img src={c.artPath} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
               )}
               <div className="min-w-0 flex-1">
-                <div className="truncate font-bold text-slate-100">{c?.name ?? id}</div>
-                <div className="text-[10px] text-amber-300">{c?.costNl ?? 1} NL · {CATEGORY_LABELS[c?.category ?? 'T'] ?? c?.category}</div>
+                <div className="min-w-0 font-bold text-slate-100">{c?.name ?? id}</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
+                  <span className="font-bold text-amber-300">{c?.costNl ?? 1} NL</span>
+                  <span className={`rpg-rarity-pill rpg-rarity-pill--${rarMeta.key}`}>{rarMeta.shortLabel}</span>
+                  {c.commanderOnly && <span className="text-amber-300">Chỉ huy</span>}
+                </div>
+              </div>
+              </div>
+              <div className="w-full text-[11px] leading-relaxed text-slate-200" data-testid="deck-card-effect">
+                {deckCardEffectLines(c, ownedCards[id].level).map((line) => <div key={line}>{line}</div>)}
               </div>
             </button>
           );
         })}
+            </div>
+          </section>
+        ))}
       </div>
 
+      <div className="rpg-deck-save-overlay" data-testid="deck-save-overlay">
       {savedMsg && (
         <div className="rounded-xl bg-emerald-950/75 px-3 py-2 text-center text-xs font-bold text-emerald-300">
           ✓ Đã lưu Bộ bài {activeDeckIndex}
@@ -226,6 +391,7 @@ export function DeckBuilderScreen() {
       >
         {deckValid ? `Lưu Bộ bài ${activeDeckIndex}` : 'Cần đủ 12 thẻ (≥3 Tấn công, ≥2 Thủ/Hồi)'}
       </button>
+      </div>
     </div>
   );
 }
@@ -254,7 +420,7 @@ export function EquipmentScreen() {
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <img src={item.iconPath} alt={item.name} className="h-11 w-11 shrink-0 rounded-lg bg-slate-950 object-contain" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-bold text-white">{item.name}</div>
+                  <div className="min-w-0 font-bold text-white">{item.name}</div>
                   <div className="text-[11px] text-slate-300">
                     {SLOT_LABELS[item.slot] ?? item.slot} (+{(rateBp / 100).toFixed(1)}% {item.statKey}) · Bộ {SET_LABELS[item.setId] ?? item.setId}
                     {owned ? ` · ${rar?.name} Lv.${owned.level}` : ''}

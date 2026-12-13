@@ -1,0 +1,160 @@
+{
+  "finalChecks": [
+    {
+      "size": {
+        "width": 320,
+        "height": 500
+      },
+      "dialog": [
+        {
+          "height": 388,
+          "width": 286
+        }
+      ],
+      "icons": 7,
+      "overflow": []
+    },
+    {
+      "size": {
+        "width": 375,
+        "height": 812
+      },
+      "dialog": [
+        {
+          "height": 558,
+          "width": 341
+        }
+      ],
+      "icons": 7,
+      "overflow": []
+    },
+    {
+      "size": {
+        "width": 430,
+        "height": 800
+      },
+      "dialog": [
+        {
+          "height": 558,
+          "width": 348
+        }
+      ],
+      "icons": 7,
+      "overflow": []
+    }
+  ],
+  "buttonChecks": [
+    {
+      "label": "Xem thẻ Đá trước (Trắng, Tấn công, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Đá vòng cầu (Trắng, Tấn công, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Đấm thẳng (Trắng, Tấn công, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Thủ thế (Trắng, Phòng thủ, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Hồi sức (Trắng, Hồi phục, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Bước lướt (Trắng, Hỗ trợ, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Đỡ thấp (Trắng, Phòng thủ, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Đá ngang (Lục, Tấn công, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Phản đòn (Lục, Phòng thủ, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Tập trung (Lục, Hỗ trợ, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Tiếp sức (Lục, Hồi phục, Đã có Lv.1)",
+      "count": 1
+    },
+    {
+      "label": "Xem thẻ Khích lệ (Lục, Hỗ trợ, Đã có Lv.1)",
+      "count": 1
+    }
+  ],
+  "navigationChecks": [
+    {
+      "sourceName": "Nhiệm vụ ngày",
+      "heading": "heading \"NHIỆM VỤ VÕ ĐẠO\" [level=2]",
+      "overflow": [
+        {
+          "cls": "flex min-w-0 items-center gap-2 text-left",
+          "tag": "BUTTON"
+        },
+        {
+          "cls": "min-w-0 leading-tight",
+          "tag": "DIV"
+        },
+        {
+          "cls": "truncate text-sm font-extrabold text-white",
+          "tag": "DIV"
+        },
+        {
+          "cls": "truncate text-sm font-extrabold text-white",
+          "tag": "DIV"
+        },
+        {
+          "cls": "truncate text-sm font-extrabold text-white",
+          "tag": "DIV"
+        },
+        {
+          "cls": "truncate text-sm font-extrabold text-white",
+          "tag": "DIV"
+        }
+      ]
+    },
+    {
+      "sourceName": "Chiến dịch",
+      "heading": "heading \"CHIẾN DỊCH\" [level=2]",
+      "overflow": []
+    },
+    {
+      "sourceName": "Boss tháng",
+      "heading": "heading \"Boss Tháng 12\" [level=2]",
+      "overflow": []
+    },
+    {
+      "sourceName": "Thử thách tuần",
+      "heading": "heading \"Thử thách Tuần\" [level=2]",
+      "overflow": []
+    },
+    {
+      "sourceName": "Tháp thử thách",
+      "heading": "heading \"Tháp Thử Thách (10 Tầng)\" [level=2]",
+      "overflow": []
+    },
+    {
+      "sourceName": "Thành tựu",
+      "heading": "heading \"Thành tựu (0/28)\" [level=2]",
+      "overflow": []
+    },
+    {
+      "sourceName": "Cửa hàng",
+      "heading": "heading \"Cửa hàng Võ đường\" [level=2]",
+      "overflow": []
+    }
+  ],
+  "missionOverflow": [],
+  "popupOutsideClickCloses": true
+}

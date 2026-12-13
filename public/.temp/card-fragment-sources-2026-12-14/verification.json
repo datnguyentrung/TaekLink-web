@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "size": {
+        "width": 320,
+        "height": 500
+      },
+      "overflow": []
+    },
+    {
+      "size": {
+        "width": 375,
+        "height": 812
+      },
+      "overflow": []
+    },
+    {
+      "size": {
+        "width": 430,
+        "height": 800
+      },
+      "overflow": []
+    }
+  ],
+  "outsideClickCloses": true,
+  "escapeCloses": true,
+  "missionsNavigation": true,
+  "shopNavigation": true
+}

@@ -1,0 +1,182 @@
+[
+  {
+    "label": "Xem thẻ Đá trước (Trắng, Tấn công, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Đá vòng cầu (Trắng, Tấn công, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Đấm thẳng (Trắng, Tấn công, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Thủ thế (Trắng, Phòng thủ, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Hồi sức (Trắng, Hồi phục, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Bước lướt (Trắng, Hỗ trợ, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Đỡ thấp (Trắng, Phòng thủ, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Đá ngang (Lục, Tấn công, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Phản đòn (Lục, Phòng thủ, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Tập trung (Lục, Hỗ trợ, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Tiếp sức (Lục, Hồi phục, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Khích lệ (Lục, Hỗ trợ, Đã có Lv.1)",
+    "sourceButtonCount": 1,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Liên hoàn cước (Lam, Tấn công, Chưa có · Ải 3)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Xuyên giáp (Lam, Tấn công, Chưa có · Ải 3)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Hộ thể (Lam, Phòng thủ, Chưa có · Ải 3)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Thanh tâm (Lam, Hồi phục, Chưa có · Ải 3)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Bẻ nhịp (Lam, Đặc biệt, Chưa có · Ải 3)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Vân bộ (Lam, Hỗ trợ, Chưa có · Ải 3)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Lôi cước (Tím, Tấn công, Chưa có · Ải 10)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Thiết bích (Tím, Phòng thủ, Chưa có · Ải 10)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Mộc hồi (Tím, Hồi phục, Chưa có · Ải 10)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Tĩnh tâm (Tím, Hỗ trợ, Chưa có · Ải 10)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Khóa nhịp (Tím, Đặc biệt, Chưa có · Ải 10)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Phá khiên (Tím, Tấn công, Chưa có · Ải 10)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Hỏa luân (Cam, Tấn công, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Long hộ (Cam, Phòng thủ, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Hồi xuân (Cam, Hồi phục, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Lôi trận (Cam, Đặc biệt, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Nguyệt ảnh (Hồng, Hỗ trợ, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Băng tâm (Hồng, Phòng thủ, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Phượng vũ (Hồng, Tấn công, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Tinh quang (Hồng, Hồi phục, Chưa có · Ải 20)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Long quyền (Đỏ, Tấn công, Chưa có · Ải 30)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Thiên hộ (Đỏ, Phòng thủ, Chưa có · Ải 30)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Hợp nhất (Đỏ, Hỗ trợ, Chưa có · Ải 30)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  },
+  {
+    "label": "Xem thẻ Bình minh (Đỏ, Hồi phục, Chưa có · Ải 30)",
+    "sourceButtonCount": 0,
+    "overflow": []
+  }
+]

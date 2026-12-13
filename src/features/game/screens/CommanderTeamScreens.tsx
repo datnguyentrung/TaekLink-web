@@ -3,6 +3,7 @@ import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } fro
 import { FRIENDLY_PASSIVE_BY_KEY, ROLE_META } from '../assets/scene-registry';
 import { GAME_CATALOG } from '../catalog';
 import { SubScreenHeader } from '../components/SubScreenHeader';
+import { XP_SOURCES, resolveAccountProgression } from '../progression/account-level';
 import { useGameStore } from '../state/useGameStore';
 import type { AxisKey } from '../contracts/game.types';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
@@ -19,6 +20,7 @@ const AXIS_LABELS: Record<AxisKey, string> = {
 
 export function CommanderScreen() {
   const { profile, radarScores, navigate } = useGameStore();
+  const prog = resolveAccountProgression(profile.accountXp);
   const data = (Object.keys(AXIS_LABELS) as AxisKey[]).map((k) => ({
     axis: AXIS_LABELS[k],
     value: radarScores[k].confirmedScoreB ?? 20,
@@ -27,16 +29,73 @@ export function CommanderScreen() {
 
   return (
     <div className="space-y-3" data-testid="commander-screen">
-      <div className="flex items-center gap-3 rounded-2xl border border-slate-700 bg-slate-800/70 p-3">
-        <img
-          src={`/character/${profile.visualId === 'P01' ? 'p01_commander_male' : 'p02_commander_female'}/character.png`}
-          alt={profile.visualId}
-          className="h-16 w-16 rounded-xl bg-slate-900 object-contain"
-        />
-        <div>
-          <h2 className="text-base font-extrabold">Chỉ huy Võ đường</h2>
-          <p className="text-xs text-slate-300">Cấp tài khoản: {profile.accountLevel} · XP: {profile.accountXp}</p>
-          <p className="text-[11px] text-amber-300">Biểu đồ phản ánh năng lực thật (các mục chưa đo dùng mức cơ bản 20).</p>
+      <div className="rounded-2xl border border-slate-700 bg-slate-800/70 p-3 space-y-2.5">
+        <div className="flex items-center gap-3">
+          <img
+            src={`/character/${profile.visualId === 'P01' ? 'p01_commander_male' : 'p02_commander_female'}/character.png`}
+            alt={profile.visualId}
+            className="h-16 w-16 shrink-0 rounded-xl bg-slate-900 object-contain"
+          />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="text-base font-extrabold">Chỉ huy Võ đường</h2>
+              {prog.activeTitle && (
+                <span className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                  {prog.activeTitle}
+                </span>
+              )}
+            </div>
+            <p className="text-xs font-bold text-amber-200">
+              {prog.isMaxLevel
+                ? `Lv.${prog.level} · Đạt cấp tối đa (MAX)`
+                : `Lv.${prog.level} · ${prog.xpInLevel}/${prog.xpForNextLevel} XP`}
+            </p>
+            <div className="rpg-xp-bar-track">
+              <div className="rpg-xp-bar-fill" style={{ width: `${prog.progressPct}%` }} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-300">
+              <span>Tổng tích lũy: {prog.totalXp} XP</span>
+              {prog.nextTitleMilestone && (
+                <span className="text-amber-300">
+                  Mốc kế tiếp: Lv.{prog.nextTitleMilestone.level} · {prog.nextTitleMilestone.title}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <p className="text-[11px] text-amber-300">Biểu đồ phản ánh năng lực thật (các mục chưa đo dùng mức cơ bản 20).</p>
+      </div>
+
+      <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-3 space-y-2">
+        <h3 className="text-xs font-extrabold uppercase tracking-wide text-amber-300">
+          Cách tăng Kinh nghiệm (XP)
+        </h3>
+        <div className="space-y-2">
+          {XP_SOURCES.map((src) => (
+            <div
+              key={src.id}
+              className="flex flex-col gap-1.5 rounded-xl border border-slate-800 bg-slate-800/60 p-2.5 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <span className="font-bold text-slate-100">{src.title}</span>
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
+                  {src.rewardLabel}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300">{src.description}</p>
+              {src.targetScreen && src.actionLabel && (
+                <div className="pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate(src.targetScreen!)}
+                    className="inline-flex min-h-[36px] items-center rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/25"
+                  >
+                    {src.actionLabel}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       </div>
 

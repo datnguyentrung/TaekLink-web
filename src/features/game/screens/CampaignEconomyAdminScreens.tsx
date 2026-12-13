@@ -4,8 +4,10 @@ import { GAME_CATALOG } from '../catalog';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { SubScreenHeader } from '../components/SubScreenHeader';
 import { useGameStore } from '../state/useGameStore';
+import { currentWeeklyChallenge, eligibleFragmentAchievements, rewardPeriods, towerProgress } from '../state/fragment-rewards';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
 import { IconLock, IconStar } from '../ui/GameIcons';
+import { useGameImmersive } from '../immersive/useGameImmersive';
 
 const LIMIT_LABELS: Record<string, string> = {
   '1/DAY': '1 lần/ngày',
@@ -440,7 +442,9 @@ export function MonthlyBossScreen() {
 }
 
 export function AchievementsScreen() {
-  const { unlockedAchievements } = useGameStore();
+  const state = useGameStore();
+  const { unlockedAchievements, claimFragmentAchievement } = state;
+  const eligible = eligibleFragmentAchievements(state);
   return (
     <div className="space-y-2 pb-4">
       <SubScreenHeader title={`Thành tựu (${unlockedAchievements.length}/28)`} fallback="U04_HUB" />
@@ -455,9 +459,9 @@ export function AchievementsScreen() {
                 {a.rewardG > 0 ? `+${a.rewardG} G ` : ''}{a.rewardFragments > 0 ? `+${a.rewardFragments} mảnh ` : ''}{a.title ? `· Danh hiệu: ${a.title}` : ''}
               </div>
             </div>
-            <span className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold ${done ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-300'}`}>
+            {!done && eligible.includes(a.id) ? <button type="button" className="rpg-btn-primary min-h-[44px] shrink-0 px-3 text-xs" onClick={() => claimFragmentAchievement(a.id)}>Nhận</button> : <span className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold ${done ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-300'}`}>
               {done ? 'Đạt' : 'Chưa đạt'}
-            </span>
+            </span>}
           </div>
         );
       })}
@@ -466,9 +470,9 @@ export function AchievementsScreen() {
 }
 
 export function EndgameScreen({ mode }: { mode: 'TOWER' | 'WEEKLY' | 'LEADERBOARD' | 'INBOX' }) {
-  const { towerFloorCleared, startBattle, inboxItems, claimInboxItem, profile } = useGameStore();
+  const { rewardClaimIds, stageStars, startBattle, inboxItems, claimInboxItem, profile } = useGameStore();
   if (mode === 'TOWER') {
-    const nextFloor = Math.min(10, towerFloorCleared + 1);
+    const nextFloor = Math.min(10, towerProgress(rewardClaimIds) + 1);
     const towerUnlocked = profile.highestStageCleared >= 30;
     return (
       <div className="space-y-3">
@@ -482,7 +486,7 @@ export function EndgameScreen({ mode }: { mode: 'TOWER' | 'WEEKLY' | 'LEADERBOAR
           <div key={fl.floor} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-800/60 p-3 text-xs">
             <div>
               <div className="font-bold">Tầng {fl.floor} · Chiến thuật {fl.aiPattern}</div>
-              <div className="text-slate-400">HP {fl.hp} · Thưởng {fl.rewardG} G</div>
+              <div className="text-slate-400">HP {fl.hp} · {rewardClaimIds.includes(`tower:${rewardPeriods().month}:${fl.floor}`) ? 'Đã nhận thưởng tháng này' : `Thưởng ${fl.rewardG} G${fl.rewardFragments ? ` + ${fl.rewardFragments} mảnh` : ''}`}</div>
             </div>
             <button type="button" disabled={fl.floor > nextFloor || !towerUnlocked} onClick={() => startBattle('TOWER', String(fl.floor), 'STANDARD')} className="min-h-[40px] rounded-xl bg-amber-500 px-3 font-bold text-slate-950 disabled:opacity-40">
               Đánh (10 ST)
@@ -496,16 +500,17 @@ export function EndgameScreen({ mode }: { mode: 'TOWER' | 'WEEKLY' | 'LEADERBOAR
     return (
       <div className="space-y-3 pb-4">
         <SubScreenHeader title="Thử thách Tuần" fallback="U04_HUB" />
-        <p className="text-[11px] text-slate-300">Luật chơi đặc biệt mỗi tuần để thử sức tư duy chiến thuật (Mở cho mọi võ sinh, 10 ST/lượt).</p>
-        {GAME_CATALOG.endgame.weeklyChallenges.map((w, idx) => (
+        <p className="text-[11px] text-slate-300">Mở sau Ải 15. Thắng lần đầu tuần: 150 G + 3 mảnh. Đánh lại không có thưởng. 10 ST/lượt.</p>
+        {[currentWeeklyChallenge()].filter((w) => profile.highestStageCleared >= 15 && w.suggestedStages.some((stage) => stageStars[stage] !== undefined)).map((w) => (
           <div key={w.id} className="rounded-xl border border-slate-700 bg-slate-900/90 p-3 text-xs">
-            <div className="font-extrabold text-amber-300">Tuần {idx + 1} · {w.name}</div>
+            <div className="font-extrabold text-amber-300">Luật tuần này · {w.name}</div>
             <div className="mt-1 text-slate-200">{w.rule.replace(/Shield/g, 'Khiên').replace(/NL/g, 'Năng lượng').replace(/random/g, 'ngẫu nhiên')}</div>
             <button type="button" onClick={() => startBattle('WEEKLY', w.id, 'STANDARD')} className="mt-2.5 min-h-[44px] w-full rounded-xl bg-emerald-500 px-3 font-bold text-slate-950">
-              Tham gia (10 ST)
+              {rewardClaimIds.includes(`weekly:${rewardPeriods().week}`) ? 'Đã nhận thưởng · Đánh lại (10 ST)' : 'Tham gia (10 ST)'}
             </button>
           </div>
         ))}
+        {(profile.highestStageCleared < 15 || !currentWeeklyChallenge().suggestedStages.some((stage) => stageStars[stage] !== undefined)) && <p className="text-xs text-amber-200">Cần vượt Ải 15 và ít nhất một ải gợi ý: {currentWeeklyChallenge().suggestedStages.join(', ')}.</p>}
       </div>
     );
   }
@@ -591,6 +596,7 @@ export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTI
   }
 
   if (mode === 'SETTINGS') {
+    const { capabilities, isFullscreen, toolbarState, toggleFullscreen } = useGameImmersive();
     const TIER_LABELS: Record<'HIGH' | 'NORMAL' | 'LOW' | 'STATIC', string> = {
       HIGH: 'Cao',
       NORMAL: 'Chuẩn',
@@ -621,6 +627,31 @@ export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTI
             <p className="mt-1.5 text-[11px] text-slate-400">
               Chọn &ldquo;Nhẹ&rdquo; hoặc &ldquo;Tĩnh&rdquo; để tiết kiệm pin và mượt hơn trên máy cấu hình thấp.
             </p>
+          </div>
+          <div className="border-t border-slate-800 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-bold text-slate-100">Hiển thị toàn màn hình</div>
+                <div className="text-[11px] text-slate-400">
+                  {capabilities.supportsFullscreen
+                    ? isFullscreen
+                      ? 'Đang bật chế độ toàn màn hình.'
+                      : 'Có thể bật toàn màn hình trên trình duyệt này.'
+                    : capabilities.isIOSWebKit
+                      ? `Vuốt nhẹ màn hình để thu gọn thanh Safari (${toolbarState === 'COLLAPSED' ? 'đã thu gọn' : 'tự động thích ứng'}).`
+                      : 'Tự động thích ứng theo khung nhìn trình duyệt.'}
+                </div>
+              </div>
+              {capabilities.supportsFullscreen && (
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  className="rpg-btn-secondary min-h-[44px] shrink-0 px-3 text-xs"
+                >
+                  {isFullscreen ? 'Thoát' : 'Bật'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
         <button type="button" onClick={() => navigate('U44_PLAYTIME_LIMIT')} className="min-h-[44px] w-full rounded-xl bg-slate-800 text-xs font-bold">

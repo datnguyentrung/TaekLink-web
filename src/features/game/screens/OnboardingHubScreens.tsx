@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import { gameAudio } from '../audio/GameAudioDirector';
 import { GAME_CATALOG } from '../catalog';
 import { useGameStore } from '../state/useGameStore';
 import {
@@ -96,11 +98,106 @@ export function TutorialScreen() {
   );
 }
 
+const LOBBY_SHOWCASE_CLIPS = [
+  { prefix: 'front_kick', count: 5, cue: 'HIT_LIGHT', line: 'Hây da!' },
+  { prefix: 'round_kick', count: 5, cue: 'SLASH', line: 'Sẵn sàng ra trận!' },
+  { prefix: 'power_up', count: 4, cue: 'ACHIEVEMENT', line: 'Khí thế dâng trào!' },
+  { prefix: 'cheer', count: 4, cue: 'UI_SELECT', line: 'Tập luyện mỗi ngày!' },
+  { prefix: 'victory', count: 4, cue: 'ACHIEVEMENT', line: 'Quyết thắng!' },
+  { prefix: 'combo', count: 5, cue: 'HIT_LIGHT', line: 'Liên hoàn cước!' },
+] as const;
+
+const LOBBY_IDLE_FLOURISHES = [
+  { prefix: 'enter_guard', count: 4 },
+  { prefix: 'cheer', count: 4 },
+] as const;
+
+const DOJO_EMBERS = [
+  { left: '16%', delay: '0s', duration: '4.6s' },
+  { left: '30%', delay: '1.1s', duration: '5.2s' },
+  { left: '52%', delay: '0.5s', duration: '4.2s' },
+  { left: '68%', delay: '1.8s', duration: '5.0s' },
+  { left: '84%', delay: '0.8s', duration: '4.4s' },
+];
+
 export function GameHubScreen() {
-  const { profile, dailyPoints, navigate } = useGameStore();
+  const { profile, dailyPoints, reducedMotion, qualityTier, navigate } = useGameStore();
   const nextStage = Math.min(30, profile.highestStageCleared + 1);
   const stInfo = GAME_CATALOG.campaign.stages.find((s) => s.stageNumber === nextStage);
-  const cmdImg = `/character/${profile.visualId === 'P02' ? 'p02_commander_female' : 'p01_commander_male'}/character.png`;
+  const charDir = profile.visualId === 'P02' ? 'p02_commander_female' : 'p01_commander_male';
+  const fallbackImg = `/character/${charDir}/character.png`;
+
+  const animateEnabled = !reducedMotion && qualityTier !== 'STATIC';
+  const [activeClip, setActiveClip] = useState<{ prefix: string; count: number; isIdle: boolean }>({
+    prefix: 'rowle',
+    count: 4,
+    isIdle: true,
+  });
+  const [frameIdx, setFrameIdx] = useState(1);
+  const [imgFallback, setImgFallback] = useState(false);
+  const [speechLine, setSpeechLine] = useState<string | null>(null);
+  const speechTimerRef = useRef<number>(0);
+
+  // Reset fallback when character changes
+  useEffect(() => {
+    setImgFallback(false);
+    setActiveClip({ prefix: 'rowle', count: 4, isIdle: true });
+    setFrameIdx(1);
+  }, [charDir]);
+
+  // Frame stepper for idle (240ms) and action showcase (110ms)
+  useEffect(() => {
+    if (!animateEnabled || imgFallback) return;
+    const intervalMs = activeClip.isIdle ? 240 : 110;
+    const timer = window.setInterval(() => {
+      setFrameIdx((prev) => {
+        if (prev >= activeClip.count) {
+          if (!activeClip.isIdle) {
+            setActiveClip({ prefix: 'rowle', count: 4, isIdle: true });
+          }
+          return 1;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [animateEnabled, imgFallback, activeClip]);
+
+  // Autonomous periodic flourish every ~8s when idle
+  useEffect(() => {
+    if (!animateEnabled || imgFallback) return;
+    const flourishTimer = window.setInterval(() => {
+      setActiveClip((cur) => {
+        if (!cur.isIdle) return cur;
+        const pick = LOBBY_IDLE_FLOURISHES[Math.floor(Math.random() * LOBBY_IDLE_FLOURISHES.length)];
+        setFrameIdx(1);
+        return { prefix: pick.prefix, count: pick.count, isIdle: false };
+      });
+    }, 8000);
+    return () => window.clearInterval(flourishTimer);
+  }, [animateEnabled, imgFallback]);
+
+  useEffect(() => {
+    return () => window.clearTimeout(speechTimerRef.current);
+  }, []);
+
+  const handleCommanderTap = () => {
+    gameAudio.unlockOnGesture();
+    const pick = LOBBY_SHOWCASE_CLIPS[Math.floor(Math.random() * LOBBY_SHOWCASE_CLIPS.length)];
+    gameAudio.playCue(pick.cue);
+    setSpeechLine(pick.line);
+    window.clearTimeout(speechTimerRef.current);
+    speechTimerRef.current = window.setTimeout(() => setSpeechLine(null), 1900);
+    if (animateEnabled && !imgFallback) {
+      setFrameIdx(1);
+      setActiveClip({ prefix: pick.prefix, count: pick.count, isIdle: false });
+    }
+  };
+
+  const cmdImg =
+    !animateEnabled || imgFallback
+      ? fallbackImg
+      : `/character/${charDir}/actions/${activeClip.prefix}(${Math.min(frameIdx, activeClip.count)}).svg`;
 
   return (
     <div className="rpg-hub-shell flex h-full flex-col justify-between px-2.5 pb-1.5 pt-1" data-testid="game-hub">
@@ -173,25 +270,61 @@ export function GameHubScreen() {
           ))}
         </div>
 
-        {/* Commander Standing Directly in Dojo Space */}
-        <div className="pointer-events-none relative mt-auto flex flex-col items-center justify-end pb-1">
-          <div
-            aria-hidden="true"
-            style={{
-              width: 92,
-              height: 18,
-              borderRadius: '9999px',
-              background: 'radial-gradient(ellipse at center, rgba(2,6,23,0.72) 0%, rgba(2,6,23,0) 72%)',
-              marginBottom: -10,
-            }}
-          />
-          <img
-            src={cmdImg}
-            alt="Chỉ huy"
-            className="object-contain"
-            style={{ height: 'clamp(72px, 16dvh, 140px)', width: 'auto' }}
-          />
-          <div className="rpg-pill mt-1 px-4 py-0.5 text-[11px] font-extrabold text-amber-200">
+        {/* Ambient Dojo Spirit Embers */}
+        {animateEnabled && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            {DOJO_EMBERS.map((e, i) => (
+              <span
+                key={i}
+                className="rpg-dojo-ember"
+                style={{ left: e.left, animationDelay: e.delay, animationDuration: e.duration }}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Commander Standing Directly in Dojo Space (Tap to Emote) */}
+        <div className="relative mt-auto flex min-h-0 w-full flex-1 flex-col items-center justify-end pb-1">
+          <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-end">
+            {speechLine && (
+              <div className="rpg-hero-bubble pointer-events-none z-20 mb-1" role="status">
+                {speechLine}
+              </div>
+            )}
+            <div
+              aria-hidden="true"
+              className={animateEnabled ? 'rpg-dojo-aura' : ''}
+              style={{
+                width: 132,
+                height: 22,
+                borderRadius: '9999px',
+                background: 'radial-gradient(ellipse at center, rgba(251,191,36,0.34) 0%, rgba(2,6,23,0.78) 55%, rgba(2,6,23,0) 78%)',
+                position: 'absolute',
+                bottom: 2,
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleCommanderTap}
+              aria-label="Chạm Chỉ huy để tương tác"
+              className="pointer-events-auto relative z-10 flex h-full w-full items-end justify-center bg-transparent"
+              style={{ maxWidth: '64%' }}
+            >
+              <img
+                src={cmdImg}
+                alt="Chỉ huy"
+                onError={() => setImgFallback(true)}
+                className="object-contain"
+                style={{
+                  height: 'clamp(110px, 24dvh, 190px)',
+                  maxHeight: 'calc(100% - 12px)',
+                  width: 'auto',
+                  filter: 'drop-shadow(0 10px 18px rgba(2, 6, 23, 0.72))',
+                }}
+              />
+            </button>
+          </div>
+          <div className="rpg-pill pointer-events-none relative z-10 mt-1 shrink-0 px-4 py-0.5 text-[11px] font-extrabold text-amber-200">
             Võ sinh · Lv.{profile.accountLevel}
           </div>
         </div>
@@ -233,7 +366,7 @@ export function GameHubScreen() {
               <button
                 type="button"
                 onClick={() => navigate('U27_BATTLE_PREP', { stageNumber: nextStage })}
-                className="rpg-btn-primary mt-1.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 text-sm"
+                className={`rpg-btn-primary mt-1.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 text-sm ${animateEnabled ? 'rpg-cta-shimmer' : ''}`}
               >
                 <IconSwords size={16} />
                 <span>CHIẾN ĐẤU</span>
