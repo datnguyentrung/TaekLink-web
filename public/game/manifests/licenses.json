@@ -1,0 +1,46 @@
+[
+  {
+    "licenseRef": "TAEKLINK_INTERNAL_ART",
+    "sourceUrl": "local://public/character",
+    "creator": "TaekLink",
+    "model": "Internal",
+    "termsVersion": "1.0",
+    "attribution": "TaekLink",
+    "reviewStatus": "APPROVED",
+    "reviewer": "TechLead",
+    "date": "2026-12-13"
+  },
+  {
+    "licenseRef": "KENNEY_CC0_1_0",
+    "sourceUrl": "https://kenney.nl",
+    "creator": "Kenney Vleugels",
+    "model": "CC0-1.0",
+    "termsVersion": "CC0-1.0",
+    "attribution": "None required",
+    "reviewStatus": "APPROVED",
+    "reviewer": "TechLead",
+    "date": "2026-12-13"
+  },
+  {
+    "licenseRef": "MIXKIT_STOCK_RESTRICTED",
+    "sourceUrl": "https://mixkit.co",
+    "creator": "Mixkit",
+    "model": "Stock Music Free License",
+    "termsVersion": "Mixkit",
+    "attribution": "N/A",
+    "reviewStatus": "RESTRICTED",
+    "reviewer": "TechLead",
+    "date": "2026-12-13"
+  },
+  {
+    "licenseRef": "PROCEDURAL_WEB_AUDIO",
+    "sourceUrl": "local://procedural",
+    "creator": "TaekLink Audio Engine",
+    "model": "Original WebAudio Synth",
+    "termsVersion": "1.0",
+    "attribution": "TaekLink",
+    "reviewStatus": "APPROVED",
+    "reviewer": "TechLead",
+    "date": "2026-12-13"
+  }
+]

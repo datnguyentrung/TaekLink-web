@@ -1,0 +1,132 @@
+[
+  {
+    "bundleId": "bundle_actor_P01",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "p01_atlas_0"
+    ],
+    "compressedBytes": 4034188,
+    "decodedTextureBytes": 16394352,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_P02",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "p02_atlas_0",
+      "p02_atlas_1"
+    ],
+    "compressedBytes": 5275984,
+    "decodedTextureBytes": 20300624,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H01",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h01_atlas_0",
+      "h01_atlas_1"
+    ],
+    "compressedBytes": 4303308,
+    "decodedTextureBytes": 17491532,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H02",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h02_atlas_0"
+    ],
+    "compressedBytes": 4230302,
+    "decodedTextureBytes": 16279376,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H03",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h03_atlas_0",
+      "h03_atlas_1"
+    ],
+    "compressedBytes": 4774690,
+    "decodedTextureBytes": 16732156,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H04",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h04_atlas_0",
+      "h04_atlas_1"
+    ],
+    "compressedBytes": 4440452,
+    "decodedTextureBytes": 17232132,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H05",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h05_atlas_0",
+      "h05_atlas_1"
+    ],
+    "compressedBytes": 4278362,
+    "decodedTextureBytes": 17101812,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H06",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h06_atlas_0",
+      "h06_atlas_1"
+    ],
+    "compressedBytes": 4776214,
+    "decodedTextureBytes": 16546436,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H07",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h07_atlas_0",
+      "h07_atlas_1"
+    ],
+    "compressedBytes": 4445502,
+    "decodedTextureBytes": 16827252,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H08",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h08_atlas_0",
+      "h08_atlas_1"
+    ],
+    "compressedBytes": 4548876,
+    "decodedTextureBytes": 18419136,
+    "qualityTier": "NORMAL"
+  },
+  {
+    "bundleId": "bundle_actor_H09",
+    "assetVersion": "v1",
+    "dependsOn": [],
+    "assets": [
+      "h09_atlas_0",
+      "h09_atlas_1"
+    ],
+    "compressedBytes": 4586940,
+    "decodedTextureBytes": 16374936,
+    "qualityTier": "NORMAL"
+  }
+]

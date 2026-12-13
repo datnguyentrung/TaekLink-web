@@ -17,7 +17,7 @@ import { TenantPathGate } from './guards/TenantPathGate';
 
 export const privateRoutes: RouteObject[] = [
   {
-    path: ROUTES.GAME,
+    path: `${ROUTES.GAME}/*`,
     element: (
       <AuthGuard requireAuth allowSupabase>
         <GamePage />

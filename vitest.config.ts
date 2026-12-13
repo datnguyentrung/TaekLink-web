@@ -8,7 +8,8 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/features/support/**/*.test.ts'],
+    globals: true,
+    include: ['src/features/support/**/*.test.ts', 'src/features/game/**/*.test.ts'],
     environment: 'node',
   },
 });

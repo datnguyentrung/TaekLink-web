@@ -1,0 +1,775 @@
+[
+  {
+    "visualId": "P01",
+    "gameplayOwnerId": "CH",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "p01_atlas_0"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_P01",
+    "portraitUri": "/character/p01_commander_male/character.png"
+  },
+  {
+    "visualId": "P02",
+    "gameplayOwnerId": "CH",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "p02_atlas_0",
+      "p02_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_P02",
+    "portraitUri": "/character/p02_commander_female/character.png"
+  },
+  {
+    "visualId": "H01",
+    "gameplayOwnerId": "H01",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h01_atlas_0",
+      "h01_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H01",
+    "portraitUri": "/character/h01_minh_phong/character.png"
+  },
+  {
+    "visualId": "H02",
+    "gameplayOwnerId": "H02",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h02_atlas_0"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H02",
+    "portraitUri": "/character/h02_thiet_son/character.png"
+  },
+  {
+    "visualId": "H03",
+    "gameplayOwnerId": "H03",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h03_atlas_0",
+      "h03_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H03",
+    "portraitUri": "/character/h03_thanh_van/character.png"
+  },
+  {
+    "visualId": "H04",
+    "gameplayOwnerId": "H04",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h04_atlas_0",
+      "h04_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H04",
+    "portraitUri": "/character/h04_lam_vu/character.png"
+  },
+  {
+    "visualId": "H05",
+    "gameplayOwnerId": "H05",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h05_atlas_0",
+      "h05_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H05",
+    "portraitUri": "/character/h05_bach_ngoc/character.png"
+  },
+  {
+    "visualId": "H06",
+    "gameplayOwnerId": "H06",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h06_atlas_0",
+      "h06_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H06",
+    "portraitUri": "/character/h06_hoa_linh/character.png"
+  },
+  {
+    "visualId": "H07",
+    "gameplayOwnerId": "H07",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h07_atlas_0",
+      "h07_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H07",
+    "portraitUri": "/character/h07_moc_an/character.png"
+  },
+  {
+    "visualId": "H08",
+    "gameplayOwnerId": "H08",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h08_atlas_0",
+      "h08_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H08",
+    "portraitUri": "/character/h08_loi_khang/character.png"
+  },
+  {
+    "visualId": "H09",
+    "gameplayOwnerId": "H09",
+    "family": "N_HUMANOID",
+    "atlasIds": [
+      "h09_atlas_0",
+      "h09_atlas_1"
+    ],
+    "defaultClipId": "A01",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "RIGHT",
+    "fallbackTokenId": "TOKEN_H09",
+    "portraitUri": "/character/h09_nguyet_chi/character.png"
+  },
+  {
+    "visualId": "S01",
+    "gameplayOwnerId": "S01",
+    "family": "N_SMALL",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S01",
+    "portraitUri": "/campaign_enemies/ch01/S01_mam_gio/character.png"
+  },
+  {
+    "visualId": "S02",
+    "gameplayOwnerId": "S02",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S02",
+    "portraitUri": "/campaign_enemies/ch01/S02_chim_se_gio/character.png"
+  },
+  {
+    "visualId": "S03",
+    "gameplayOwnerId": "S03",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S03",
+    "portraitUri": "/campaign_enemies/ch01/S03_ho_ve_tre/character.png"
+  },
+  {
+    "visualId": "S04",
+    "gameplayOwnerId": "S04",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S04",
+    "portraitUri": "/campaign_enemies/ch01/S04_soi_dong/character.png"
+  },
+  {
+    "visualId": "S05",
+    "gameplayOwnerId": "S05",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S05",
+    "portraitUri": "/campaign_enemies/ch01/S05_ky_si_la/character.png"
+  },
+  {
+    "visualId": "S06",
+    "gameplayOwnerId": "S06",
+    "family": "N_GOLEM",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S06",
+    "portraitUri": "/campaign_enemies/ch01/S06_da_lan/character.png"
+  },
+  {
+    "visualId": "S07",
+    "gameplayOwnerId": "S07",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S07",
+    "portraitUri": "/campaign_enemies/ch01/S07_cu_dem/character.png"
+  },
+  {
+    "visualId": "S08",
+    "gameplayOwnerId": "S08",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S08",
+    "portraitUri": "/campaign_enemies/ch01/S08_ve_binh_gio/character.png"
+  },
+  {
+    "visualId": "S09",
+    "gameplayOwnerId": "S09",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S09",
+    "portraitUri": "/campaign_enemies/ch01/S09_phong_anh/character.png"
+  },
+  {
+    "visualId": "S10",
+    "gameplayOwnerId": "S10",
+    "family": "N_DRAGON",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S10",
+    "portraitUri": "/campaign_enemies/ch01/S10_phong_long/character.png"
+  },
+  {
+    "visualId": "S11",
+    "gameplayOwnerId": "S11",
+    "family": "N_SMALL",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S11",
+    "portraitUri": "/campaign_enemies/ch02/S11_mam_da/character.png"
+  },
+  {
+    "visualId": "S12",
+    "gameplayOwnerId": "S12",
+    "family": "N_SMALL",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S12",
+    "portraitUri": "/campaign_enemies/ch02/S12_bo_giap/character.png"
+  },
+  {
+    "visualId": "S13",
+    "gameplayOwnerId": "S13",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S13",
+    "portraitUri": "/campaign_enemies/ch02/S13_gau_da/character.png"
+  },
+  {
+    "visualId": "S14",
+    "gameplayOwnerId": "S14",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S14",
+    "portraitUri": "/campaign_enemies/ch02/S14_ve_binh_reu/character.png"
+  },
+  {
+    "visualId": "S15",
+    "gameplayOwnerId": "S15",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S15",
+    "portraitUri": "/campaign_enemies/ch02/S15_thach_ung/character.png"
+  },
+  {
+    "visualId": "S16",
+    "gameplayOwnerId": "S16",
+    "family": "N_GOLEM",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S16",
+    "portraitUri": "/campaign_enemies/ch02/S16_tuong_da/character.png"
+  },
+  {
+    "visualId": "S17",
+    "gameplayOwnerId": "S17",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S17",
+    "portraitUri": "/campaign_enemies/ch02/S17_soi_thach/character.png"
+  },
+  {
+    "visualId": "S18",
+    "gameplayOwnerId": "S18",
+    "family": "N_GOLEM",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S18",
+    "portraitUri": "/campaign_enemies/ch02/S18_thiet_giap/character.png"
+  },
+  {
+    "visualId": "S19",
+    "gameplayOwnerId": "S19",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S19",
+    "portraitUri": "/campaign_enemies/ch02/S19_thach_anh/character.png"
+  },
+  {
+    "visualId": "S20",
+    "gameplayOwnerId": "S20",
+    "family": "N_GOLEM",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S20",
+    "portraitUri": "/campaign_enemies/ch02/S20_thach_vuong/character.png"
+  },
+  {
+    "visualId": "S21",
+    "gameplayOwnerId": "S21",
+    "family": "N_SMALL",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S21",
+    "portraitUri": "/campaign_enemies/ch03/S21_tan_lua/character.png"
+  },
+  {
+    "visualId": "S22",
+    "gameplayOwnerId": "S22",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S22",
+    "portraitUri": "/campaign_enemies/ch03/S22_hoa_dieu/character.png"
+  },
+  {
+    "visualId": "S23",
+    "gameplayOwnerId": "S23",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S23",
+    "portraitUri": "/campaign_enemies/ch03/S23_cao_lua/character.png"
+  },
+  {
+    "visualId": "S24",
+    "gameplayOwnerId": "S24",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S24",
+    "portraitUri": "/campaign_enemies/ch03/S24_ho_ve_tro/character.png"
+  },
+  {
+    "visualId": "S25",
+    "gameplayOwnerId": "S25",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S25",
+    "portraitUri": "/campaign_enemies/ch03/S25_hoa_lang/character.png"
+  },
+  {
+    "visualId": "S26",
+    "gameplayOwnerId": "S26",
+    "family": "N_GOLEM",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S26",
+    "portraitUri": "/campaign_enemies/ch03/S26_giap_nham/character.png"
+  },
+  {
+    "visualId": "S27",
+    "gameplayOwnerId": "S27",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S27",
+    "portraitUri": "/campaign_enemies/ch03/S27_hoa_ung/character.png"
+  },
+  {
+    "visualId": "S28",
+    "gameplayOwnerId": "S28",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S28",
+    "portraitUri": "/campaign_enemies/ch03/S28_ve_binh_nham/character.png"
+  },
+  {
+    "visualId": "S29",
+    "gameplayOwnerId": "S29",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S29",
+    "portraitUri": "/campaign_enemies/ch03/S29_hoa_anh/character.png"
+  },
+  {
+    "visualId": "S30",
+    "gameplayOwnerId": "S30",
+    "family": "N_DRAGON",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_S30",
+    "portraitUri": "/campaign_enemies/ch03/S30_hoa_long/character.png"
+  },
+  {
+    "visualId": "B01",
+    "gameplayOwnerId": "B01",
+    "family": "N_DRAGON",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B01",
+    "portraitUri": "/monthly_bosses/B01_hac_long/character.png"
+  },
+  {
+    "visualId": "B02",
+    "gameplayOwnerId": "B02",
+    "family": "N_DRAGON",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B02",
+    "portraitUri": "/monthly_bosses/B02_bang_long/character.png"
+  },
+  {
+    "visualId": "B03",
+    "gameplayOwnerId": "B03",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B03",
+    "portraitUri": "/monthly_bosses/B03_hoa_phuong/character.png"
+  },
+  {
+    "visualId": "B04",
+    "gameplayOwnerId": "B04",
+    "family": "N_GOLEM",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B04",
+    "portraitUri": "/monthly_bosses/B04_than_ho_ve/character.png"
+  },
+  {
+    "visualId": "B05",
+    "gameplayOwnerId": "B05",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B05",
+    "portraitUri": "/monthly_bosses/B05_loi_ho/character.png"
+  },
+  {
+    "visualId": "B06",
+    "gameplayOwnerId": "B06",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B06",
+    "portraitUri": "/monthly_bosses/B06_van_ung/character.png"
+  },
+  {
+    "visualId": "B07",
+    "gameplayOwnerId": "B07",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B07",
+    "portraitUri": "/monthly_bosses/B07_nguyet_ho/character.png"
+  },
+  {
+    "visualId": "B08",
+    "gameplayOwnerId": "B08",
+    "family": "N_GOLEM",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B08",
+    "portraitUri": "/monthly_bosses/B08_thach_quy/character.png"
+  },
+  {
+    "visualId": "B09",
+    "gameplayOwnerId": "B09",
+    "family": "N_QUAD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B09",
+    "portraitUri": "/monthly_bosses/B09_kim_su/character.png"
+  },
+  {
+    "visualId": "B10",
+    "gameplayOwnerId": "B10",
+    "family": "N_HUMANOID",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B10",
+    "portraitUri": "/monthly_bosses/B10_moc_linh/character.png"
+  },
+  {
+    "visualId": "B11",
+    "gameplayOwnerId": "B11",
+    "family": "N_DRAGON",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B11",
+    "portraitUri": "/monthly_bosses/B11_tinh_long/character.png"
+  },
+  {
+    "visualId": "B12",
+    "gameplayOwnerId": "B12",
+    "family": "N_BIRD",
+    "atlasIds": [],
+    "defaultClipId": "N_IDLE",
+    "rootAnchorPx": {
+      "x": 0.5,
+      "y": 0.92
+    },
+    "facing": "LEFT",
+    "fallbackTokenId": "TOKEN_B12",
+    "portraitUri": "/monthly_bosses/B12_thien_phuong/character.png"
+  }
+]

@@ -34,7 +34,7 @@ export default function AuthCallbackPage() {
         }
         window.history.replaceState({}, document.title, window.location.pathname);
         toast.success('Đăng nhập Google thành công.');
-        navigate(routeAfterGoogleLogin(), { replace: true });
+        navigate(ROUTES.ROOT, { replace: true });
       } catch {
         if (active) setError('Không thể đăng nhập bằng Google. Vui lòng thử lại.');
       }

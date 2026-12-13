@@ -71,7 +71,7 @@ export function LoginForm() {
         password,
       });
       toast.success('Đăng nhập thành công!');
-      navigate(routeAfterAuthResponse(response));
+      navigate(ROUTES.ROOT, { replace: true });
     } catch (error) {
       toast.error(normalizeHttpError(error, 'Đăng nhập thất bại.'));
     }
@@ -80,7 +80,7 @@ export function LoginForm() {
   const handleDevDemoLogin = () => {
     const response = authService.loginDemoAccount('0900000001');
     toast.success('Đã kích hoạt phiên trải nghiệm.');
-    navigate(routeAfterAuthResponse(response));
+    navigate(ROUTES.ROOT, { replace: true });
   };
 
   const handleGoogleLogin = async () => {
