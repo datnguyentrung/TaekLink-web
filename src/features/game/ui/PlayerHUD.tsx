@@ -100,7 +100,7 @@ export function PlayerHUD({ showPlaytimePill = false }: PlayerHUDProps) {
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-600 bg-slate-900/90 text-slate-200"
+              className="rpg-desktop-fullscreen-toggle flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-600 bg-slate-900/90 text-slate-200"
               aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
               aria-pressed={isFullscreen}
             >

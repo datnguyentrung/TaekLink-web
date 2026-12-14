@@ -736,6 +736,10 @@
     display: none;
   }
 
+  @media (max-width: 600px), (pointer: coarse) {
+    .rpg-desktop-fullscreen-toggle { display: none; }
+  }
+
   @media (max-height: 580px), (max-width: 340px) {
     .rpg-hub-side-rail {
       display: none !important;
