@@ -7,24 +7,36 @@ import {
 } from '../domain/practice.types';
 import { PracticeSocketClient } from '../infrastructure/PracticeSocketClient';
 
+/**
+ * Hook quản lý kết nối và trạng thái real-time của phòng luyện tập đối kháng.
+ * @param roomCode Mã phòng luyện tập.
+ * @param role Vai trò tham gia (`'judge'` chấm điểm hoặc `'operator'` điều hành).
+ */
 export function usePracticeRoom(roomCode: string, role: 'judge' | 'operator' = 'judge') {
+  // Giữ nguyên một instance PracticeSocketClient xuyên suốt vòng đời hook
   const client = useRef(new PracticeSocketClient());
-  // Giữ snapshot cùng thời điểm nhận để client ngoại suy vị trí video giữa hai snapshot.
+  // Giữ snapshot cùng thời điểm nhận (performance.now) để client ngoại suy vị trí video giữa hai snapshot.
   const [synced, setSynced] = useState<{ snapshot: PracticeSnapshot; receivedAt: number }>({
     snapshot: EMPTY_PRACTICE,
     receivedAt: 0,
   });
+  /** Cờ xác định người dùng hiện tại có quyền điều hành (operator) hay không. */
   const [operator, setOperator] = useState(false);
+  /** Thông báo lỗi kết nối hoặc dữ liệu (null nếu bình thường). */
   const [error, setError] = useState<string | null>(null);
+  /** Trạng thái đang xin ticket / thiết lập kết nối ban đầu. */
   const [connecting, setConnecting] = useState(true);
 
   useEffect(() => {
     let mounted = true;
     const socketClient = client.current;
+
+    // Lắng nghe sự kiện từ WebSocket
     const unsubscribe = socketClient.subscribe((event) => {
       if (event.type === 'snapshot') {
         setSynced(previous => {
           const next = event.data.snapshot;
+          // Bỏ qua snapshot cũ hơn (timelineVersion nhỏ hơn) để tránh giật lùi trạng thái
           if ((next.timelineVersion ?? 0) < (previous.snapshot.timelineVersion ?? 0)) return previous;
           return { snapshot: next, receivedAt: performance.now() };
         });
@@ -35,6 +47,7 @@ export function usePracticeRoom(roomCode: string, role: 'judge' | 'operator' = '
       }
     });
 
+    // Xin socket-ticket từ REST API rồi mới mở kết nối WebSocket
     void practiceApi
       .ticket(roomCode, role)
       .then((ticket) => {
@@ -49,6 +62,7 @@ export function usePracticeRoom(roomCode: string, role: 'judge' | 'operator' = '
         }
       });
 
+    // Dọn dẹp listener và đóng socket khi đổi phòng/vai trò hoặc unmount
     return () => {
       mounted = false;
       unsubscribe();
@@ -62,6 +76,7 @@ export function usePracticeRoom(roomCode: string, role: 'judge' | 'operator' = '
     operator,
     error,
     connecting,
+    /** Gửi lệnh lên server qua WebSocket. */
     send: useCallback((command: PracticeCommand) => client.current.send(command), []),
   };
 }
