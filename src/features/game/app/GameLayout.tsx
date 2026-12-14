@@ -16,12 +16,12 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
   const showDock = mode === 'LOBBY' || mode === 'PRIMARY_SCENE';
   const isSceneNoScroll =
     mode === 'LOBBY' || mode === 'BATTLE' || screen === 'U14_FORMATION' || screen === 'U25_CHAPTER_MAP';
-  const rootModeClass =
-    mode === 'BATTLE'
-      ? 'tk-game-root--battle'
-      : scrollAssistActive
-        ? 'tk-game-root--scroll-assist'
-        : '';
+  const rootModeClass = [
+    scrollAssistActive ? 'tk-game-root--scroll-assist' : '',
+    mode === 'BATTLE' ? 'tk-game-root--battle' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   useEffect(() => {
     const onPopState = () => {

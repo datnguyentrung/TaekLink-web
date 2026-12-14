@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getEnemyBaseDir, getEnemySkills, getVictoryBgUri } from '../assets/scene-registry';
-import { CARDS_BY_ID, COMPANIONS_BY_ID, GAME_CATALOG } from '../catalog';
+import { CARDS_BY_ID, GAME_CATALOG } from '../catalog';
+import { summarizeCardEffects } from '../catalog/card-effects';
+import { BattleCardDetailSheet } from '../components/BattleCardDetailSheet';
 import { SubScreenHeader } from '../components/SubScreenHeader';
+import type { HandSlot } from '../contracts/game.types';
 import { getEncounterHintCopy } from '../guide/GuideDirector';
 import { buildSuggestedDeck, validateDeckV62 } from '../progression/deck-rules.v62';
-import { PixiBattleArena } from '../rendering/PixiBattleArena';
+import { PixiBattleArena, type ActorScreenLayout, type ActorSelectionState } from '../rendering/PixiBattleArena';
 import { useGameStore } from '../state/useGameStore';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
 import { IconStar, IconSwords } from '../ui/GameIcons';
@@ -264,7 +267,6 @@ export function BattleScreen() {
     screenParams,
     guide,
     selectHandSlot,
-    assignCardToActor,
     unassignCard,
     rerollHand,
     lockTurn,
@@ -277,6 +279,14 @@ export function BattleScreen() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const arenaRef = useRef<PixiBattleArena | null>(null);
   const [isArenaReady, setIsArenaReady] = useState(false);
+  const [actorLayouts, setActorLayouts] = useState<ActorScreenLayout[]>([]);
+  const [arenaSize, setArenaSize] = useState({ w: 360, h: 240 });
+  const [inspectedHandSlotId, setInspectedHandSlotId] = useState<string | null>(null);
+  const [pressingHandSlotId, setPressingHandSlotId] = useState<string | null>(null);
+  const [arenaHint, setArenaHint] = useState<string | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef<string | null>(null);
 
   const stageNum = Number(screenParams.stageNumber ?? 1);
   const chapterId =
@@ -288,21 +298,61 @@ export function BattleScreen() {
           ? 'CH02'
           : 'CH03';
 
+  const handleArenaActorInteract = (slot: number) => {
+    const st = useGameStore.getState();
+    const curBattle = st.presentationBattle;
+    if (!curBattle || st.isResolvingPresentation) return;
+    const assigned = curBattle.plan.find((p) => p.actorSlot === slot);
+    if (assigned) {
+      st.unassignCard(assigned.handSlotId);
+      setArenaHint(null);
+      return;
+    }
+    if (st.selectedHandSlotId) {
+      const enemyUnit = curBattle.units.find((u) => !u.isPlayer);
+      st.assignCardToActor(slot, enemyUnit?.slot ?? 99);
+      setArenaHint(null);
+      return;
+    }
+    setArenaHint('Chọn 1 thẻ bên dưới rồi chạm võ sĩ để gán');
+  };
+
+  useEffect(() => {
+    if (!arenaHint) return;
+    const timer = window.setTimeout(() => setArenaHint(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [arenaHint]);
+
+  useEffect(() => {
+    if (selectedHandSlotId) setArenaHint(null);
+  }, [selectedHandSlotId]);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!hostRef.current || !presentationBattle) return;
     let cancelled = false;
     setIsArenaReady(false);
-    const arena = new PixiBattleArena(hostRef.current, {
+    const hostEl = hostRef.current;
+    const arena = new PixiBattleArena(hostEl, {
       qualityTier,
       reducedMotion,
       chapterId,
       onPresentationIdle: () => useGameStore.getState().finishPresentationDrain(),
-      onActorClick: (slot) => {
-        const st = useGameStore.getState();
-        if (st.selectedHandSlotId) {
-          const enemyUnit = st.presentationBattle?.units.find((u) => !u.isPlayer);
-          st.assignCardToActor(slot, enemyUnit?.slot ?? 99);
-        }
+      onActorClick: (slot) => handleArenaActorInteract(slot),
+      onActorLayoutChange: (layouts) => {
+        if (cancelled) return;
+        setActorLayouts(layouts);
+        setArenaSize({
+          w: hostEl.clientWidth || 360,
+          h: hostEl.clientHeight || 240,
+        });
       },
     });
     arenaRef.current = arena;
@@ -312,9 +362,12 @@ export function BattleScreen() {
 
     const onResize = () => arena.resize();
     window.addEventListener('resize', onResize);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => arena.resize()) : null;
+    ro?.observe(hostEl);
     return () => {
       cancelled = true;
       window.removeEventListener('resize', onResize);
+      ro?.disconnect();
       arena.destroy();
       arenaRef.current = null;
     };
@@ -331,20 +384,81 @@ export function BattleScreen() {
     arenaRef.current?.setPlaybackRate(playbackRate);
   }, [playbackRate]);
 
-  if (!presentationBattle) return null;
   const battle = presentationBattle;
-  const spentNl = battle.plan.reduce((s, p) => s + (battle.hand.find((h) => h.handSlotId === p.handSlotId)?.costNl ?? 0), 0);
-  const remainingNl = battle.energyNl - spentNl;
-  const enemy = battle.units.find((u) => !u.isPlayer);
-  const players = battle.units.filter((u) => u.isPlayer);
-  const intentTarget = battle.units.find((u) => u.slot === (battle.enemyIntent.targetSlot ?? 0));
+  const spentNl = battle ? battle.plan.reduce((s, p) => s + (battle.hand.find((h) => h.handSlotId === p.handSlotId)?.costNl ?? 0), 0) : 0;
+  const remainingNl = battle ? battle.energyNl - spentNl : 0;
+  const players = useMemo(() => (battle ? battle.units.filter((u) => u.isPlayer) : []), [battle]);
+  const selectedHandSlot: HandSlot | undefined = useMemo(
+    () => (battle && selectedHandSlotId ? battle.hand.find((h) => h.handSlotId === selectedHandSlotId) : undefined),
+    [battle, selectedHandSlotId]
+  );
 
-  const getPortraitUri = (unitId: string) => {
-    if (unitId === 'CH') {
-      return `/character/${useGameStore.getState().profile.visualId === 'P02' ? 'p02_commander_female' : 'p01_commander_male'}/character.png`;
+  const actorSelectionStates = useMemo<Record<number, ActorSelectionState>>(() => {
+    const states: Record<number, ActorSelectionState> = {};
+    if (!battle) return states;
+    const selectedCard = selectedHandSlot ? CARDS_BY_ID.get(selectedHandSlot.cardId) : undefined;
+    for (const u of players) {
+      if (!u.alive) {
+        states[u.slot] = 'KO';
+        continue;
+      }
+      const assigned = battle.plan.some((p) => p.actorSlot === u.slot);
+      if (assigned) {
+        states[u.slot] = 'ASSIGNED';
+        continue;
+      }
+      if (selectedHandSlot) {
+        const eligible = remainingNl >= selectedHandSlot.costNl && !(selectedCard?.commanderOnly && !u.isCommander);
+        states[u.slot] = eligible ? 'READY' : 'INELIGIBLE';
+      } else {
+        states[u.slot] = 'IDLE';
+      }
     }
-    const comp = COMPANIONS_BY_ID.get(unitId);
-    return comp ? `/character/${comp.assetDir}/character.png` : '/character/h01_minh_phong/character.png';
+    return states;
+  }, [battle, players, selectedHandSlot, remainingNl]);
+
+  useEffect(() => {
+    if (!isArenaReady) return;
+    arenaRef.current?.setSelectionStates(actorSelectionStates, isResolvingPresentation);
+  }, [isArenaReady, actorSelectionStates, isResolvingPresentation]);
+
+  if (!battle) return null;
+  const enemy = battle.units.find((u) => !u.isPlayer);
+  const intentTarget = battle.units.find((u) => u.slot === (battle.enemyIntent.targetSlot ?? 0));
+  const selectedCard = selectedHandSlot ? CARDS_BY_ID.get(selectedHandSlot.cardId) : undefined;
+  const selectedSummary = selectedCard && selectedHandSlot ? summarizeCardEffects(selectedCard, selectedHandSlot.level)[0] : null;
+  const inspectedHandSlot = inspectedHandSlotId ? battle.hand.find((h) => h.handSlotId === inspectedHandSlotId) ?? null : null;
+  const inspectedPlan = inspectedHandSlot ? battle.plan.find((p) => p.handSlotId === inspectedHandSlot.handSlotId) : undefined;
+  const inspectedHeroName = inspectedPlan ? players.find((u) => u.slot === inspectedPlan.actorSlot)?.name : undefined;
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+    setPressingHandSlotId(null);
+  };
+
+  const startLongPress = (handSlotId: string, clientX: number, clientY: number) => {
+    cancelLongPress();
+    longPressStartRef.current = { x: clientX, y: clientY };
+    setPressingHandSlotId(handSlotId);
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = handSlotId;
+      setPressingHandSlotId(null);
+      setInspectedHandSlotId(handSlotId);
+      longPressTimerRef.current = null;
+    }, 380);
+  };
+
+  const moveLongPress = (clientX: number, clientY: number) => {
+    if (!longPressStartRef.current) return;
+    const dx = clientX - longPressStartRef.current.x;
+    const dy = clientY - longPressStartRef.current.y;
+    if (Math.hypot(dx, dy) > 10) {
+      cancelLongPress();
+    }
   };
 
   const catBadgeColor = (cat?: string) => {
@@ -488,9 +602,80 @@ export function BattleScreen() {
         );
       })()}
 
-      {/* PixiJS 8 Arena Canvas */}
-      <div className="relative min-h-[120px] flex-1 overflow-hidden bg-slate-900">
+      {/* PixiJS 8 Arena Canvas + Direct Actor Selection Overlay */}
+      <div className="relative min-h-[148px] flex-1 overflow-hidden bg-slate-900">
         <div ref={hostRef} className="h-full w-full" />
+
+        {isArenaReady && !isResolvingPresentation && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="arena-actor-overlay">
+            {players.map((u) => {
+              const layout = actorLayouts.find((l) => l.slot === u.slot);
+              if (!layout) return null;
+              const state = actorSelectionStates[u.slot] ?? 'IDLE';
+              const assigned = battle.plan.find((p) => p.actorSlot === u.slot);
+              const assignedCardName = assigned ? (CARDS_BY_ID.get(assigned.cardId)?.name ?? 'Đánh cơ bản') : '';
+
+              const hitW = Math.max(44, Math.min(64, Math.floor(arenaSize.w * 0.18)));
+              const hitH = Math.max(44, Math.min(82, Math.floor(arenaSize.h * 0.23), Math.floor(layout.targetH + 14)));
+              const hitLeft = Math.max(hitW / 2 + 2, Math.min(arenaSize.w - hitW / 2 - 2, layout.x));
+              const hitTop = Math.max(hitH / 2 + 2, Math.min(arenaSize.h - hitH / 2 - 2, layout.y - layout.targetH * 0.45));
+
+              const pillLeft = Math.max(46, Math.min(arenaSize.w - 46, layout.x));
+              const pillTop = Math.min(arenaSize.h - 14, layout.y + 10);
+
+              const ariaAction = !u.alive
+                ? 'Đã hạ gục'
+                : assigned
+                  ? `Đã gán ${assignedCardName}, chạm để hủy`
+                  : state === 'READY'
+                    ? 'Sẵn sàng, chạm để gán thẻ'
+                    : state === 'INELIGIBLE'
+                      ? 'Không đủ điều kiện cho thẻ này'
+                      : 'Chạm để tương tác';
+
+              return (
+                <div key={u.slot}>
+                  <button
+                    type="button"
+                    disabled={!u.alive}
+                    onClick={() => handleArenaActorInteract(u.slot)}
+                    onPointerEnter={() => arenaRef.current?.setHoveredActor(u.slot)}
+                    onPointerLeave={() => arenaRef.current?.setHoveredActor(null)}
+                    onFocus={() => arenaRef.current?.setHoveredActor(u.slot)}
+                    onBlur={() => arenaRef.current?.setHoveredActor(null)}
+                    data-testid={`arena-actor-slot-${u.slot}`}
+                    data-selection-state={state}
+                    aria-label={`${u.name}: ${ariaAction}`}
+                    style={{
+                      left: `${hitLeft}px`,
+                      top: `${hitTop}px`,
+                      width: `${hitW}px`,
+                      height: `${hitH}px`,
+                    }}
+                    className={`rpg-arena-hitbox pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 ${
+                      state === 'READY'
+                        ? 'rpg-arena-hitbox--ready'
+                        : state === 'ASSIGNED'
+                          ? 'rpg-arena-hitbox--assigned'
+                          : state === 'INELIGIBLE'
+                            ? 'rpg-arena-hitbox--ineligible'
+                            : ''
+                    }`}
+                  />
+                  {assigned && (
+                    <div
+                      style={{ left: `${pillLeft}px`, top: `${pillTop}px` }}
+                      className="rpg-arena-assigned-pill pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 truncate"
+                    >
+                      ✓ {assignedCardName} ✕
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {!isArenaReady && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-950/90 text-xs font-bold text-amber-300">
             Đang tải đội hình &amp; đấu trường...
@@ -498,53 +683,13 @@ export function BattleScreen() {
         )}
       </div>
 
-      {/* Compact 4-Hero Quick Assign Row (HP numbers are overhead on the battlefield) */}
-      <div className="grid shrink-0 grid-cols-4 gap-1.5 px-2 py-1.5 text-[11px]">
-        {players.map((u) => {
-          const assigned = battle.plan.find((p) => p.actorSlot === u.slot);
-          return (
-            <button
-              key={u.slot}
-              type="button"
-              disabled={!u.alive || isResolvingPresentation}
-              onClick={() => {
-                if (assigned) unassignCard(assigned.handSlotId);
-                else if (selectedHandSlotId) assignCardToActor(u.slot, enemy?.slot ?? 99);
-              }}
-              className={`rpg-hero-slot flex min-h-[46px] min-w-0 items-center gap-1 p-1 text-left transition ${
-                !u.alive
-                  ? 'opacity-40'
-                  : assigned
-                    ? 'rpg-hero-slot--assigned'
-                    : selectedHandSlotId
-                      ? 'rpg-hero-slot--active'
-                      : ''
-              }`}
-            >
-              <img src={getPortraitUri(u.unitId)} alt={u.name} className="h-8 w-8 shrink-0 rounded-lg bg-slate-950 object-contain" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[10px] font-bold text-slate-100">{u.name}</div>
-                <div className="truncate text-[10px] font-semibold text-amber-300">
-                  {assigned ? `✓ ${CARDS_BY_ID.get(assigned.cardId)?.name ?? assigned.cardId} ✕` : selectedHandSlotId ? 'Chạm gán' : u.isCommander ? 'Chỉ huy' : 'Sẵn sàng'}
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
       {/* Energy & 3 Artwork Cards + CTA */}
-      <div className="shrink-0 space-y-2 border-t border-slate-800/80 px-2.5 py-2">
+      <div className="shrink-0 space-y-1.5 border-t border-slate-800/80 px-2.5 py-2">
         <div className="flex items-center justify-between gap-2 text-xs">
           <div className="rpg-pill flex min-h-[44px] items-center gap-1.5 px-3 py-1 font-extrabold text-cyan-200" data-testid="battle-nl">
             <img src="/items/NL_ENERGY.png" alt="" className="h-4 w-4" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <span>NL: {remainingNl}/{battle.energyNl}</span>
           </div>
-          {selectedHandSlotId && (
-            <div className="min-w-0 flex-1 truncate text-center text-[11px] font-bold text-amber-300">
-              Chạm võ sĩ để gán thẻ
-            </div>
-          )}
           <button
             type="button"
             disabled={battle.rerollsRemaining <= 0 || battle.plan.length > 0 || isResolvingPresentation}
@@ -555,46 +700,116 @@ export function BattleScreen() {
           </button>
         </div>
 
+        {selectedHandSlot ? (
+          <button
+            type="button"
+            onClick={() => setInspectedHandSlotId(selectedHandSlot.handSlotId)}
+            className="rpg-card-preview-strip flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px]"
+            data-testid="selected-card-preview"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-extrabold text-amber-200">
+                {selectedCard?.name ?? 'Đánh cơ bản'}
+                {selectedSummary ? ` · ${selectedSummary}` : ''}
+              </div>
+              <div className="truncate text-[10px] font-semibold text-amber-300/90">
+                {selectedCard?.commanderOnly ? 'Chỉ Chỉ huy · Chạm Chỉ huy sáng vàng' : 'Chạm võ sĩ sáng vàng trong sân để gán'}
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
+              Chi tiết ›
+            </span>
+          </button>
+        ) : (
+          <div className="truncate px-1 text-center text-[11px] font-semibold text-slate-300" data-testid="battle-helper-hint">
+            {arenaHint ?? 'Chạm thẻ để chọn · Giữ thẻ hoặc bấm ⓘ xem mô tả'}
+          </div>
+        )}
+
         <div className="grid grid-cols-3 gap-2">
           {battle.hand.map((hs) => {
             const cat = CARDS_BY_ID.get(hs.cardId);
+            const cardName = cat?.name ?? 'Đánh cơ bản';
             const isUsed = battle.plan.some((p) => p.handSlotId === hs.handSlotId);
             const isSel = selectedHandSlotId === hs.handSlotId;
+            const isPressing = pressingHandSlotId === hs.handSlotId;
             return (
-              <button
+              <div
                 key={hs.handSlotId}
-                type="button"
-                disabled={isUsed || isResolvingPresentation}
-                data-tutorial-anchor={hs.cardId === 'C01' ? 'battle.hand.C01' : undefined}
-                data-testid={`hand-card-${hs.cardId}`}
-                onClick={() => selectHandSlot(isSel ? null : hs.handSlotId)}
-                className={`rpg-card flex min-h-[106px] flex-col justify-between p-0 text-left transition ${
+                onPointerDown={(e) => {
+                  if (e.button === 2) return;
+                  startLongPress(hs.handSlotId, e.clientX, e.clientY);
+                }}
+                onPointerMove={(e) => moveLongPress(e.clientX, e.clientY)}
+                onPointerUp={cancelLongPress}
+                onPointerCancel={cancelLongPress}
+                onPointerLeave={cancelLongPress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  cancelLongPress();
+                  setInspectedHandSlotId(hs.handSlotId);
+                }}
+                className={`rpg-card relative flex min-h-[106px] flex-col justify-between transition select-none ${
                   isUsed ? 'rpg-card--used' : isSel ? 'rpg-card--selected' : ''
-                }`}
+                } ${isPressing ? 'rpg-card--pressing' : ''}`}
+                data-testid={`hand-card-${hs.handSlotId}`}
               >
-                {cat?.artPath && (
-                  <img
-                    src={cat.artPath}
-                    alt={cat.name}
-                    className="absolute inset-0 h-full w-full object-cover"
-                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                  />
-                )}
-                <div className="relative flex items-center justify-between p-1">
-                  <span className="rounded bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
-                    {hs.costNl} NL
-                  </span>
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[10px] font-extrabold text-white"
-                    style={{ backgroundColor: catBadgeColor(cat?.category) }}
-                  >
-                    {cat?.category ?? 'T'}
-                  </span>
-                </div>
-                <div className="rpg-card-scrim relative px-1.5 py-1.5 text-center text-[11px] font-extrabold leading-tight text-amber-100">
-                  {cat?.name ?? 'Đánh cơ bản'}
-                </div>
-              </button>
+                <button
+                  type="button"
+                  disabled={isUsed || isResolvingPresentation}
+                  onClick={() => {
+                    if (longPressTriggeredRef.current === hs.handSlotId) {
+                      longPressTriggeredRef.current = null;
+                      return;
+                    }
+                    selectHandSlot(isSel ? null : hs.handSlotId);
+                  }}
+                  aria-label={`${cardName}, ${hs.costNl} năng lượng${isUsed ? ', đã gán' : ''}`}
+                  className="relative flex flex-1 flex-col justify-between p-0 text-left disabled:cursor-default"
+                >
+                  {cat?.artPath && (
+                    <img
+                      src={cat.artPath}
+                      alt=""
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                    />
+                  )}
+                  <div className="relative flex items-center gap-1 p-1 pr-8">
+                    <span className="rounded bg-slate-950/85 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                      {hs.costNl} NL
+                    </span>
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[10px] font-extrabold text-white"
+                      style={{ backgroundColor: catBadgeColor(cat?.category) }}
+                    >
+                      {cat?.category ?? 'T'}
+                    </span>
+                  </div>
+                  <div className="rpg-card-scrim relative w-full px-1.5 py-1.5 text-center text-[11px] font-extrabold leading-tight text-amber-100">
+                    <div className="line-clamp-2">{cardName}</div>
+                    {isUsed && (
+                      <div className="mt-0.5 text-[9px] font-extrabold uppercase tracking-wide text-emerald-300">
+                        ✓ Đã gán
+                      </div>
+                    )}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setInspectedHandSlotId(hs.handSlotId);
+                  }}
+                  aria-label={`Xem mô tả thẻ ${cardName}`}
+                  data-testid={`inspect-hand-card-${hs.handSlotId}`}
+                  className="rpg-card-info-btn absolute right-1 top-1 z-10 flex items-center justify-center"
+                >
+                  ⓘ
+                </button>
+              </div>
             );
           })}
         </div>
@@ -610,6 +825,18 @@ export function BattleScreen() {
           {isResolvingPresentation ? 'Đang diễn biến...' : '⚔️ Khóa lượt & Tấn công'}
         </button>
       </div>
+
+      <BattleCardDetailSheet
+        handSlot={inspectedHandSlot}
+        isUsed={Boolean(inspectedPlan)}
+        isSelected={Boolean(inspectedHandSlot && selectedHandSlotId === inspectedHandSlot.handSlotId)}
+        canAfford={Boolean(inspectedHandSlot && remainingNl >= inspectedHandSlot.costNl)}
+        disabled={isResolvingPresentation}
+        assignedHeroName={inspectedHeroName}
+        onSelect={(handSlotId) => selectHandSlot(handSlotId)}
+        onUnassign={(handSlotId) => unassignCard(handSlotId)}
+        onClose={() => setInspectedHandSlotId(null)}
+      />
     </div>
   );
 }

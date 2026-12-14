@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Text, TextStyle, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Rectangle, Sprite, Text, TextStyle, Texture } from 'pixi.js';
 import * as TWEEN from '@tweenjs/tween.js';
 import type { BattleEventRecord, BattleSnapshot, CombatUnit, QualityTier } from '../contracts/game.types';
 import { gameAssetRegistry } from '../assets/asset-registry';
@@ -8,6 +8,16 @@ import { FramePlayer } from '../animation/FramePlayer';
 import { VfxPool } from '../vfx/VfxPool';
 import { CombatTimelineEngine, type TimelineCue } from '../timeline/CombatTimelineEngine';
 import { gameAudio } from '../audio/GameAudioDirector';
+
+export type ActorSelectionState = 'IDLE' | 'READY' | 'ASSIGNED' | 'INELIGIBLE' | 'KO';
+
+export interface ActorScreenLayout {
+  slot: number;
+  x: number;
+  y: number;
+  targetH: number;
+  isCommander: boolean;
+}
 
 interface ActorView {
   slot: number;
@@ -20,15 +30,22 @@ interface ActorView {
   shield: number;
   homeX: number;
   homeY: number;
+  targetH: number;
   root: Container;
   sprite: Sprite;
   shadow: Graphics;
+  selectionRing: Graphics;
+  selectionBeam: Graphics;
+  selectionChevron: Graphics;
   hpBarFill: Graphics;
   shieldBarFill: Graphics;
   hpText: Text;
   fallbackBadge: Container;
   fsm: ActorAnimationFSM;
   player: FramePlayer;
+  selectionState: ActorSelectionState;
+  isHovered: boolean;
+  assignBurstProgress: number;
   activeTween?: TWEEN.Tween<{ x: number; y: number }>;
 }
 
@@ -73,14 +90,27 @@ export class PixiBattleArena {
   private chapterId = 'CH01';
   private onPresentationIdle?: () => void;
   private onActorClick?: (slot: number) => void;
+  private onActorLayoutChange?: (layouts: ActorScreenLayout[]) => void;
+  private resolving = false;
 
-  constructor(host: HTMLElement, opts?: { qualityTier?: QualityTier; reducedMotion?: boolean; chapterId?: string; onPresentationIdle?: () => void; onActorClick?: (slot: number) => void }) {
+  constructor(
+    host: HTMLElement,
+    opts?: {
+      qualityTier?: QualityTier;
+      reducedMotion?: boolean;
+      chapterId?: string;
+      onPresentationIdle?: () => void;
+      onActorClick?: (slot: number) => void;
+      onActorLayoutChange?: (layouts: ActorScreenLayout[]) => void;
+    }
+  ) {
     this.host = host;
     this.qualityTier = opts?.qualityTier ?? 'NORMAL';
     this.reducedMotion = opts?.reducedMotion ?? false;
     this.chapterId = opts?.chapterId ?? 'CH01';
     this.onPresentationIdle = opts?.onPresentationIdle;
     this.onActorClick = opts?.onActorClick;
+    this.onActorLayoutChange = opts?.onActorLayoutChange;
   }
 
   async init(snapshot: BattleSnapshot): Promise<void> {
@@ -140,6 +170,9 @@ export class PixiBattleArena {
       this.vfx.update(dt, this.reducedMotion);
       for (const av of this.actors.values()) {
         av.player.advance(dt);
+        if (av.isPlayer) {
+          this.renderActorSelectionVisuals(av, dt);
+        }
         const fid = av.player.getCurrentFrameId();
         if (fid) {
           const tex = this.registry.getFrameTexture(av.visualId, fid);
@@ -148,7 +181,16 @@ export class PixiBattleArena {
             const targetH = av.isPlayer
               ? Math.min(this.host.clientHeight * 0.30, Math.max(44, this.host.clientHeight * 0.24))
               : Math.min(this.host.clientHeight * 0.42, Math.max(58, this.host.clientHeight * 0.35));
-            const s = Math.max(0.15, (targetH || 100) / Math.max(1, tex.height));
+            av.targetH = targetH;
+            const hoverBoost =
+              !this.resolving &&
+              av.isPlayer &&
+              av.isHovered &&
+              (av.selectionState === 'READY' || av.selectionState === 'ASSIGNED') &&
+              !this.reducedMotion
+                ? 1.06
+                : 1;
+            const s = Math.max(0.15, (targetH || 100) / Math.max(1, tex.height)) * hoverBoost;
             av.sprite.scale.set(av.isPlayer ? s : -s, s);
             av.sprite.visible = true;
             av.fallbackBadge.visible = false;
@@ -229,19 +271,34 @@ export class PixiBattleArena {
         .fill({ color: 0x000000, alpha: 0.38 })
         .ellipse(0, 0, ringRadiusX + 3, ringRadiusY + 2)
         .stroke({ width: u.isCommander ? 2.2 : 1.5, color: ringColor, alpha: u.isCommander ? 0.9 : 0.6 });
-      root.addChild(shadow);
+      const selectionRing = new Graphics();
+      selectionRing.visible = false;
+      const selectionBeam = new Graphics();
+      selectionBeam.visible = false;
+      const selectionChevron = new Graphics();
+      selectionChevron.visible = false;
+
+      const targetH = u.isPlayer
+        ? Math.min(h * 0.30, Math.max(44, h * 0.24))
+        : Math.min(h * 0.42, Math.max(58, h * 0.35));
+
+      root.addChild(shadow, selectionRing, selectionBeam);
 
       if (u.isPlayer) {
         root.eventMode = 'static';
         root.cursor = 'pointer';
+        root.hitArea = new Rectangle(-36, -(targetH + 14), 72, targetH + 26);
         root.on('pointertap', () => this.onActorClick?.(u.slot));
+        root.on('pointerover', () => this.setHoveredActor(u.slot));
+        root.on('pointerout', () => {
+          if (this.actors.get(u.slot)?.isHovered) {
+            this.setHoveredActor(null);
+          }
+        });
       }
 
       const sprite = new Sprite(Texture.EMPTY);
       sprite.anchor.set(0.5, 0.92);
-      const targetH = u.isPlayer
-        ? Math.min(h * 0.30, Math.max(44, h * 0.24))
-        : Math.min(h * 0.42, Math.max(58, h * 0.35));
       sprite.scale.set(Math.max(0.28, targetH / 240));
       if (!u.isPlayer) sprite.scale.x *= -1; // Face left toward player team
       sprite.visible = false;
@@ -269,7 +326,7 @@ export class PixiBattleArena {
       hpText.anchor.set(0.5, 1);
       hpText.x = 0;
       hpText.y = barY - 2;
-      root.addChild(hpBg, hpBarFill, shieldBarFill, hpText);
+      root.addChild(hpBg, hpBarFill, shieldBarFill, hpText, selectionChevron);
 
       // Static fallback token if atlas fails or STATIC tier
       const badge = new Container();
@@ -292,7 +349,12 @@ export class PixiBattleArena {
       const av: ActorView = {
         slot: u.slot, visualId: u.visualId, isPlayer: u.isPlayer, isCommander: u.isCommander, row: u.row,
         hp: u.hp, hpMax: u.hpMax, shield: totalShield,
-        homeX: pos.x, homeY: pos.y, root, sprite, shadow, hpBarFill, shieldBarFill, hpText, fallbackBadge: badge, fsm, player,
+        homeX: pos.x, homeY: pos.y, targetH, root, sprite, shadow,
+        selectionRing, selectionBeam, selectionChevron,
+        hpBarFill, shieldBarFill, hpText, fallbackBadge: badge, fsm, player,
+        selectionState: u.alive ? 'IDLE' : 'KO',
+        isHovered: false,
+        assignBurstProgress: -1,
       };
       this.updateActorHpBar(av, u.hp, u.hpMax, totalShield, barY, barW);
       this.actors.set(u.slot, av);
@@ -311,6 +373,153 @@ export class PixiBattleArena {
           av.fallbackBadge.visible = false;
         }
       }
+    }
+    this.emitActorLayouts();
+  }
+
+  setSelectionStates(states: Record<number, ActorSelectionState>, resolving: boolean): void {
+    this.resolving = resolving;
+    for (const av of this.actors.values()) {
+      if (!av.isPlayer) continue;
+      const next: ActorSelectionState = states[av.slot] ?? (av.hp > 0 ? 'IDLE' : 'KO');
+      if (!resolving && next === 'ASSIGNED' && av.selectionState !== 'ASSIGNED' && !this.reducedMotion) {
+        av.assignBurstProgress = 0;
+      }
+      av.selectionState = next;
+      this.renderActorSelectionVisuals(av, 0);
+    }
+  }
+
+  setHoveredActor(slot: number | null): void {
+    for (const av of this.actors.values()) {
+      const hovered = av.isPlayer && av.slot === slot;
+      if (av.isHovered !== hovered) {
+        av.isHovered = hovered;
+        if (av.isPlayer) {
+          this.renderActorSelectionVisuals(av, 0);
+        }
+      }
+    }
+  }
+
+  private emitActorLayouts(): void {
+    if (!this.onActorLayoutChange) return;
+    const layouts: ActorScreenLayout[] = [];
+    for (const av of this.actors.values()) {
+      if (!av.isPlayer) continue;
+      layouts.push({
+        slot: av.slot,
+        x: av.homeX,
+        y: av.homeY,
+        targetH: av.targetH,
+        isCommander: av.isCommander,
+      });
+    }
+    this.onActorLayoutChange(layouts);
+  }
+
+  private renderActorSelectionVisuals(av: ActorView, dtMs: number): void {
+    if (!av.isPlayer) return;
+    if (this.resolving) {
+      av.selectionRing.visible = false;
+      av.selectionBeam.visible = false;
+      av.selectionChevron.visible = false;
+      av.sprite.y = 0;
+      av.sprite.tint = 0xffffff;
+      av.root.alpha = av.hp > 0 ? 1 : 0.45;
+      return;
+    }
+
+    const pulse = this.reducedMotion ? 0.5 : (Math.sin(this.clock.nowMs * 0.005) + 1) * 0.5;
+
+    if (av.selectionState === 'READY') {
+      const ringScale = 1 + (av.isHovered ? 0.14 : 0.06 * pulse);
+      const rx = 28 * ringScale;
+      const ry = 10 * ringScale;
+      av.selectionRing.visible = true;
+      av.selectionRing
+        .clear()
+        .ellipse(0, 0, rx, ry)
+        .stroke({ width: av.isHovered ? 2.8 : 2, color: 0xfbbf24, alpha: av.isHovered ? 0.95 : 0.65 + 0.3 * pulse });
+      if (av.isHovered) {
+        av.selectionRing
+          .ellipse(0, 0, rx + 5, ry + 2.5)
+          .stroke({ width: 1.5, color: 0xfef08a, alpha: 0.75 });
+      }
+
+      const beamH = Math.max(36, av.targetH * 0.85);
+      av.selectionBeam.visible = true;
+      av.selectionBeam
+        .clear()
+        .poly([-18, 0, 18, 0, 10, -beamH, -10, -beamH])
+        .fill({ color: 0xfde047, alpha: av.isHovered ? 0.26 : 0.1 + 0.08 * pulse });
+
+      const bobY = this.reducedMotion ? 0 : Math.sin(this.clock.nowMs * 0.006) * 3;
+      const chevY = av.hpText.y - 16 - bobY;
+      av.selectionChevron.visible = true;
+      av.selectionChevron
+        .clear()
+        .poly([-6, chevY - 7, 6, chevY - 7, 0, chevY])
+        .fill({ color: 0xfde047, alpha: 0.95 })
+        .stroke({ width: 1, color: 0x020617, alpha: 0.85 });
+
+      av.root.alpha = 1;
+      av.sprite.tint = av.isHovered ? 0xffffff : 0xfffbeb;
+      av.sprite.y = av.isHovered && !this.reducedMotion ? -3 : 0;
+    } else if (av.selectionState === 'ASSIGNED') {
+      av.selectionRing.visible = true;
+      av.selectionRing
+        .clear()
+        .ellipse(0, 0, 29, 10.5)
+        .stroke({ width: 2.5, color: 0x34d399, alpha: 0.95 })
+        .ellipse(0, 0, 24, 8.5)
+        .fill({ color: 0x10b981, alpha: 0.18 });
+
+      if (av.assignBurstProgress >= 0) {
+        av.assignBurstProgress += dtMs / 360;
+        if (av.assignBurstProgress >= 1) {
+          av.assignBurstProgress = -1;
+        } else {
+          const bScale = 1 + av.assignBurstProgress * 0.85;
+          const bAlpha = Math.max(0, 0.85 * (1 - av.assignBurstProgress));
+          av.selectionRing
+            .ellipse(0, 0, 29 * bScale, 10.5 * bScale)
+            .stroke({ width: 2.2, color: 0x6ee7b7, alpha: bAlpha });
+        }
+      }
+
+      const beamH = Math.max(32, av.targetH * 0.72);
+      av.selectionBeam.visible = true;
+      av.selectionBeam
+        .clear()
+        .poly([-16, 0, 16, 0, 9, -beamH, -9, -beamH])
+        .fill({ color: 0x34d399, alpha: av.isHovered ? 0.2 : 0.13 });
+
+      av.selectionChevron.visible = false;
+      av.root.alpha = 1;
+      av.sprite.tint = 0xffffff;
+      av.sprite.y = av.isHovered && !this.reducedMotion ? -2 : 0;
+    } else if (av.selectionState === 'INELIGIBLE') {
+      av.selectionRing.visible = false;
+      av.selectionBeam.visible = false;
+      av.selectionChevron.visible = false;
+      av.root.alpha = 0.52;
+      av.sprite.tint = 0x94a3b8;
+      av.sprite.y = 0;
+    } else if (av.selectionState === 'KO') {
+      av.selectionRing.visible = false;
+      av.selectionBeam.visible = false;
+      av.selectionChevron.visible = false;
+      av.root.alpha = 0.45;
+      av.sprite.tint = 0x64748b;
+      av.sprite.y = 0;
+    } else {
+      av.selectionRing.visible = false;
+      av.selectionBeam.visible = false;
+      av.selectionChevron.visible = false;
+      av.root.alpha = 1;
+      av.sprite.tint = 0xffffff;
+      av.sprite.y = 0;
     }
   }
 
@@ -498,12 +707,17 @@ export class PixiBattleArena {
       const tH = av.isPlayer
         ? Math.min(h * 0.30, Math.max(44, h * 0.24))
         : Math.min(h * 0.42, Math.max(58, h * 0.35));
+      av.targetH = tH;
+      if (av.isPlayer) {
+        av.root.hitArea = new Rectangle(-36, -(tH + 14), 72, tH + 26);
+      }
       if (av.sprite.texture && av.sprite.texture.height > 1) {
         const s = Math.max(0.15, tH / av.sprite.texture.height);
         av.sprite.scale.set(av.isPlayer ? s : -s, s);
       }
       this.updateActorHpBar(av, av.hp, av.hpMax, av.shield, -(tH + 8));
     }
+    this.emitActorLayouts();
   }
 
   destroy(): void {
