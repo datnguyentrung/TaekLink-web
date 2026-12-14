@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from 'recharts';
 import { FRIENDLY_PASSIVE_BY_KEY, ROLE_META } from '../assets/scene-registry';
 import { GAME_CATALOG } from '../catalog';
@@ -153,10 +153,12 @@ export function AssessmentHistoryScreen() {
 }
 
 export function FormationScreen() {
-  const { formation, ownedHeroes, profile, guide, saveFormation, navigate } = useGameStore();
+  const { formation, ownedHeroes, profile, guide, saveFormation, navigate, openTutorialFormationSlot, placeTutorialHero } = useGameStore();
   const ownedIds = Object.keys(ownedHeroes);
   const cmdImg = `/character/${profile.visualId === 'P02' ? 'p02_commander_female' : 'p01_commander_male'}/character.png`;
-  const [draft, setDraft] = useState(formation);
+  const [localDraft, setDraft] = useState(formation);
+  const guidedFormation = guide.coreState === 'ACTIVE' && ['F62.03', 'F62.04', 'F62.05'].includes(guide.coreStepId);
+  const draft = guidedFormation ? guide.checkpoint?.formationDraft ?? formation : localDraft;
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
 
@@ -177,6 +179,7 @@ export function FormationScreen() {
   const placeUnitInSlot = (slotNum: number, unitId: string) => {
     const meta = slotMeta.find((m) => m.slot === slotNum);
     if (!meta) return;
+    if (guidedFormation) { if (placeTutorialHero(slotNum, unitId)) setActiveSlot(null); return; }
     setDraft((prev) => {
       const existingAtTarget = prev.find((f) => f.slot === slotNum);
       if (existingAtTarget?.unitId === 'CH' && unitId !== 'CH') return prev;
@@ -199,7 +202,7 @@ export function FormationScreen() {
           type="button"
           data-tutorial-anchor={`formation.slot${meta.slot}`}
           data-testid={`formation-slot-${meta.slot}`}
-          onClick={() => setActiveSlot(meta.slot)}
+          onClick={() => { if (!guidedFormation || openTutorialFormationSlot(meta.slot)) setActiveSlot(meta.slot); }}
           className="flex min-h-[110px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-amber-400/60 bg-slate-900/60 p-2 text-center transition hover:border-amber-300"
         >
           <span className="text-lg font-extrabold text-amber-300">+</span>
@@ -223,7 +226,7 @@ export function FormationScreen() {
         type="button"
         data-tutorial-anchor={`formation.slot${sl.slot}`}
         data-testid={`formation-slot-${sl.slot}`}
-        onClick={() => setActiveSlot(sl.slot)}
+        onClick={() => { if (!guidedFormation || openTutorialFormationSlot(sl.slot)) setActiveSlot(sl.slot); }}
         className="flex flex-col items-center justify-end p-1 text-center transition"
       >
         <div className="relative flex flex-col items-center">
@@ -267,7 +270,7 @@ export function FormationScreen() {
       {/* Top Bar */}
       <div className="rpg-topbar flex shrink-0 items-center justify-between px-3.5 py-2">
         <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-100">ĐỘI HÌNH</h2>
-        <span className="text-xs font-bold text-emerald-300">{formation.length}/4 thành viên</span>
+        <span className="text-xs font-bold text-emerald-300">{draft.length}/4 thành viên</span>
       </div>
 
       {/* Tactical Perspective Mat */}
@@ -333,6 +336,7 @@ export function FormationScreen() {
       {/* Slot Picker / Swap Bottom Sheet */}
       <GameBottomSheet
         open={activeSlot !== null}
+        guided={guidedFormation}
         onClose={() => setActiveSlot(null)}
         title={selectedSlotObj?.unitId === 'CH' ? 'Chỉ huy (Bắt buộc)' : selectedHero?.name ?? `Chọn võ sĩ cho Ô ${(activeSlot ?? 0) + 1}`}
       >
@@ -355,8 +359,9 @@ export function FormationScreen() {
                         key={hid}
                         type="button"
                         data-testid={`pick-hero-${hid}`}
+                        data-tutorial-anchor={`formation.pick.${hid}`}
                         onClick={() => placeUnitInSlot(activeSlot, hid)}
-                        className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-2 text-left hover:border-amber-400"
+                        className="flex min-h-[64px] min-w-0 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-2 text-left hover:border-amber-400"
                       >
                         <img src={`/character/${hc.assetDir}/character.png`} alt={hc.name} className="h-10 w-10 shrink-0 object-contain" />
                         <div className="min-w-0 flex-1">

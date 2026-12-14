@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { formationStep, isStarterDeck, isTutorialFormation, newTutorialCheckpoint, tutorialAllows, type FormationSlot, type TutorialAction, type TutorialCheckpoint } from '../guide/TutorialEngine';
 import type {
   AxisKey,
   AxisScoreDto,
@@ -78,6 +79,7 @@ export interface BattleReceipt {
 }
 
 export interface GuideState {
+  checkpoint?: TutorialCheckpoint;
   coreState: CoreTutorialState;
   coreStepId: string;
   giftOpened: boolean;
@@ -155,6 +157,7 @@ export interface GameStoreState {
 
   // V6.2 Guide & FTUE State
   guide: GuideState;
+  tutorialReplayBackup: Record<string, unknown> | null;
 
   // Battle Authoritative vs Presentation State
   authoritativeBattle: BattleSnapshot | null;
@@ -181,8 +184,17 @@ export interface GameStoreState {
   goBack: (fallback?: GameScreenId) => void;
   setVisualId: (visualId: 'P01' | 'P02') => void;
   completeTutorial: () => void;
+  restartTutorial: () => void;
+  exitTutorialReplay: () => void;
+  resetGameProgress: () => void;
   acceptWelcomeNoCamera: () => void;
   openStarterGift: () => void;
+  revealStarterGift: () => void;
+  openTutorialFormationSlot: (slot: number) => boolean;
+  placeTutorialHero: (slot: number, unitId: string) => boolean;
+  editTutorialDeck: (cardId: string) => void;
+  acknowledgeTutorialReward: () => void;
+  addTutorialRewardCard: () => void;
   skipCoreTutorial: () => void;
   deferCoreTutorial: () => void;
   resumeCoreTutorial: () => void;
@@ -298,6 +310,7 @@ function buildInitialState(persisted: Record<string, unknown>) {
     coreState: persistedGuide?.coreState ?? (legacyCompleted ? 'DONE' : 'ACTIVE'),
     coreStepId: persistedGuide?.coreStepId ?? (legacyCompleted ? 'F62.13' : 'F62.01'),
     giftOpened: persistedGuide?.giftOpened ?? legacyCompleted,
+    checkpoint: { ...newTutorialCheckpoint(), ...persistedGuide?.checkpoint, pickerSlot: null },
     journeyModules: {
       ...INITIAL_JOURNEY_MODULES,
       ...(persistedGuide?.journeyModules ?? {}),
@@ -311,12 +324,33 @@ function buildInitialState(persisted: Record<string, unknown>) {
     dismissedBattleHintKey: null,
   };
 
+  // Returning V6.0 players keep their grandfathered 12-card deck; never force it through the new 3-card core.
+  if (startVersion === 'V60' && (guide.coreState === 'ACTIVE' || guide.coreState === 'PAUSED') &&
+      decks.some(deck => validateDeckV62(deck.cardIds, ownedCards, highestCleared, true).valid)) {
+    guide.coreState = 'SKIPPED';
+    guide.coreStepId = 'F62.13';
+    profile.tutorialCompleted = true;
+  }
   const restoredBattle = (persisted.authoritativeBattle as BattleSnapshot | null) ?? null;
-  const hasActiveBattle = restoredBattle && restoredBattle.phase !== 'TERMINAL';
+  if (!FTUE_STEPS_BY_ID.has(guide.coreStepId) || (guide.checkpoint && guide.checkpoint.version !== 1)) guide.coreState = 'PAUSED';
+  const receipt = (persisted.lastBattleReceipt as BattleReceipt | null) ?? null;
+  const hasActiveBattle = restoredBattle && (restoredBattle.phase !== 'TERMINAL' || !receipt);
+  if (guide.coreState === 'ACTIVE') {
+    if (['F62.03', 'F62.04', 'F62.05'].includes(guide.coreStepId)) {
+      guide.coreStepId = formationStep(guide.checkpoint?.formationDraft ?? formation);
+    }
+    if (['F62.06', 'F62.07'].includes(guide.coreStepId)) {
+      guide.coreStepId = isStarterDeck(guide.checkpoint?.deckDraft ?? decks.find(d => d.presetIndex === persisted.activeDeckIndex)?.cardIds ?? decks[0].cardIds) ? 'F62.07' : 'F62.06';
+    }
+    if (guide.coreStepId === 'F62.11' && !receipt && highestCleared >= 1) guide.coreStepId = 'F62.12';
+    if ((restoredBattle?.round ?? 1) > 1 && guide.checkpoint) guide.checkpoint.firstTurnCompleted = true;
+  }
 
   let initialScreen: GameScreenId = 'U04_HUB';
   if (hasActiveBattle) {
     initialScreen = 'U28_BATTLE';
+  } else if (receipt && restoredBattle?.phase === 'TERMINAL' && (persisted.screen === 'U33_VICTORY' || persisted.screen === 'U34_DEFEAT' || (guide.coreState === 'ACTIVE' && ['F62.11','F62.12'].includes(guide.coreStepId)))) {
+    initialScreen = receipt.outcome === 'WIN' ? 'U33_VICTORY' : 'U34_DEFEAT';
   } else if (guide.coreState === 'ACTIVE') {
     const step = FTUE_STEPS_BY_ID.get(guide.coreStepId);
     initialScreen = (step?.screenId as GameScreenId) ?? 'U01_WELCOME';
@@ -362,8 +396,36 @@ function buildInitialState(persisted: Record<string, unknown>) {
     rewardClaimIds: (persisted.rewardClaimIds as string[]) ?? [],
     winningCardIds: (persisted.winningCardIds as string[]) ?? [],
     guide,
-    restoredBattle: hasActiveBattle ? restoredBattle : null,
+    restoredBattle,
+    lastBattleReceipt: receipt,
+    restoredScreenParams: (persisted.screenParams as Record<string, unknown>) ?? {},
+    settledBattleId: (persisted.settledBattleId as string | null) ?? receipt?.battleId ?? null,
+    activeBattleTarget: (persisted.activeBattleTarget as string | null) ?? null,
     initialScreen,
+  };
+}
+
+// Share the same initialization path for a new player, replay, and restored saves.
+function progressFromSave(saved: Record<string, unknown>) {
+  const { restoredBattle, initialScreen, restoredScreenParams, ...progress } = buildInitialState(saved);
+  return {
+    ...progress,
+    authoritativeBattle: restoredBattle,
+    presentationBattle: restoredBattle ? structuredClone(restoredBattle) : null,
+    activeBattleTarget: progress.activeBattleTarget,
+    activeBattleRewardPeriods: null,
+    pendingEvents: [],
+    isResolvingPresentation: false,
+    selectedHandSlotId: null,
+    settledBattleId: progress.settledBattleId,
+    lastBattleReceipt: progress.lastBattleReceipt,
+    playbackRate: 1 as const,
+    wsStatus: 'OPEN' as const,
+    screen: initialScreen,
+    screenParams: restoredScreenParams,
+    navHistory: [],
+    inlineError: null,
+    lastRewardBanner: null,
   };
 }
 
@@ -388,6 +450,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     });
   };
 
+  const allow = (action: TutorialAction, payload: Record<string, unknown> = {}) => tutorialAllows(get(), action, payload);
   return {
     schemaVersion: init.schemaVersion,
     startVersion: init.startVersion,
@@ -424,8 +487,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     rewardClaimIds: init.rewardClaimIds,
     winningCardIds: init.winningCardIds,
     guide: init.guide,
+    tutorialReplayBackup: (persisted.tutorialReplayBackup as Record<string, unknown>) ?? null,
 
-    activeBattleTarget: null,
+    activeBattleTarget: init.activeBattleTarget,
     activeBattleRewardPeriods: null,
     authoritativeBattle: init.restoredBattle,
     presentationBattle: init.restoredBattle ? structuredClone(init.restoredBattle) : null,
@@ -434,8 +498,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     selectedHandSlotId: null,
     playbackRate: 1,
     wsStatus: 'OPEN',
-    settledBattleId: null,
-    lastBattleReceipt: null,
+    settledBattleId: init.settledBattleId,
+    lastBattleReceipt: init.lastBattleReceipt,
 
     screen: init.initialScreen,
     screenParams: init.restoredBattle ? { stageNumber: Number(init.restoredBattle.encounterId.replace(/^S/, '')) || 1 } : {},
@@ -446,6 +510,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     lastRewardBanner: null,
 
     navigate: (screen, params = {}) => {
+      if (!allow('navigate', { screen })) return;
       refreshDailyProgress();
       gameAudio.playCue('UI_TAP');
       const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', 'U14_FORMATION', 'U25_CHAPTER_MAP'];
@@ -469,6 +534,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     goBack: (fallback = 'U04_HUB') => {
+      if (!allow('navigate', { screen: fallback })) { get().deferCoreTutorial(); return; }
       gameAudio.playCue('UI_TAP');
       set((s) => {
         if (s.navHistory.length > 0) {
@@ -488,7 +554,38 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     setVisualId: (visualId) =>
       set((s) => ({ profile: { ...s.profile, visualId } })),
 
+    restartTutorial: () => {
+      const s = get();
+      if (s.tutorialReplayBackup) return;
+      const backup = structuredClone(gameSave(s));
+      if (typeof window !== 'undefined') {
+        try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...backup, tutorialReplayBackup: backup })); }
+        catch { set({ inlineError: 'Chưa lưu được tiến trình gốc. Hãy giải phóng bộ nhớ rồi thử lại.' }); return; }
+      }
+      set({ ...progressFromSave({}), policy: s.policy, tutorialReplayBackup: backup });
+    },
+
+    exitTutorialReplay: () => {
+      const s = get();
+      if (!s.tutorialReplayBackup) return;
+      set({
+        ...progressFromSave(s.tutorialReplayBackup),
+        policy: s.policy,
+        tutorialReplayBackup: null,
+        screen: (s.tutorialReplayBackup.authoritativeBattle as BattleSnapshot | null)?.phase && (s.tutorialReplayBackup.authoritativeBattle as BattleSnapshot).phase !== 'TERMINAL' ? 'U28_BATTLE' : 'U04_HUB',
+        lastRewardBanner: 'Đã trở về tiến trình của bạn.',
+      });
+    },
+
+    resetGameProgress: () => {
+      const s = get();
+      // Keep parental restrictions and today's timers; resetting is not a time-limit bypass.
+      set({ ...progressFromSave({}), policy: s.policy, tutorialReplayBackup: null,
+        radarScores: structuredClone(INITIAL_RADAR), assessmentHistory: [] });
+    },
+
     completeTutorial: () => {
+      if (get().tutorialReplayBackup) { get().exitTutorialReplay(); return; }
       gameAudio.playCue('ACHIEVEMENT');
       set((s) => ({
         profile: { ...s.profile, tutorialCompleted: true },
@@ -500,7 +597,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     acceptWelcomeNoCamera: () => {
       gameAudio.playCue('UI_CONFIRM');
       set((s) => ({
-        policy: { ...s.policy, cameraConsentGranted: false },
+        policy: s.tutorialReplayBackup ? s.policy : { ...s.policy, cameraConsentGranted: false },
         guide: s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.01'
           ? { ...s.guide, coreStepId: 'F62.02' }
           : s.guide,
@@ -508,7 +605,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     openStarterGift: () => {
-      gameAudio.playCue('CHEST_OPEN');
+      if (get().guide.coreState !== 'ACTIVE' || get().guide.coreStepId !== 'F62.02' || !get().guide.checkpoint?.giftRevealed) return;
+      gameAudio.playCue('UI_CONFIRM');
       set((s) => ({
         guide: {
           ...s.guide,
@@ -520,7 +618,49 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       }));
     },
 
+    revealStarterGift: () => {
+      const s = get();
+      if (s.guide.coreState !== 'ACTIVE' || s.guide.coreStepId !== 'F62.02' || s.guide.checkpoint?.giftRevealed) return;
+      gameAudio.playCue('CHEST_OPEN');
+      set({ guide: { ...s.guide, checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, giftRevealed: true } } });
+    },
+    openTutorialFormationSlot: slot => {
+      if (get().guide.coreState !== 'ACTIVE' || !['F62.03','F62.04'].includes(get().guide.coreStepId)) return false;
+      if (!allow('formation.open', { slot })) return false;
+      set(s => ({ guide: { ...s.guide, checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, pickerSlot: slot } } }));
+      return true;
+    },
+    placeTutorialHero: (slot, unitId) => {
+      const s = get();
+      if (s.guide.coreState !== 'ACTIVE' || !['F62.03','F62.04'].includes(s.guide.coreStepId)) return false;
+      if (!allow('formation.place', { slot, unitId }) || !s.ownedHeroes[unitId] || s.guide.checkpoint?.pickerSlot !== slot) return false;
+      const draft = s.guide.checkpoint?.formationDraft ?? s.formation;
+      const next: FormationSlot[] = [...draft.filter(f => f.slot !== slot && f.unitId !== unitId), { slot, unitId, row: slot < 2 ? 'FRONT' as const : 'BACK' as const }].sort((a,b) => a.slot-b.slot);
+      set({ guide: { ...s.guide, coreStepId: formationStep(next), checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, formationDraft: next, pickerSlot: null } }, inlineError: null });
+      return true;
+    },
+    editTutorialDeck: cardId => {
+      const s = get();
+      if (s.guide.coreState !== 'ACTIVE' || !['F62.06','F62.07'].includes(s.guide.coreStepId)) return;
+      if (!allow('deck.edit', { cardId }) || !s.ownedCards[cardId]) return;
+      const ids = s.guide.checkpoint?.deckDraft ?? s.decks.find(d => d.presetIndex === s.activeDeckIndex)?.cardIds ?? [];
+      const next = ids.includes(cardId) ? ids.filter(id => id !== cardId) : [...ids, cardId];
+      set({ guide: { ...s.guide, coreStepId: isStarterDeck(next) ? 'F62.07' : 'F62.06', checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, deckDraft: next } } });
+    },
+    acknowledgeTutorialReward: () => {
+      const s = get();
+      if (s.guide.coreState !== 'ACTIVE' || s.guide.coreStepId !== 'F62.11' || s.lastBattleReceipt?.outcome !== 'WIN' || s.lastBattleReceipt.stageNumber !== 1) return;
+      set({ guide: { ...s.guide, coreStepId: 'F62.12', checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, deckDraft: [...(s.decks.find(d => d.presetIndex === s.activeDeckIndex)?.cardIds ?? [])] } } });
+    },
+    addTutorialRewardCard: () => {
+      const s = get();
+      if (s.guide.coreState !== 'ACTIVE' || s.guide.coreStepId !== 'F62.12' || !s.ownedCards.C02) return;
+      const ids = s.guide.checkpoint?.deckDraft ?? s.decks.find(d => d.presetIndex === s.activeDeckIndex)?.cardIds ?? [];
+      set({ guide: { ...s.guide, checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, deckDraft: ids.includes('C02') ? ids : [...ids, 'C02'] } } });
+    },
+
     skipCoreTutorial: () => {
+      if (get().tutorialReplayBackup) { get().exitTutorialReplay(); return; }
       gameAudio.playCue('UI_CONFIRM');
       set((s) => {
         const hasValidFormation = s.formation.some((f) => f.unitId === 'CH') && s.formation.length >= 2;
@@ -534,7 +674,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
         const activeDeck = s.decks.find((d) => d.presetIndex === s.activeDeckIndex) ?? s.decks[0];
         const deckCheck = validateDeckV62(activeDeck.cardIds, s.ownedCards, s.profile.highestStageCleared, s.startVersion === 'V60');
-        const nextDecks = deckCheck.valid
+        const nextDecks = s.profile.highestStageCleared >= 1 || deckCheck.valid
           ? s.decks
           : s.decks.map((d) =>
               d.presetIndex === s.activeDeckIndex
@@ -555,13 +695,14 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               J01: 'DONE',
             },
           },
-          screen: 'U04_HUB',
+          screen: s.authoritativeBattle && s.authoritativeBattle.phase !== 'TERMINAL' ? 'U28_BATTLE' : 'U04_HUB',
           inlineError: null,
         };
       });
     },
 
     deferCoreTutorial: () => {
+      if (get().tutorialReplayBackup) { get().exitTutorialReplay(); return; }
       set((s) => ({
         guide: { ...s.guide, coreState: 'PAUSED' },
         screen: 'U04_HUB',
@@ -571,10 +712,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
     resumeCoreTutorial: () => {
       set((s) => {
-        const step = FTUE_STEPS_BY_ID.get(s.guide.coreStepId);
+        const hasBattle = s.authoritativeBattle && s.authoritativeBattle.phase !== 'TERMINAL';
+        const stepId = hasBattle ? s.guide.coreStepId : (s.guide.coreStepId === 'F62.09' || s.guide.coreStepId === 'F62.10') ? 'F62.08' : s.guide.coreStepId;
+        const step = FTUE_STEPS_BY_ID.get(stepId);
+        if (!step) return { inlineError: 'Phiên hướng dẫn này cần được cập nhật. Bạn vẫn có thể tự chơi hoặc tập lại trong Cài đặt.' };
         return {
-          guide: { ...s.guide, coreState: 'ACTIVE' },
-          screen: (step?.screenId as GameScreenId) ?? 'U01_WELCOME',
+          guide: { ...s.guide, coreState: 'ACTIVE', coreStepId: stepId, checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, pickerSlot: null } },
+          screen: hasBattle ? 'U28_BATTLE' : (step?.screenId as GameScreenId) ?? 'U01_WELCOME',
           inlineError: null,
         };
       });
@@ -631,6 +775,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       set((s) => ({ featureFlags: { ...s.featureFlags, [key]: val } })),
 
     completeMissionPass: (group) => {
+      if (!allow('progress.change')) return;
       refreshDailyProgress();
       set((s) => {
         const m = s.missions.find((x) => x.group === group);
@@ -692,6 +837,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     claimMilestone: (points) => {
+      if (!allow('progress.change')) return false;
       // Retained for legacy API compatibility; AUTO_CREDIT already grants milestones on dailyPoints increase
       const s = get();
       if (s.claimedMilestones.includes(points)) return false;
@@ -706,6 +852,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       })),
 
     recruitCompanion: (heroId) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       if (s.ownedHeroes[heroId]) return false;
       const cat = GAME_CATALOG.companions.companions.find((h) => h.id === heroId);
@@ -723,6 +870,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     upgradeCompanion: (heroId) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       const cur = s.ownedHeroes[heroId];
       if (!cur) return false;
@@ -746,6 +894,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     setFormationSlot: (slot, unitId, row) => {
+      const current = get();
+      const optionalRewardHero = current.guide.coreState === 'ACTIVE' && current.guide.coreStepId === 'F62.12' && slot === 3 && unitId === 'H03' && row === 'BACK' && current.ownedHeroes.H03;
+      if (!optionalRewardHero && !allow('progress.change')) return;
+      if (slot < 0 || slot > 3 || row !== (slot < 2 ? 'FRONT' : 'BACK') || (unitId !== 'CH' && !current.ownedHeroes[unitId])) return;
       gameAudio.playCue('UI_SELECT');
       set((s) => {
         const filtered = s.formation.filter((f) => f.slot !== slot && f.unitId !== unitId);
@@ -755,6 +907,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     saveFormation: (slots) => {
+      const current = get();
+      if (!allow('formation.save')) return false;
+      if (current.guide.coreState === 'ACTIVE' && !isTutorialFormation(slots)) return false;
+      if (new Set(slots.map(f => f.slot)).size !== slots.length || slots.some(f => f.slot < 0 || f.slot > 3 || f.row !== (f.slot < 2 ? 'FRONT' : 'BACK') || (f.unitId !== 'CH' && !current.ownedHeroes[f.unitId]))) return false;
       if (!slots.some((f) => f.unitId === 'CH')) {
         set({ inlineError: 'Chỉ huy luôn phải có mặt trong đội hình.' });
         return false;
@@ -785,6 +941,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     upgradeCard: (cardId) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       const cur = s.ownedCards[cardId];
       const cat = GAME_CATALOG.cards.cards.find((c) => c.id === cardId);
@@ -809,6 +966,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
     saveDeck: (presetIndex, cardIds) => {
       const s = get();
+      if (!allow('deck.save') || !s.decks.some(d => d.presetIndex === presetIndex)) return false;
+      if (s.guide.coreState === 'ACTIVE' && ['F62.06', 'F62.07'].includes(s.guide.coreStepId) && !isStarterDeck(cardIds)) return false;
+      if (s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.12' && (cardIds.length !== 4 || !cardIds.includes('C02'))) return false;
       const check = validateDeckV62(
         cardIds,
         s.ownedCards,
@@ -826,6 +986,11 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const inCoreQuickSetup =
         s.guide.coreState === 'ACTIVE' &&
         (s.guide.coreStepId === 'F62.11' || s.guide.coreStepId === 'F62.12');
+
+      if (inCoreQuickSetup && s.tutorialReplayBackup) {
+        get().exitTutorialReplay();
+        return true;
+      }
 
       set((cur) => ({
         decks: cur.decks.map((d) => (d.presetIndex === presetIndex ? { ...d, cardIds } : d)),
@@ -849,6 +1014,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     buyEquipment: (equipId) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       if (s.ownedEquipment[equipId]) return false;
       const cat = GAME_CATALOG.equipment.items.find((e) => e.id === equipId);
@@ -866,6 +1032,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     equipItem: (equipId) => {
+      if (!allow('progress.change')) return;
       gameAudio.playCue('UI_SELECT');
       set((s) => {
         const item = s.ownedEquipment[equipId];
@@ -881,6 +1048,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     upgradeEquipment: (equipId) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       const item = s.ownedEquipment[equipId];
       if (!item || item.level >= 10) return false;
@@ -899,6 +1067,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     breakthroughEquipment: (equipId) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       const item = s.ownedEquipment[equipId];
       if (!item || item.level !== 10 || item.rarityRank >= 7) return false;
@@ -918,6 +1087,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     buyShopSku: (sku, useJ = false) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       const item = GAME_CATALOG.shop.skus.find((x) => x.sku === sku);
       if (!item) return false;
@@ -984,6 +1154,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     consumePotion: (amount) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       if (s.stamina + amount > s.staminaMax) {
         set({ inlineError: `Không thể dùng bình +${amount} ST vì sẽ vượt giới hạn ${s.staminaMax} ST.` });
@@ -995,6 +1166,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     claimInboxItem: (id) => {
+      if (!allow('progress.change')) return;
       gameAudio.playCue('REWARD');
       set((s) => {
         const item = s.inboxItems.find((it) => it.id === id && !it.claimed);
@@ -1011,6 +1183,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     claimFragmentAchievement: (id) => {
+      if (!allow('progress.change')) return;
       const s = get();
       if (s.unlockedAchievements.includes(id) || !eligibleFragmentAchievements(s).includes(id)) return;
       const achievement = GAME_CATALOG.achievements.achievements.find((a) => a.id === id);
@@ -1026,6 +1199,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     startLabBattle: (labId) => {
+      if (!allow('progress.change')) return false;
       const s = get();
       const snap = createLabBattleSnapshot(labId, s.profile.visualId);
       gameAudio.playCue('ROUND_START');
@@ -1048,6 +1222,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
     startBattle: (mode, targetId, difficulty = 'STANDARD') => {
       const s = get();
+      if (!allow('battle.start', { mode, targetId }) || (s.authoritativeBattle && s.authoritativeBattle.phase !== 'TERMINAL')) return false;
       if (!s.policy.gameEnabled) {
         set({ inlineError: 'Phụ huynh đang tạm khóa chế độ chơi.' });
         return false;
@@ -1130,6 +1305,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           ...s.guide,
           activeLabId: null,
           dismissedBattleHintKey: null,
+          checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, firstTurnCompleted: false },
           coreStepId:
             s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.08'
               ? 'F62.09'
@@ -1143,6 +1319,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     selectHandSlot: (handSlotId) => {
+      const s = get();
+      const cardId = handSlotId === null ? null : s.authoritativeBattle?.hand.find(h => h.handSlotId === handSlotId)?.cardId;
+      if (!allow('battle.select', { cardId })) return;
       gameAudio.playCue('CARD_SELECT');
       set({ selectedHandSlotId: handSlotId, inlineError: null });
     },
@@ -1150,6 +1329,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     assignCardToActor: (actorSlot, targetSlot = null) => {
       const s = get();
       if (!s.authoritativeBattle || !s.selectedHandSlotId || s.isResolvingPresentation) return;
+      const cardId = s.authoritativeBattle.hand.find(h => h.handSlotId === s.selectedHandSlotId)?.cardId;
+      if (!allow('battle.assign', { cardId, commander: s.authoritativeBattle.units.some(u => u.slot === actorSlot && u.isCommander && u.isPlayer) })) return;
       const res = stepLocalCommand(s.authoritativeBattle, 'SELECT_CARD', {
         handSlotId: s.selectedHandSlotId,
         actorSlot,
@@ -1162,7 +1343,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       }
       gameAudio.playCue('CARD_ASSIGN');
       const advanceToEndTurn =
-        s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.09';
+        s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.09' && cardId === 'C01' && res.snapshot.plan.some(p => p.cardId === 'C01' && p.actorSlot === actorSlot) && res.snapshot.energyNl - res.snapshot.plan.reduce((sum,p) => sum + (res.snapshot.hand.find(h => h.handSlotId === p.handSlotId)?.costNl ?? 0), 0) === 2;
       set({
         authoritativeBattle: res.snapshot,
         presentationBattle: structuredClone(res.snapshot),
@@ -1173,6 +1354,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     unassignCard: (handSlotId) => {
+      if (!allow('battle.edit')) return;
       const s = get();
       if (!s.authoritativeBattle || s.isResolvingPresentation) return;
       const res = stepLocalCommand(s.authoritativeBattle, 'UNSELECT_CARD', { handSlotId });
@@ -1183,6 +1365,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     rerollHand: () => {
+      if (!allow('battle.edit')) return;
       const s = get();
       if (!s.authoritativeBattle || s.isResolvingPresentation) return;
       const res = stepLocalCommand(s.authoritativeBattle, 'REROLL_ALL', {});
@@ -1197,6 +1380,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
     lockTurn: () => {
       const s = get();
+      if (!allow('battle.lock')) return;
       if (!s.authoritativeBattle || s.isResolvingPresentation) return;
       const res = stepLocalCommand(s.authoritativeBattle, 'END_TURN', {});
       if (!res.accepted) return;
@@ -1207,7 +1391,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         pendingEvents: res.events,
         isResolvingPresentation: true,
         selectedHandSlotId: null,
-        guide: { ...s.guide, mastery: updatedMastery },
+        guide: { ...s.guide, mastery: updatedMastery, checkpoint: { ...newTutorialCheckpoint(), ...s.guide.checkpoint, firstTurnCompleted: true } },
         inlineError: null,
       });
     },
@@ -1309,7 +1493,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             ];
 
             const nextCoreStepId =
-              s.guide.coreState === 'ACTIVE' && stNum === 1 && (s.guide.coreStepId === 'F62.09' || s.guide.coreStepId === 'F62.10')
+              (s.guide.coreState === 'ACTIVE' || s.guide.coreState === 'PAUSED') && stNum === 1 && (s.guide.coreStepId === 'F62.09' || s.guide.coreStepId === 'F62.10')
                 ? 'F62.11'
                 : s.guide.coreStepId;
 
@@ -1455,16 +1639,17 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         pendingEvents: [],
         isResolvingPresentation: false,
         lastRewardBanner: null,
-        guide: { ...s.guide, activeLabId: null },
+        guide: { ...s.guide, activeLabId: null,
+          ...((s.guide.coreState === 'ACTIVE' || s.guide.coreState === 'PAUSED') && ['F62.09','F62.10'].includes(s.guide.coreStepId)
+            ? { coreState: 'PAUSED' as const, coreStepId: 'F62.08' } : {}),
+        },
         screen: 'U04_HUB',
       })),
   };
 });
 
-if (typeof window !== 'undefined') {
-  useGameStore.subscribe((state) => {
-    try {
-      const snapshot = {
+function gameSave(state: GameStoreState) {
+  return {
         schemaVersion: state.schemaVersion,
         startVersion: state.startVersion,
         profile: state.profile,
@@ -1489,11 +1674,23 @@ if (typeof window !== 'undefined') {
         rewardClaimIds: state.rewardClaimIds,
         winningCardIds: state.winningCardIds,
         guide: state.guide,
+        tutorialReplayBackup: state.tutorialReplayBackup,
+        lastBattleReceipt: state.lastBattleReceipt,
+        settledBattleId: state.settledBattleId,
+        activeBattleTarget: state.activeBattleTarget,
+        screenParams: state.screenParams,
+        screen: state.screen,
         authoritativeBattle:
-          state.authoritativeBattle && state.authoritativeBattle.phase !== 'TERMINAL' && state.authoritativeBattle.mode !== 'LAB'
+          state.authoritativeBattle && state.authoritativeBattle.mode !== 'LAB'
             ? state.authoritativeBattle
             : null,
-      };
+  };
+}
+
+if (typeof window !== 'undefined') {
+  useGameStore.subscribe((state) => {
+    try {
+      const snapshot = gameSave(state);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
       // Ignore storage quota errors

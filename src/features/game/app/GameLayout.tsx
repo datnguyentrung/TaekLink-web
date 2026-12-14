@@ -8,7 +8,8 @@ import { PlayerHUD } from '../ui/PlayerHUD';
 
 function GameLayoutInner({ children }: { children: ReactNode }) {
   const { screen, screenParams, lastRewardBanner, inlineError, goBack } = useGameStore();
-  const { scrollAssistActive, showSwipeCue, immersiveToast, dismissImmersiveToast } = useGameImmersive();
+  const { scrollAssistActive } = useGameImmersive();
+  const replaying = useGameStore(s => Boolean(s.tutorialReplayBackup));
   const mode = getScreenLayoutMode(screen);
   const scene = getSceneConfig(screen, screenParams);
 
@@ -74,6 +75,7 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
         )}
 
         {/* Layer 3-5: Scene / Scrollable Content */}
+        {replaying && <button type="button" data-tutorial-control className="tutorial-replay-badge" onClick={() => useGameStore.getState().exitTutorialReplay()}>Đang tập lại · Thoát</button>}
         <main
           className={
             isSceneNoScroll
@@ -87,56 +89,7 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
         {/* Layer 6 Bottom: Floating Game Dock (Lobby & Primary Scenes only) */}
         {showDock && <GameDock />}
 
-        {/* Continuous Centered Swipe Cue until browser toolbar collapses */}
-        {showSwipeCue && mode !== 'BATTLE' && (
-          <div className="rpg-edge-swipe-cue pointer-events-none" aria-hidden="true">
-            <span className="rpg-edge-swipe-icon">
-              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 11l-5-5-5 5" />
-                <path d="M17 18l-5-5-5 5" />
-              </svg>
-            </span>
-            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-200">
-              VUỐT LÊN ĐỂ ẨN THANH ĐỊA CHỈ
-            </span>
-            <span className="text-[11px] font-semibold text-slate-300">
-              Giữ thao tác vuốt tự nhiên của trình duyệt
-            </span>
-          </div>
-        )}
 
-        {/* Collapsed / Immersive Toast with restore instructions */}
-        {immersiveToast && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rpg-immersive-toast flex items-center justify-between gap-2.5 px-3 py-2.5"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="rpg-immersive-toast-icon shrink-0" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M20 6L9 17l-5-5" />
-                </svg>
-              </span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
-                  {immersiveToast.title}
-                </div>
-                <div className="mt-0.5 text-[11px] font-medium leading-snug text-slate-100">
-                  {immersiveToast.subtitle}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={dismissImmersiveToast}
-              aria-label="Đóng thông báo"
-              className="shrink-0 rounded-lg bg-slate-950/50 px-2 py-1 text-xs font-extrabold text-emerald-200"
-            >
-              ✕
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

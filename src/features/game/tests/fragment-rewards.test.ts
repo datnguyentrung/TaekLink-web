@@ -12,7 +12,7 @@ function win(mode: 'CAMPAIGN' | 'BOSS_EVENT' | 'TOWER' | 'WEEKLY', target = '5',
   battle.phase = 'TERMINAL'; battle.outcome = 'WIN'; battle.stars = 3;
   return battle;
 }
-beforeEach(() => useGameStore.setState({ ...initial, rewardClaimIds: [], winningCardIds: [], stageStars: {},
+beforeEach(() => useGameStore.setState({ ...initial, guide: { ...initial.guide, coreState: 'DONE', coreStepId: 'F62.13' }, rewardClaimIds: [], winningCardIds: [], stageStars: {},
   unlockedAchievements: [], inboxItems: [], wallet: { goldG: 500, attendanceJ: 0, cardFragments: 0 },
   activeBattleTarget: '5', activeBattleRewardPeriods: rewardPeriods(now) }));
 afterEach(() => useGameStore.setState(initial));

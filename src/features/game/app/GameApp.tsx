@@ -1,3 +1,4 @@
+import '../styles/tutorial.scss';
 import { useEffect } from 'react';
 import '../styles/game.scss';
 import { GameLayout } from './GameLayout';
@@ -21,6 +22,10 @@ import {
 
 export function GameApp() {
   const screen = useGameStore((s) => s.screen);
+  const terminalUnsettled = useGameStore(s => s.authoritativeBattle?.phase === 'TERMINAL' && s.settledBattleId !== s.authoritativeBattle?.battleId);
+  useEffect(() => {
+    if (terminalUnsettled && !useGameStore.getState().isResolvingPresentation) useGameStore.getState().finishPresentationDrain();
+  }, [terminalUnsettled]);
   const screenParams = useGameStore((s) => s.screenParams);
   const battleMode = useGameStore((s) => s.presentationBattle?.mode);
 

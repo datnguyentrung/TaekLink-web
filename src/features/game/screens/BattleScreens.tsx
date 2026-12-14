@@ -1,12 +1,14 @@
+import { RewardCeremony } from '../components/RewardCeremony';
+import { getTutorialPlan } from '../guide/TutorialEngine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getEnemyBaseDir, getEnemySkills, getVictoryBgUri } from '../assets/scene-registry';
-import { CARDS_BY_ID, GAME_CATALOG } from '../catalog';
+import { CARDS_BY_ID, COMPANIONS_BY_ID, GAME_CATALOG } from '../catalog';
 import { summarizeCardEffects } from '../catalog/card-effects';
 import { BattleCardDetailSheet } from '../components/BattleCardDetailSheet';
 import { SubScreenHeader } from '../components/SubScreenHeader';
 import type { HandSlot } from '../contracts/game.types';
 import { getEncounterHintCopy } from '../guide/GuideDirector';
-import { buildSuggestedDeck, validateDeckV62 } from '../progression/deck-rules.v62';
+import { validateDeckV62 } from '../progression/deck-rules.v62';
 import { PixiBattleArena, type ActorScreenLayout, type ActorSelectionState } from '../rendering/PixiBattleArena';
 import { useGameStore } from '../state/useGameStore';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
@@ -139,6 +141,7 @@ export function BattlePrepScreen() {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              data-tutorial-anchor="prep.difficulty.STANDARD"
               onClick={() => setDifficulty('STANDARD')}
               className={`min-h-[44px] rounded-xl border px-2 text-xs font-bold ${
                 difficulty === 'STANDARD'
@@ -150,6 +153,7 @@ export function BattlePrepScreen() {
             </button>
             <button
               type="button"
+              data-tutorial-anchor="prep.difficulty.FRIENDLY"
               onClick={() => setDifficulty('FRIENDLY')}
               className={`min-h-[44px] rounded-xl border px-2 text-xs font-bold ${
                 difficulty === 'FRIENDLY'
@@ -279,6 +283,13 @@ export function BattleScreen() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const arenaRef = useRef<PixiBattleArena | null>(null);
   const [isArenaReady, setIsArenaReady] = useState(false);
+  const [arenaAttempt, setArenaAttempt] = useState(0);
+  const [arenaInitError, setArenaInitError] = useState(false);
+  useEffect(() => {
+    const retry = () => setArenaAttempt(n => n+1);
+    window.addEventListener('game:retry-arena',retry);
+    return () => window.removeEventListener('game:retry-arena',retry);
+  }, []);
   const [actorLayouts, setActorLayouts] = useState<ActorScreenLayout[]>([]);
   const [arenaSize, setArenaSize] = useState({ w: 360, h: 240 });
   const [inspectedHandSlotId, setInspectedHandSlotId] = useState<string | null>(null);
@@ -339,6 +350,7 @@ export function BattleScreen() {
     if (!hostRef.current || !presentationBattle) return;
     let cancelled = false;
     setIsArenaReady(false);
+    setArenaInitError(false);
     const hostEl = hostRef.current;
     const arena = new PixiBattleArena(hostEl, {
       qualityTier,
@@ -358,7 +370,7 @@ export function BattleScreen() {
     arenaRef.current = arena;
     void arena.init(presentationBattle).then(() => {
       if (!cancelled) setIsArenaReady(true);
-    });
+    }).catch(() => { if (!cancelled) setArenaInitError(true); });
 
     const onResize = () => arena.resize();
     window.addEventListener('resize', onResize);
@@ -372,13 +384,13 @@ export function BattleScreen() {
       arenaRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presentationBattle?.battleId]);
+  }, [presentationBattle?.battleId, arenaAttempt]);
 
   useEffect(() => {
-    if (arenaRef.current && pendingEvents.length > 0 && authoritativeBattle) {
+    if (isArenaReady && arenaRef.current && pendingEvents.length > 0 && authoritativeBattle) {
       arenaRef.current.enqueueServerEvents(authoritativeBattle.battleId, pendingEvents, authoritativeBattle);
     }
-  }, [pendingEvents, authoritativeBattle]);
+  }, [pendingEvents, authoritativeBattle, isArenaReady]);
 
   useEffect(() => {
     arenaRef.current?.setPlaybackRate(playbackRate);
@@ -441,6 +453,7 @@ export function BattleScreen() {
   };
 
   const startLongPress = (handSlotId: string, clientX: number, clientY: number) => {
+    if (getTutorialPlan(useGameStore.getState())) return;
     cancelLongPress();
     longPressStartRef.current = { x: clientX, y: clientY };
     setPressingHandSlotId(handSlotId);
@@ -475,7 +488,7 @@ export function BattleScreen() {
     <div className="rpg-battle-shell flex h-full flex-col justify-between" data-testid="battle-screen">
       {/* Ornate Jade-Gold Header */}
       <div className="flex min-h-[48px] shrink-0 items-center justify-between px-2.5 py-1 text-xs">
-        <button type="button" onClick={pauseBattle} className="rpg-pill flex min-h-[44px] items-center gap-1 px-3 text-xs font-bold" aria-label="Tạm dừng">
+        <button type="button" data-tutorial-anchor="battle.pause" onClick={pauseBattle} className="rpg-pill flex min-h-[44px] items-center gap-1 px-3 text-xs font-bold" aria-label="Tạm dừng">
           ⏸ Tạm dừng
         </button>
         <div className="rpg-round-crest text-xs">Vòng {battle.round}/{battle.maxRounds}</div>
@@ -508,7 +521,7 @@ export function BattleScreen() {
         const hpPct = Math.max(0, Math.min(100, Math.round((enemy.hp / enemy.hpMax) * 100)));
         const intent = battle.enemyIntent;
         const encounterHint =
-          guide.autoHintsEnabled && guide.coreState !== 'ACTIVE'
+          guide.autoHintsEnabled && (guide.coreState !== 'ACTIVE' || guide.checkpoint?.firstTurnCompleted)
             ? getEncounterHintCopy(battle)
             : null;
         const showSoftHint = Boolean(
@@ -644,6 +657,7 @@ export function BattleScreen() {
                     onFocus={() => arenaRef.current?.setHoveredActor(u.slot)}
                     onBlur={() => arenaRef.current?.setHoveredActor(null)}
                     data-testid={`arena-actor-slot-${u.slot}`}
+                    data-tutorial-anchor={u.isCommander ? 'battle.actor.CH' : `battle.actor.${u.unitId}`}
                     data-selection-state={state}
                     aria-label={`${u.name}: ${ariaAction}`}
                     style={{
@@ -678,7 +692,7 @@ export function BattleScreen() {
 
         {!isArenaReady && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-950/90 text-xs font-bold text-amber-300">
-            Đang tải đội hình &amp; đấu trường...
+            {arenaInitError ? <div className="space-y-2 px-4 text-center" data-tutorial-control><p>Chưa tải được đấu trường. Trạng thái trận vẫn được giữ.</p><button type="button" className="rpg-btn-secondary min-h-[44px] px-3" onClick={() => setArenaAttempt(n=>n+1)}>Tải lại đấu trường</button></div> : 'Đang tải đội hình & đấu trường…'}
           </div>
         )}
       </div>
@@ -756,7 +770,7 @@ export function BattleScreen() {
               >
                 <button
                   type="button"
-                  disabled={isUsed || isResolvingPresentation}
+                  disabled={isUsed || isResolvingPresentation || !isArenaReady}
                   onClick={() => {
                     if (longPressTriggeredRef.current === hs.handSlotId) {
                       longPressTriggeredRef.current = null;
@@ -764,6 +778,7 @@ export function BattleScreen() {
                     }
                     selectHandSlot(isSel ? null : hs.handSlotId);
                   }}
+                  data-tutorial-anchor={`battle.hand.${hs.cardId}`}
                   aria-label={`${cardName}, ${hs.costNl} năng lượng${isUsed ? ', đã gán' : ''}`}
                   className="relative flex flex-1 flex-col justify-between p-0 text-left disabled:cursor-default"
                 >
@@ -881,19 +896,22 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
     formation,
     ownedHeroes,
     ownedCards,
+    profile,
     decks,
     activeDeckIndex,
-    profile,
     setFormationSlot,
+    acknowledgeTutorialReward,
+    addTutorialRewardCard,
+    deferCoreTutorial,
     saveDeck,
     navigate,
   } = useGameStore();
-  const [quickSetupOpen, setQuickSetupOpen] = useState(false);
+  const [quickSetupOpen, setQuickSetupOpen] = useState(guide.coreState === 'ACTIVE' && guide.coreStepId === 'F62.12');
   const activeDeck = decks.find((d) => d.presetIndex === activeDeckIndex) ?? decks[0];
   const needsS01QuickSetup =
     victory &&
-    lastBattleReceipt?.stageNumber === 1 &&
-    lastBattleReceipt.firstClear &&
+    ((lastBattleReceipt?.stageNumber === 1 && lastBattleReceipt.firstClear) ||
+      (guide.coreStepId === 'F62.12' && profile.highestStageCleared >= 1 && Boolean(ownedCards.C02))) &&
     (guide.coreState === 'ACTIVE' && (guide.coreStepId === 'F62.11' || guide.coreStepId === 'F62.12'));
   const hasH03InFormation = formation.some((f) => f.unitId === 'H03');
   const lossHintObj = authoritativeBattle ? getEncounterHintCopy(authoritativeBattle) : null;
@@ -942,6 +960,9 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
 
   const nextStage = Math.min(30, stageNum + 1);
 
+  if (needsS01QuickSetup && guide.coreStepId === 'F62.11' && lastBattleReceipt) {
+    return <RewardCeremony kind="victory" receipt={lastBattleReceipt} onContinue={() => { acknowledgeTutorialReward(); setQuickSetupOpen(true); }} />;
+  }
   return (
     <div
       className="relative flex h-full flex-col justify-between overflow-hidden bg-cover bg-center p-4 text-center"
@@ -976,7 +997,7 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
 
       {/* Center Stage: Defeated Enemy Knockout Animation (or Standing Enemy on Defeat) */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center">
-        <div className="relative flex flex-col items-center">
+        <div className="relative flex w-full min-w-0 max-w-[196px] flex-col items-center">
           <div
             aria-hidden="true"
             style={{
@@ -1058,10 +1079,10 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
             type="button"
             data-tutorial-anchor="battle.result"
             data-testid="quick-setup-open-btn"
-            onClick={() => setQuickSetupOpen(true)}
+            onClick={() => { acknowledgeTutorialReward(); setQuickSetupOpen(true); }}
             className="rpg-btn-primary min-h-[48px] w-full text-sm uppercase tracking-wider"
           >
-            Xem đội &amp; thẻ mới (F62.12)
+            Xem đội &amp; thẻ mới
           </button>
         )}
 
@@ -1094,13 +1115,14 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
       {/* F62.12 Post-S01 Quick Setup Sheet */}
       <GameBottomSheet
         open={quickSetupOpen}
-        onClose={() => setQuickSetupOpen(false)}
+        guided={needsS01QuickSetup}
+        onClose={() => { setQuickSetupOpen(false); if (needsS01QuickSetup) deferCoreTutorial(); }}
         title="Nhận quà Ải 1 · Nâng cấp đội & bộ bài"
       >
         <div className="space-y-3 text-xs" data-tutorial-anchor="result.quickSetup">
           {ownedHeroes.H03 && (
             <div className="rounded-xl border border-sky-500/40 bg-sky-950/40 p-3">
-              <div className="font-extrabold text-sky-200">Thanh Vân (H03) — Hồi máu cuối vòng</div>
+              <img src="/character/h03_thanh_van/character.png" alt="Thanh Vân" className="mx-auto h-20 w-20 object-contain" /><div className="font-extrabold text-sky-200">Thanh Vân — Hồi máu cuối vòng</div>
               <p className="mt-0.5 text-[11px] text-slate-300">
                 Có thể đặt ở hàng sau (Ô 4) để hỗ trợ hồi HP cho đồng đội.
               </p>
@@ -1108,8 +1130,9 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
                 <button
                   type="button"
                   data-testid="quick-add-h03-btn"
+                  data-tutorial-anchor="quickSetup.H03"
                   onClick={() => setFormationSlot(3, 'H03', 'BACK')}
-                  className="mt-2 min-h-[38px] rounded-lg bg-sky-500 px-3 text-[11px] font-bold text-slate-950"
+                  className="mt-2 min-h-[44px] rounded-lg bg-sky-500 px-3 text-[11px] font-bold text-slate-950"
                 >
                   Đặt Thanh Vân vào Ô 4 (Tùy chọn)
                 </button>
@@ -1120,25 +1143,19 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
           )}
 
           <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3">
-            <div className="font-extrabold text-amber-200">Đá vòng cầu (C02) — Bộ bài 4 thẻ</div>
+            <div className="font-extrabold text-amber-200">Đá vòng cầu — Bộ bài 4 thẻ</div>
             <p className="mt-0.5 text-[11px] text-slate-300">
               Từ Ải 2, bộ bài cần đủ 4 thẻ. Lưu ngay bộ bài 4 thẻ (Đá trước, Đá vòng cầu, Thủ thế, Hồi sức).
             </p>
-            <button
-              type="button"
-              data-testid="quick-save-deck4-btn"
-              onClick={() => {
-                const nextIds = activeDeck.cardIds.includes('C02')
-                  ? activeDeck.cardIds
-                  : buildSuggestedDeck(ownedCards, profile.highestStageCleared);
-                if (saveDeck(activeDeckIndex, nextIds)) {
-                  setQuickSetupOpen(false);
-                }
-              }}
-              className="mt-2 min-h-[44px] w-full rounded-xl bg-amber-500 font-extrabold text-slate-950"
-            >
-              Thêm Đá vòng cầu &amp; Lưu bộ 4 thẻ
-            </button>
+            <div className="tutorial-quick-card">
+              <img src={CARDS_BY_ID.get('C02')?.artPath} alt="Đá vòng cầu" />
+              <button type="button" data-testid="quick-add-c02-btn" data-tutorial-anchor="quickSetup.C02" className="rpg-btn-secondary min-h-[44px]" onClick={addTutorialRewardCard} disabled={Boolean(guide.checkpoint?.deckDraft?.includes('C02'))}>
+                {guide.checkpoint?.deckDraft?.includes('C02') ? 'Đã chọn Đá vòng cầu' : 'Thêm Đá vòng cầu'}
+              </button>
+            </div>
+            <button type="button" data-testid="quick-save-deck4-btn" data-tutorial-anchor="quickSetup.save" disabled={!guide.checkpoint?.deckDraft?.includes('C02')} onClick={() => {
+              if (saveDeck(activeDeckIndex, guide.checkpoint?.deckDraft ?? activeDeck.cardIds)) setQuickSetupOpen(false);
+            }} className="mt-2 min-h-[48px] w-full rounded-xl bg-amber-500 font-extrabold text-slate-950 disabled:opacity-40">Lưu bộ bài 4 thẻ &amp; tự chơi</button>
           </div>
         </div>
       </GameBottomSheet>

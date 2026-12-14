@@ -9,16 +9,18 @@ interface GameBottomSheetProps {
   sheetClassName?: string;
   variant?: 'sheet' | 'dialog';
   suspended?: boolean;
+  guided?: boolean;
+  tutorialControl?: boolean;
   children: ReactNode;
 }
 
-export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, variant = 'sheet', suspended = false, children }: GameBottomSheetProps) {
+export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, variant = 'sheet', suspended = false, guided = false, tutorialControl = false, children }: GameBottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!open || suspended) return;
+    if (!open || suspended || guided) return;
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const focusTimer = window.setTimeout(() => {
@@ -54,17 +56,17 @@ export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, 
       document.removeEventListener('keydown', onKeyDown);
       previousFocusRef.current?.focus?.();
     };
-  }, [open, suspended, onClose]);
+  }, [open, suspended, guided, onClose]);
 
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="tk-game-root" inert={suspended} aria-hidden={suspended || undefined}>
+    <div className="tk-game-root" data-tutorial-control={tutorialControl || undefined} inert={suspended} aria-hidden={suspended || undefined}>
       <div
         className={`rpg-sheet-backdrop ${variant === 'dialog' ? 'rpg-sheet-backdrop--centered' : ''}`}
-        style={{ zIndex: variant === 'dialog' ? 10000 : 9999 }}
+        style={{ zIndex: tutorialControl ? 14000 : variant === 'dialog' ? 10000 : 9999 }}
         role="dialog"
-        aria-modal="true"
+        aria-modal={guided ? undefined : true}
         aria-label={title ?? 'Chi tiết'}
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();

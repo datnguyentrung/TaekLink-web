@@ -1,0 +1,21 @@
+{
+  "total": 2830,
+  "groups": {
+    ".temp": 241,
+    "achievements": 28,
+    "animation": 2,
+    "avatar_frames": 5,
+    "backgrounds": 13,
+    "campaign_enemies": 750,
+    "cards": 36,
+    "character": 1299,
+    "combat_status": 16,
+    "equipment": 24,
+    "favicon.svg": 1,
+    "game": 81,
+    "icons.svg": 1,
+    "images": 20,
+    "items": 13,
+    "monthly_bosses": 300
+  }
+}

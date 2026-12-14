@@ -3,11 +3,6 @@ import { detectBrowserCapabilities, type BrowserCapabilities } from './capabilit
 import { createFullscreenController, type FullscreenController } from './FullscreenController';
 import { createViewportObserver, type ToolbarState, type ViewportSnapshot } from './ViewportObserver';
 
-export interface ImmersiveToastMessage {
-  title: string;
-  subtitle: string;
-}
-
 export interface GameImmersiveContextValue {
   capabilities: BrowserCapabilities;
   isFullscreen: boolean;
@@ -15,9 +10,6 @@ export interface GameImmersiveContextValue {
   toolbarState: ToolbarState;
   keyboardOpen: boolean;
   scrollAssistActive: boolean;
-  showSwipeCue: boolean;
-  immersiveToast: ImmersiveToastMessage | null;
-  dismissImmersiveToast: () => void;
   toggleFullscreen: () => Promise<boolean>;
 }
 
@@ -30,9 +22,6 @@ const GameImmersiveContext = createContext<GameImmersiveContextValue>({
   toolbarState: 'UNKNOWN',
   keyboardOpen: false,
   scrollAssistActive: false,
-  showSwipeCue: false,
-  immersiveToast: null,
-  dismissImmersiveToast: () => {},
   toggleFullscreen: async () => false,
 });
 
@@ -56,11 +45,8 @@ export function GameImmersiveProvider({
     toolbarState: 'UNKNOWN',
     orientation: 'PORTRAIT',
   });
-  const [immersiveToast, setImmersiveToast] = useState<ImmersiveToastMessage | null>(null);
 
   const fsRef = useRef<FullscreenController | null>(null);
-  const prevCollapsedRef = useRef<boolean>(false);
-  const toastTimerRef = useRef<number>(0);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -109,43 +95,14 @@ export function GameImmersiveProvider({
         }
       }
 
-      window.clearTimeout(toastTimerRef.current);
       window.scrollTo(prevScrollX, prevScrollY);
     };
   }, [capabilities]);
-
-  const isCollapsed = isFullscreen || viewport.toolbarState === 'COLLAPSED';
-
-  useEffect(() => {
-    if (!prevCollapsedRef.current && isCollapsed) {
-      const msg: ImmersiveToastMessage = isFullscreen
-        ? {
-            title: 'ĐÃ BẬT TOÀN MÀN HÌNH',
-            subtitle: 'Vuốt từ mép trên xuống hoặc bấm nút ⛶ để hiện lại thanh địa chỉ.',
-          }
-        : {
-            title: 'ĐÃ ẨN THANH TRÌNH DUYỆT',
-            subtitle: 'Vuốt xuống từ mép trên hoặc chạm mép dưới để hiện lại thanh địa chỉ.',
-          };
-      setImmersiveToast(msg);
-      window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = window.setTimeout(() => {
-        setImmersiveToast(null);
-      }, 4500);
-    }
-    prevCollapsedRef.current = isCollapsed;
-  }, [isCollapsed, isFullscreen]);
 
   const scrollAssistActive =
     !isFullscreen &&
     capabilities.strategy !== 'SAFE_VIEWPORT_ONLY' &&
     (capabilities.strategy === 'SCROLL_ASSISTED' || capabilities.isCoarsePointer);
-
-  const showSwipeCue =
-    scrollAssistActive &&
-    !isFullscreen &&
-    viewport.toolbarState !== 'COLLAPSED' &&
-    !viewport.keyboardOpen;
 
   const value = useMemo<GameImmersiveContextValue>(
     () => ({
@@ -155,15 +112,9 @@ export function GameImmersiveProvider({
       toolbarState: viewport.toolbarState,
       keyboardOpen: viewport.keyboardOpen,
       scrollAssistActive,
-      showSwipeCue,
-      immersiveToast,
-      dismissImmersiveToast: () => {
-        window.clearTimeout(toastTimerRef.current);
-        setImmersiveToast(null);
-      },
-      toggleFullscreen: async () => (capabilities.strategy === 'FULLSCREEN_WITH_SCROLL_FALLBACK' && fsRef.current ? fsRef.current.toggle() : false),
+      toggleFullscreen: async () => (capabilities.supportsFullscreen && capabilities.strategy !== 'SAFE_VIEWPORT_ONLY' && fsRef.current ? fsRef.current.toggle() : false),
     }),
-    [capabilities, isFullscreen, userExitedFullscreen, viewport.toolbarState, viewport.keyboardOpen, scrollAssistActive, showSwipeCue, immersiveToast]
+    [capabilities, isFullscreen, userExitedFullscreen, viewport.toolbarState, viewport.keyboardOpen, scrollAssistActive]
   );
 
   return createElement(GameImmersiveContext.Provider, { value }, children);

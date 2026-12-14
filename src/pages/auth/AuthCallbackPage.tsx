@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/Spinner';
 import { ROUTES } from '@/constants/route.constants';
 import { supabaseAuthService } from '@/features/auth/services/supabase-auth.service';
-import { routeAfterGoogleLogin } from '@/features/auth/utils/auth.utils';
 import styles from '@/features/auth/components/auth.module.scss';
 
 function callbackError(): string | null {

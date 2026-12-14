@@ -24,7 +24,6 @@ import { validateLoginInput, type LoginValidationErrors } from '../schemas/auth.
 import { authService } from '../services/auth.service';
 import { supabaseAuthService } from '../services/supabase-auth.service';
 import { useAuthStore } from '../stores/auth.store';
-import { routeAfterAuthResponse } from '../utils/auth.utils';
 import styles from './auth.module.scss';
 
 export function LoginForm() {
@@ -66,7 +65,7 @@ export function LoginForm() {
     }
 
     try {
-      const response = await loginMutation.mutateAsync({
+      await loginMutation.mutateAsync({
         phoneNumber: phoneNumber.trim(),
         password,
       });
@@ -78,7 +77,7 @@ export function LoginForm() {
   };
 
   const handleDevDemoLogin = () => {
-    const response = authService.loginDemoAccount('0900000001');
+    authService.loginDemoAccount('0900000001');
     toast.success('Đã kích hoạt phiên trải nghiệm.');
     navigate(ROUTES.ROOT, { replace: true });
   };

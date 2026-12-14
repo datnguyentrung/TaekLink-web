@@ -116,6 +116,7 @@ export class PixiBattleArena {
   async init(snapshot: BattleSnapshot): Promise<void> {
     if (this.destroyed) return;
     await this.registry.init();
+    if (this.destroyed) return;
 
     const app = new Application();
     const dpr = this.qualityTier === 'LOW' ? 1 : Math.min(window.devicePixelRatio || 1, this.qualityTier === 'HIGH' ? 2 : 1.5);
@@ -150,7 +151,9 @@ export class PixiBattleArena {
     this.vfx.setLowTier(this.qualityTier === 'LOW');
 
     await this.loadBackground(width, height);
+    if (this.destroyed) return;
     await this.setupActors(snapshot, width, height);
+    if (this.destroyed) return;
 
     this.timeline.setCallbacks(
       (cue) => this.handleCueStart(cue),
@@ -232,6 +235,7 @@ export class PixiBattleArena {
     }
 
     const tex = await this.registry.acquireTexture(cfg.full);
+    if (this.destroyed) return;
     if (tex && !this.destroyed) {
       const spr = new Sprite(tex);
       const scale = Math.max(w / tex.width, h / tex.height);

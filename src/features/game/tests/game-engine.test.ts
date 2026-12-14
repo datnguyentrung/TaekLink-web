@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { GAME_CATALOG } from '../catalog';
 import {
@@ -18,6 +18,11 @@ import {
   resolveAccountProgression,
   xpRequiredForNextLevel,
 } from '../progression/account-level';
+
+// These cases exercise normal progression, outside the forced FTUE action policy.
+const initialGameState = useGameStore.getState();
+beforeEach(() => useGameStore.setState({ ...initialGameState, guide: { ...initialGameState.guide, coreState: 'DONE', coreStepId: 'F62.13' } }));
+afterEach(() => useGameStore.setState(initialGameState));
 
 describe('GDD V6.0 Catalog & Formula Invariants', () => {
   it('contains exact catalog counts per GDD V6.0', () => {

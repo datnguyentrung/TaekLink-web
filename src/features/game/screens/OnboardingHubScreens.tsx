@@ -1,3 +1,5 @@
+import { RewardCeremony } from '../components/RewardCeremony';
+import { TutorialSkipButton } from '../components/TutorialControls';
 import { useEffect, useRef, useState } from 'react';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { GAME_CATALOG } from '../catalog';
@@ -25,66 +27,17 @@ export function WelcomeScreen() {
     setVisualId,
     acceptWelcomeNoCamera,
     openStarterGift,
-    skipCoreTutorial,
     navigate,
   } = useGameStore();
 
   const isGiftStep = guide.coreState === 'ACTIVE' && guide.coreStepId === 'F62.02';
 
-  if (isGiftStep) {
-    return (
-      <div className="space-y-4 py-3" data-testid="starter-gift-panel">
-        <div className="rounded-2xl border border-amber-400/60 bg-gradient-to-br from-slate-800 to-slate-950 p-4 text-center shadow-xl">
-          <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/50 bg-amber-500/20 text-lg font-extrabold text-amber-300">
-            🎁
-          </div>
-          <h1 className="text-lg font-extrabold text-amber-300">Quà khởi đầu</h1>
-          <p className="mt-1 text-xs text-slate-200">
-            Quà của bạn: Thiết Sơn, Minh Phong, 3 kỹ năng, 500 xu, 100 thể lực và 2 mảnh thẻ.
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-left text-xs">
-            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
-              <div className="font-bold text-amber-200">2 Đồng hành</div>
-              <div className="text-[11px] text-slate-300">Thiết Sơn (Hộ vệ) · Minh Phong (Tấn công)</div>
-            </div>
-            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
-              <div className="font-bold text-sky-200">3 Kỹ năng</div>
-              <div className="text-[11px] text-slate-300">Đá trước · Thủ thế · Hồi sức</div>
-            </div>
-            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
-              <div className="font-bold text-emerald-300">500 Xu · 100 ST</div>
-              <div className="text-[11px] text-slate-300">Tài nguyên thật trong game</div>
-            </div>
-            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
-              <div className="font-bold text-purple-300">2 Mảnh thẻ</div>
-              <div className="text-[11px] text-slate-300">Dùng để nâng cấp kỹ năng</div>
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          data-tutorial-anchor="starter.gift"
-          data-testid="open-starter-gift-btn"
-          onClick={openStarterGift}
-          className="min-h-[48px] w-full rounded-xl bg-amber-500 font-extrabold text-slate-950"
-        >
-          Mở quà &amp; lập đội
-        </button>
-        <button
-          type="button"
-          onClick={skipCoreTutorial}
-          className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-300"
-        >
-          Bỏ qua hướng dẫn
-        </button>
-      </div>
-    );
-  }
+  if (isGiftStep) return <RewardCeremony kind="starter" onContinue={openStarterGift} />;
 
   return (
     <div className="space-y-4 py-2" data-testid="welcome-screen">
       <div className="rounded-2xl border border-amber-500/40 bg-gradient-to-br from-slate-800 to-slate-900 p-4 text-center">
-        <h1 className="text-xl font-extrabold text-amber-300">Chào mừng Chỉ huy!</h1>
+        <img src="/images/chibi/goat-chatbot.png" alt="TBot" className="mx-auto h-20 w-20 object-contain" /><h1 className="text-xl font-extrabold text-amber-300">Chào mừng Chỉ huy!</h1>
         <p className="mt-1 text-xs text-slate-200">
           Bạn là Chỉ huy! Cùng TBot lập đội và thử một trận nhé.
         </p>
@@ -126,13 +79,7 @@ export function WelcomeScreen() {
         >
           Quyền phụ huynh
         </button>
-        <button
-          type="button"
-          onClick={skipCoreTutorial}
-          className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-300"
-        >
-          Bỏ qua hướng dẫn
-        </button>
+        <TutorialSkipButton />
       </div>
     </div>
   );
@@ -156,8 +103,8 @@ export function ConsentScreen() {
           />
         </label>
       </div>
-      <button type="button" onClick={() => navigate('U03_TUTORIAL')} className="min-h-[48px] w-full rounded-xl bg-emerald-500 font-bold text-slate-950">
-        Vào Hướng dẫn
+      <button type="button" onClick={() => navigate('U01_WELCOME')} className="min-h-[48px] w-full rounded-xl bg-emerald-500 font-bold text-slate-950">
+        Quay lại chọn Chỉ huy
       </button>
       <button type="button" onClick={() => navigate('U04_HUB')} className="min-h-[44px] w-full rounded-xl bg-slate-800 text-xs font-semibold">
         Bỏ qua vào Trang chủ
@@ -447,9 +394,9 @@ export function GameHubScreen() {
             <button
               type="button"
               onClick={resumeCoreTutorial}
-              className="pointer-events-auto relative z-10 mt-1 rounded-full border border-amber-400/60 bg-amber-500/20 px-3 py-0.5 text-[10px] font-bold text-amber-200"
+              className="pointer-events-auto relative z-10 mt-1 min-h-[44px] rounded-full border border-amber-400/60 bg-amber-500/20 px-3 py-0.5 text-[10px] font-bold text-amber-200"
             >
-              Tiếp tục hướng dẫn ({guide.coreStepId})
+              Tiếp tục hướng dẫn
             </button>
           )}
         </div>

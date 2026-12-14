@@ -289,9 +289,11 @@ export function CardsScreen() {
 }
 
 export function DeckBuilderScreen() {
-  const { decks, activeDeckIndex, ownedCards, profile, startVersion, guide, saveDeck } = useGameStore();
+  const { decks, activeDeckIndex, ownedCards, profile, startVersion, guide, saveDeck, editTutorialDeck } = useGameStore();
   const current = decks.find((d) => d.presetIndex === activeDeckIndex) ?? decks[0];
-  const [selected, setSelected] = useState<string[]>(current.cardIds);
+  const [localSelected, setSelected] = useState<string[]>(current.cardIds);
+  const isGuidedDeck = guide.coreState === 'ACTIVE' && ['F62.06', 'F62.07'].includes(guide.coreStepId);
+  const selected = isGuidedDeck ? guide.checkpoint?.deckDraft ?? current.cardIds : localSelected;
   const [savedMsg, setSavedMsg] = useState(false);
 
   const check = validateDeckV62(selected, ownedCards, profile.highestStageCleared, startVersion === 'V60');
@@ -301,6 +303,7 @@ export function DeckBuilderScreen() {
     (guide.coreStepId === 'F62.06' || guide.coreStepId === 'F62.07');
 
   const toggle = (id: string) => {
+    if (isGuidedDeck) { editTutorialDeck(id); return; }
     setSavedMsg(false);
     setSelected((prev) =>
       prev.includes(id)
@@ -373,6 +376,7 @@ export function DeckBuilderScreen() {
               type="button"
               aria-pressed={on}
               data-card-id={id}
+              data-tutorial-anchor={`deck.card.${id}`}
               data-rarity-rank={RANK_MAP[c.rarity]}
               onClick={() => toggle(id)}
               className={`flex min-h-[58px] flex-col gap-2 rounded-xl border p-2 text-left ${on ? 'border-emerald-400 bg-emerald-950/60' : `rpg-card-tile--owned rpg-rarity-${rarMeta.key}`}`}

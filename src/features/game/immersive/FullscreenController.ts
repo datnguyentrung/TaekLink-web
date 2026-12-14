@@ -43,7 +43,8 @@ export function createFullscreenController(
   };
 
   const request = async (): Promise<boolean> => {
-    if (destroyed || !capabilities.supportsFullscreen || capabilities.strategy !== 'FULLSCREEN_WITH_SCROLL_FALLBACK') return false;
+    // Android prefers native scrolling, but must still allow an explicit user request.
+    if (destroyed || !capabilities.supportsFullscreen || capabilities.strategy === 'SAFE_VIEWPORT_ONLY') return false;
     if (getFullscreenElement()) return true;
     const root = document.documentElement as FullscreenElement;
     try {

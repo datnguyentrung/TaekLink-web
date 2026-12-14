@@ -3,6 +3,7 @@ import { getChapterBgUri, getEnemySkills } from '../assets/scene-registry';
 import { GAME_CATALOG } from '../catalog';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { SubScreenHeader } from '../components/SubScreenHeader';
+import { GameAccountActions } from '../components/GameAccountActions';
 import { useGameStore } from '../state/useGameStore';
 import { currentWeeklyChallenge, eligibleFragmentAchievements, rewardPeriods, towerProgress } from '../state/fragment-rewards';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
@@ -650,26 +651,28 @@ export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTI
             </p>
           </div>
           <div className="border-t border-slate-800 pt-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-col items-stretch gap-2">
               <div className="min-w-0">
-                <div className="font-bold text-slate-100">Hiển thị toàn màn hình</div>
+                <div className="font-bold text-slate-100">Thanh trình duyệt</div>
                 <div className="text-[11px] text-slate-400">
-                  {capabilities.supportsFullscreen
+                  {capabilities.supportsFullscreen && capabilities.strategy !== 'SAFE_VIEWPORT_ONLY'
                     ? isFullscreen
-                      ? 'Đang bật chế độ toàn màn hình.'
-                      : 'Có thể bật toàn màn hình trên trình duyệt này.'
+                      ? 'Đang ẩn thanh trình duyệt. Bạn có thể hiện lại bằng nút bên dưới.'
+                      : 'Ẩn thanh trình duyệt bằng chế độ toàn màn hình để có thêm không gian chơi.'
                     : capabilities.isIOSWebKit
                       ? `Vuốt nhẹ màn hình để thu gọn thanh Safari (${toolbarState === 'COLLAPSED' ? 'đã thu gọn' : 'tự động thích ứng'}).`
                       : 'Tự động thích ứng theo khung nhìn trình duyệt.'}
                 </div>
               </div>
-              {capabilities.supportsFullscreen && (
+              {capabilities.supportsFullscreen && capabilities.strategy !== 'SAFE_VIEWPORT_ONLY' && (
                 <button
                   type="button"
                   onClick={() => void toggleFullscreen()}
-                  className="rpg-btn-secondary min-h-[44px] shrink-0 px-3 text-xs"
+                  aria-label={isFullscreen ? 'Hiện thanh trình duyệt' : 'Ẩn thanh trình duyệt'}
+                  aria-pressed={isFullscreen}
+                  className="rpg-btn-secondary min-h-[44px] w-full whitespace-normal break-words px-3 py-2 text-xs"
                 >
-                  {isFullscreen ? 'Thoát' : 'Bật'}
+                  {isFullscreen ? 'Hiện thanh trình duyệt' : 'Ẩn thanh trình duyệt'}
                 </button>
               )}
             </div>
@@ -686,6 +689,7 @@ export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTI
             ⚙️ Quản trị
           </button>
         </div>
+        <GameAccountActions />
       </div>
     );
   }
