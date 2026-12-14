@@ -100,6 +100,7 @@ export function CardInspectorSheet({
     profile,
     reducedMotion,
     upgradeCard,
+    completeJourneyDemo,
     navigate,
   } = useGameStore();
 
@@ -659,6 +660,18 @@ export function CardInspectorSheet({
                         </span>
                       </div>
                     ))}
+                    {card.actionType === 'ATTACK' && card.program[0]?.op === 'HIT' && (() => {
+                      const mult = 'mult' in card.program[0] && typeof card.program[0].mult === 'number' ? card.program[0].mult : 1;
+                      return (
+                        <div className="border-t border-slate-700/60 pt-1.5 text-[10px] text-sky-200">
+                          Ví dụ hình nhân DEF 50 (CH ATK 180):{' '}
+                          <strong>
+                            {Math.floor(180 * mult * cardLevelFactor(level) * (100 / 150))} →{' '}
+                            {Math.floor(180 * mult * cardLevelFactor(level + 1) * (100 / 150))} sát thương
+                          </strong>
+                        </div>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <div className="rounded-xl bg-slate-950/70 px-3 py-2 text-center text-[11px] text-slate-300">
@@ -696,6 +709,13 @@ export function CardInspectorSheet({
                     để nâng cấp
                   </p>
                 )}
+                <button
+                  type="button"
+                  onClick={() => completeJourneyDemo('J05')}
+                  className="min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-800 text-[11px] font-semibold text-slate-200"
+                >
+                  Tập thử miễn phí (0 G)
+                </button>
               </div>
             )}
           </section>
@@ -708,7 +728,7 @@ export function CardInspectorSheet({
         {([
           { name: 'Nhiệm vụ ngày', Icon: IconScroll, screen: 'U05_MISSIONS', desc: 'Mốc 100 điểm: 2 mảnh/ngày.' },
           { name: 'Chiến dịch', Icon: IconMap, screen: 'U25_CHAPTER_MAP', desc: '15/30/60/90 sao: 2/4/6/8 mảnh, mỗi mốc một lần.' },
-          { name: 'Boss tháng', Icon: IconBoss, screen: 'U38_MONTHLY_BOSS', desc: 'Dễ/vừa/khó: 5/10/15 mảnh, lần thắng đầu mỗi mức trong tháng.', lock: profile.highestStageCleared < 5 ? 'Mở sau Ải 5' : undefined },
+          { name: 'Boss tháng', Icon: IconBoss, screen: 'U38_MONTHLY_BOSS', desc: 'Dễ/vừa/khó: 5/10/15 mảnh, lần thắng đầu mỗi mức trong tháng.', lock: profile.highestStageCleared < 10 ? 'Mở sau Ải 10' : undefined },
           { name: 'Thử thách tuần', Icon: IconSwords, screen: 'U42_WEEKLY', desc: 'Thắng theo luật tuần: 3 mảnh/tuần.', lock: profile.highestStageCleared < 15 ? 'Mở sau Ải 15' : undefined },
           { name: 'Tháp thử thách', Icon: IconTower, screen: 'U41_TOWER', desc: 'Tầng 5/10: 5/10 mảnh, lần đầu mỗi tháng.', lock: profile.highestStageCleared < 30 ? 'Mở sau Ải 30' : undefined },
           { name: 'Thành tựu', Icon: IconTrophy, screen: 'U39_ACHIEVEMENTS', desc: 'Sưu tập thẻ, dùng 12 thẻ trong trận thắng, vượt tháp: 5–20 mảnh/mốc.' },

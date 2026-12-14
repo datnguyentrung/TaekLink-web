@@ -2,13 +2,29 @@ import { useEffect, useRef, useState } from 'react';
 import { getEnemyBaseDir, getEnemySkills, getVictoryBgUri } from '../assets/scene-registry';
 import { CARDS_BY_ID, COMPANIONS_BY_ID, GAME_CATALOG } from '../catalog';
 import { SubScreenHeader } from '../components/SubScreenHeader';
+import { getEncounterHintCopy } from '../guide/GuideDirector';
+import { buildSuggestedDeck, validateDeckV62 } from '../progression/deck-rules.v62';
 import { PixiBattleArena } from '../rendering/PixiBattleArena';
 import { useGameStore } from '../state/useGameStore';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
 import { IconStar, IconSwords } from '../ui/GameIcons';
 
 export function BattlePrepScreen() {
-  const { screenParams, stamina, stageStars, reducedMotion, startBattle, navigate } = useGameStore();
+  const {
+    screenParams,
+    stamina,
+    stageStars,
+    reducedMotion,
+    decks,
+    activeDeckIndex,
+    ownedCards,
+    profile,
+    startVersion,
+    startBattle,
+    navigate,
+  } = useGameStore();
+  const activeDeck = decks.find((d) => d.presetIndex === activeDeckIndex) ?? decks[0];
+  const deckCheck = validateDeckV62(activeDeck.cardIds, ownedCards, profile.highestStageCleared, startVersion === 'V60');
   const stageNum = Number(screenParams.stageNumber ?? 1);
   const stage = GAME_CATALOG.campaign.stages.find((s) => s.stageNumber === stageNum) ?? GAME_CATALOG.campaign.stages[0];
   const chapter = GAME_CATALOG.campaign.chapters.find((c) => c.id === stage.chapterId);
@@ -57,6 +73,7 @@ export function BattlePrepScreen() {
             aria-hidden="true"
             style={{
               width: 150,
+              maxWidth: '100%',
               height: 36,
               borderRadius: '9999px',
               border: '2px solid rgba(212, 175, 55, 0.5)',
@@ -170,16 +187,31 @@ export function BattlePrepScreen() {
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => startBattle('CAMPAIGN', String(stage.stageNumber), difficulty)}
-          className="rpg-btn-primary flex min-h-[48px] w-full flex-col items-center justify-center py-1"
-        >
-          <span className="flex items-center gap-1.5 text-sm font-extrabold">
-            <IconSwords size={16} /> VÀO TRẬN
-          </span>
-          <span className="text-[10px] font-semibold">Tiêu hao {stage.stCost} ST</span>
-        </button>
+        {!deckCheck.valid ? (
+          <div className="space-y-2 rounded-xl border border-rose-500/50 bg-rose-950/60 p-2.5 text-xs">
+            <div className="font-bold text-rose-200">{deckCheck.error}</div>
+            <button
+              type="button"
+              onClick={() => navigate('U20_DECK_BUILDER')}
+              className="min-h-[44px] w-full rounded-xl bg-amber-500 font-extrabold text-slate-950"
+            >
+              Bổ sung thẻ ({activeDeck.cardIds.length}/{deckCheck.rule.minCards})
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-tutorial-anchor="battlePrep.start"
+            data-testid="battle-prep-start-btn"
+            onClick={() => startBattle('CAMPAIGN', String(stage.stageNumber), difficulty)}
+            className="rpg-btn-primary flex min-h-[48px] w-full flex-col items-center justify-center py-1"
+          >
+            <span className="flex items-center gap-1.5 text-sm font-extrabold">
+              <IconSwords size={16} /> VÀO TRẬN
+            </span>
+            <span className="text-[10px] font-semibold">Tiêu hao {stage.stCost} ST</span>
+          </button>
+        )}
       </div>
 
       <GameBottomSheet
@@ -230,6 +262,7 @@ export function BattleScreen() {
     qualityTier,
     reducedMotion,
     screenParams,
+    guide,
     selectHandSlot,
     assignCardToActor,
     unassignCard,
@@ -238,6 +271,7 @@ export function BattleScreen() {
     setPlaybackRate,
     finishPresentationDrain,
     pauseBattle,
+    dismissBattleHint,
   } = useGameStore();
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -354,18 +388,105 @@ export function BattleScreen() {
         </div>
       </div>
 
-      {/* Compact Enemy Intent Banner (HP bar is overhead on the arena character) */}
-      {enemy && (
-        <div className="flex shrink-0 items-center justify-between border-y border-slate-800/80 bg-slate-950/70 px-3 py-1 text-xs">
-          <div className="flex items-center gap-1.5 font-extrabold text-amber-200">
-            <span>⚔️ {enemy.name}</span>
-            <span className="text-[11px] font-semibold text-amber-300" data-testid="enemy-hp">({enemy.hp}/{enemy.hpMax})</span>
+      {/* V6.2 Enemy / Boss HUD & Intent Telegraph */}
+      {enemy && (() => {
+        const sigShield = enemy.shields.reduce((s, l) => s + l.amount, 0);
+        const hpPct = Math.max(0, Math.min(100, Math.round((enemy.hp / enemy.hpMax) * 100)));
+        const intent = battle.enemyIntent;
+        const encounterHint =
+          guide.autoHintsEnabled && guide.coreState !== 'ACTIVE'
+            ? getEncounterHintCopy(battle)
+            : null;
+        const showSoftHint = Boolean(
+          encounterHint && guide.dismissedBattleHintKey !== `${battle.battleId}_${encounterHint.key}`,
+        );
+        const intentText = intent.isPendingRelease
+          ? `Đòn mạnh vòng này · ${intent.skillName} (${intent.targetLabel ?? 'Đội hình'})`
+          : intent.opcode === 'ARM' || intent.opcode === 'MARK'
+            ? `Đang tích lực · ${intent.targetLabel ?? intent.skillName}`
+            : intent.opcode === 'REC'
+              ? `Sơ hở: DEF giảm ${Math.round((intent.recDefDownBp ?? 2500) / 100)}% · vòng này`
+              : intent.opcode === 'AIR'
+                ? `Bay cao: Né +${Math.round((intent.airEvadeBp ?? 1500) / 100)}% · vòng này`
+                : intent.actionType === 'AOE'
+                  ? `${intent.skillName} · Toàn đội`
+                  : `${intent.skillName} → ${intentTarget?.name ?? intent.targetLabel ?? 'Hàng trước'}`;
+
+        return (
+          <div className="shrink-0 space-y-1 border-y border-slate-800/80 bg-slate-950/85 px-2.5 py-1.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <div className="flex items-center gap-1.5 font-extrabold text-amber-200">
+                <span>⚔️ {enemy.name}</span>
+                {battle.phaseCount > 1 && (
+                  <span className="rounded bg-purple-500/25 px-1.5 py-0.5 text-[10px] text-purple-200">
+                    Phase {battle.phaseIndex + 1}/{battle.phaseCount}
+                  </span>
+                )}
+                <span className="text-[11px] font-semibold text-amber-300" data-testid="enemy-hp">
+                  ({enemy.hp}/{enemy.hpMax})
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {sigShield > 0 && (
+                  <span className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[10px] font-bold text-sky-200" data-testid="enemy-shield">
+                    Giáp {sigShield}{battle.signatureShieldInitial > 0 ? `/${battle.signatureShieldInitial}` : ''}
+                  </span>
+                )}
+                {battle.exposureUntilRound >= battle.round && (
+                  <span className="rounded bg-rose-500/30 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-200" data-testid="enemy-exposure">
+                    Vỡ giáp +25%
+                  </span>
+                )}
+                {battle.gaugeType !== 'NONE' && (
+                  <span className="rounded bg-orange-500/25 px-1.5 py-0.5 text-[10px] font-bold text-orange-200" data-testid="enemy-gauge">
+                    {battle.gaugeType === 'HEAT' ? 'Nhiệt' : 'Nộ'} {battle.gaugeType === 'HEAT' ? battle.heat : battle.rage}/100
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Boss HP Bar with Phase Segment Marker */}
+            <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-gradient-to-r from-rose-600 to-amber-500 transition-all duration-200"
+                style={{ width: `${hpPct}%` }}
+              />
+              {battle.phaseCount > 1 && (
+                <div
+                  aria-hidden="true"
+                  className="absolute top-0 bottom-0 w-0.5 bg-white/80"
+                  style={{ left: '50%' }}
+                />
+              )}
+            </div>
+
+            {/* Intent Telegraph & Interrupt Threshold */}
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+              <span className="font-semibold text-amber-200" data-testid="enemy-intent">
+                Ý định: {intentText}
+              </span>
+              {(intent.interruptThresholdHp ?? 0) > 0 && (
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300" data-testid="interrupt-threshold">
+                  Phá nhịp: {Math.max(0, (intent.interruptThresholdHp ?? 0) - battle.damageThisRound)}/{intent.interruptThresholdHp} HP
+                </span>
+              )}
+            </div>
+
+            {showSoftHint && encounterHint && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-950/60 px-2 py-1 text-[10px] text-sky-100">
+                <span className="min-w-0 flex-1">💡 {encounterHint.tbot}</span>
+                <button
+                  type="button"
+                  onClick={() => dismissBattleHint(`${battle.battleId}_${encounterHint.key}`)}
+                  className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-300"
+                >
+                  Đóng
+                </button>
+              </div>
+            )}
           </div>
-          <div className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
-            Ý định: {battle.enemyIntent.actionType === 'AOE' ? 'Đánh toàn đội' : `Đánh đơn → ${intentTarget?.name ?? 'Đội hình'}`}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* PixiJS 8 Arena Canvas */}
       <div className="relative min-h-[120px] flex-1 overflow-hidden bg-slate-900">
@@ -444,6 +565,8 @@ export function BattleScreen() {
                 key={hs.handSlotId}
                 type="button"
                 disabled={isUsed || isResolvingPresentation}
+                data-tutorial-anchor={hs.cardId === 'C01' ? 'battle.hand.C01' : undefined}
+                data-testid={`hand-card-${hs.cardId}`}
                 onClick={() => selectHandSlot(isSel ? null : hs.handSlotId)}
                 className={`rpg-card flex min-h-[106px] flex-col justify-between p-0 text-left transition ${
                   isUsed ? 'rpg-card--used' : isSel ? 'rpg-card--selected' : ''
@@ -480,6 +603,7 @@ export function BattleScreen() {
           type="button"
           disabled={isResolvingPresentation || !isArenaReady}
           onClick={lockTurn}
+          data-tutorial-anchor="battle.endTurn"
           data-testid="lock-turn-btn"
           className="rpg-cta-btn min-h-[46px] w-full rounded-full text-sm font-extrabold disabled:opacity-50"
         >
@@ -522,7 +646,30 @@ export function BattlePauseScreen() {
 }
 
 export function BattleResultScreen({ victory }: { victory: boolean }) {
-  const { lastBattleReceipt, authoritativeBattle, reducedMotion, navigate } = useGameStore();
+  const {
+    lastBattleReceipt,
+    authoritativeBattle,
+    reducedMotion,
+    guide,
+    formation,
+    ownedHeroes,
+    ownedCards,
+    decks,
+    activeDeckIndex,
+    profile,
+    setFormationSlot,
+    saveDeck,
+    navigate,
+  } = useGameStore();
+  const [quickSetupOpen, setQuickSetupOpen] = useState(false);
+  const activeDeck = decks.find((d) => d.presetIndex === activeDeckIndex) ?? decks[0];
+  const needsS01QuickSetup =
+    victory &&
+    lastBattleReceipt?.stageNumber === 1 &&
+    lastBattleReceipt.firstClear &&
+    (guide.coreState === 'ACTIVE' && (guide.coreStepId === 'F62.11' || guide.coreStepId === 'F62.12'));
+  const hasH03InFormation = formation.some((f) => f.unitId === 'H03');
+  const lossHintObj = authoritativeBattle ? getEncounterHintCopy(authoritativeBattle) : null;
   const stars = lastBattleReceipt?.stars ?? 0;
   const mode = lastBattleReceipt?.mode ?? authoritativeBattle?.mode ?? 'CAMPAIGN';
   const stageNum = lastBattleReceipt?.stageNumber ?? 1;
@@ -641,6 +788,9 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 text-sm font-extrabold">
               {(lastBattleReceipt.gainFragments ?? 0) > 0 && <span className="text-emerald-300">+{lastBattleReceipt.gainFragments} mảnh</span>}
+              {lastBattleReceipt.rewardHeroes?.map((id) => (
+                <span key={id} className="text-sky-300">Đồng hành {COMPANIONS_BY_ID.get(id)?.name ?? id}</span>
+              ))}
               {lastBattleReceipt.rewardCards?.map((id) => <span key={id} className="text-amber-200">Thẻ {CARDS_BY_ID.get(id)?.name ?? id}</span>)}
               {lastBattleReceipt.gainG > 0 && (
                 <span className="flex items-center gap-1.5 text-amber-200">
@@ -659,14 +809,36 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
         )}
 
         {!victory && (
-          <div className="rpg-hud-bar p-3 text-xs text-slate-200">
-            {refundSt > 0
-              ? `Đã hoàn ${refundSt} Thể lực (50% ST). Em có thể điều chỉnh đội hình hoặc chọn chế độ Trợ giúp.`
-              : 'Em có thể điều chỉnh đội hình hoặc nâng cấp thẻ bài rồi thử lại sau nhé!'}
+          <div className="rpg-hud-bar space-y-1 p-3 text-left text-xs text-slate-200">
+            <div className="font-extrabold text-amber-300">
+              {lastBattleReceipt?.lossReason === 'COMMANDER_KO'
+                ? 'Chỉ huy đã bị hạ — ưu tiên bảo vệ Chỉ huy ở hàng sau hoặc dùng khiên/hồi.'
+                : lastBattleReceipt?.lossReason === 'TIMEOUT'
+                  ? 'Hết giới hạn vòng — hãy tận dụng lượt đối thủ sơ hở để dồn sát thương.'
+                  : 'Gợi ý chiến thuật:'}
+            </div>
+            {lossHintObj?.loss && <div className="text-slate-200">{lossHintObj.loss}</div>}
+            {refundSt > 0 && (
+              <div className="text-[11px] text-emerald-300">
+                Đã hoàn {refundSt} Thể lực (50% ST). Em có thể chọn chế độ Trợ giúp hoặc điều chỉnh bộ bài.
+              </div>
+            )}
           </div>
         )}
 
-        {victory && mode === 'CAMPAIGN' && stageNum < 30 && (
+        {needsS01QuickSetup && !quickSetupOpen && (
+          <button
+            type="button"
+            data-tutorial-anchor="battle.result"
+            data-testid="quick-setup-open-btn"
+            onClick={() => setQuickSetupOpen(true)}
+            className="rpg-btn-primary min-h-[48px] w-full text-sm uppercase tracking-wider"
+          >
+            Xem đội &amp; thẻ mới (F62.12)
+          </button>
+        )}
+
+        {victory && !needsS01QuickSetup && mode === 'CAMPAIGN' && stageNum < 30 && (
           <button
             type="button"
             onClick={() => navigate('U27_BATTLE_PREP', { stageNumber: nextStage })}
@@ -691,6 +863,58 @@ export function BattleResultScreen({ victory }: { victory: boolean }) {
           </button>
         </div>
       </div>
+
+      {/* F62.12 Post-S01 Quick Setup Sheet */}
+      <GameBottomSheet
+        open={quickSetupOpen}
+        onClose={() => setQuickSetupOpen(false)}
+        title="Nhận quà Ải 1 · Nâng cấp đội & bộ bài"
+      >
+        <div className="space-y-3 text-xs" data-tutorial-anchor="result.quickSetup">
+          {ownedHeroes.H03 && (
+            <div className="rounded-xl border border-sky-500/40 bg-sky-950/40 p-3">
+              <div className="font-extrabold text-sky-200">Thanh Vân (H03) — Hồi máu cuối vòng</div>
+              <p className="mt-0.5 text-[11px] text-slate-300">
+                Có thể đặt ở hàng sau (Ô 4) để hỗ trợ hồi HP cho đồng đội.
+              </p>
+              {!hasH03InFormation ? (
+                <button
+                  type="button"
+                  data-testid="quick-add-h03-btn"
+                  onClick={() => setFormationSlot(3, 'H03', 'BACK')}
+                  className="mt-2 min-h-[38px] rounded-lg bg-sky-500 px-3 text-[11px] font-bold text-slate-950"
+                >
+                  Đặt Thanh Vân vào Ô 4 (Tùy chọn)
+                </button>
+              ) : (
+                <div className="mt-1.5 text-[11px] font-bold text-emerald-300">✓ Thanh Vân đã vào đội hình</div>
+              )}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3">
+            <div className="font-extrabold text-amber-200">Đá vòng cầu (C02) — Bộ bài 4 thẻ</div>
+            <p className="mt-0.5 text-[11px] text-slate-300">
+              Từ Ải 2, bộ bài cần đủ 4 thẻ. Lưu ngay bộ bài 4 thẻ (Đá trước, Đá vòng cầu, Thủ thế, Hồi sức).
+            </p>
+            <button
+              type="button"
+              data-testid="quick-save-deck4-btn"
+              onClick={() => {
+                const nextIds = activeDeck.cardIds.includes('C02')
+                  ? activeDeck.cardIds
+                  : buildSuggestedDeck(ownedCards, profile.highestStageCleared);
+                if (saveDeck(activeDeckIndex, nextIds)) {
+                  setQuickSetupOpen(false);
+                }
+              }}
+              className="mt-2 min-h-[44px] w-full rounded-xl bg-amber-500 font-extrabold text-slate-950"
+            >
+              Thêm Đá vòng cầu &amp; Lưu bộ 4 thẻ
+            </button>
+          </div>
+        </div>
+      </GameBottomSheet>
     </div>
   );
 }

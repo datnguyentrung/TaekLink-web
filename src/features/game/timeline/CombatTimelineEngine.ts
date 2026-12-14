@@ -164,6 +164,66 @@ export class CombatTimelineEngine {
           sfxId: 'KNOCKOUT',
           durationMs: Math.round(280 * durScale),
         });
+      } else if (ev.type === 'INTERRUPTED') {
+        this.queue.push({
+          id: `${battleId}:${ev.seq}:int`,
+          seq: ev.seq,
+          type: 'STATUS',
+          actorSlot: 99,
+          targetSlot: 99,
+          statusKey: 'Phá nhịp!',
+          vfxId: 'BREAK',
+          sfxId: 'SHIELD_BREAK',
+          durationMs: Math.round(180 * durScale),
+        });
+      } else if (ev.type === 'SHELL_BROKEN') {
+        this.queue.push({
+          id: `${battleId}:${ev.seq}:sbrk`,
+          seq: ev.seq,
+          type: 'STATUS',
+          actorSlot: 99,
+          targetSlot: 99,
+          statusKey: 'Vỡ giáp! +25%',
+          vfxId: 'BREAK',
+          sfxId: 'SHIELD_BREAK',
+          durationMs: Math.round(180 * durScale),
+        });
+      } else if (ev.type === 'PHASE_CHANGED') {
+        this.queue.push({
+          id: `${battleId}:${ev.seq}:ph`,
+          seq: ev.seq,
+          type: 'STATUS',
+          actorSlot: 99,
+          targetSlot: 99,
+          statusKey: String(p.phaseLabel ?? 'Phase mới!'),
+          vfxId: 'BUFF',
+          sfxId: 'BUFF',
+          durationMs: Math.round(200 * durScale),
+        });
+      } else if (ev.type === 'TARGET_REDIRECTED') {
+        this.queue.push({
+          id: `${battleId}:${ev.seq}:taunt`,
+          seq: ev.seq,
+          type: 'STATUS',
+          actorSlot: Number(p.toSlot ?? 0),
+          targetSlot: Number(p.toSlot ?? 0),
+          statusKey: 'Khiêu khích!',
+          vfxId: 'SHIELD',
+          sfxId: 'BLOCK',
+          durationMs: Math.round(140 * durScale),
+        });
+      } else if (ev.type === 'BOSS_ARMED') {
+        this.queue.push({
+          id: `${battleId}:${ev.seq}:arm`,
+          seq: ev.seq,
+          type: 'STATUS',
+          actorSlot: 99,
+          targetSlot: 99,
+          statusKey: 'Tích lực!',
+          vfxId: 'BUFF',
+          sfxId: 'BUFF',
+          durationMs: Math.round(150 * durScale),
+        });
       } else if (ev.type === 'ROUND_RESOLUTION_FINISHED' || ev.type === 'BATTLE_FINISHED') {
         flushReturn();
         this.queue.push({

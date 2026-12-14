@@ -1,6 +1,7 @@
 import type { CardCatalogEntry } from './index';
+import { cardLevelFactorV62 } from '../progression/curve.v62';
 
-/** GDD V6, Ch.08–09 / C07–C08. Presentation only; never mutates combat programs. */
+/** GDD V6.2, Ch.08–09 / I14-A. Presentation only; never mutates combat programs. */
 interface EffectOperation {
   op: string;
   mult?: number;
@@ -27,7 +28,7 @@ const percent = (ratio: number) => `${formatNumber(ratio * 100)}%`;
 const points = (ratio: number) => `${formatNumber(ratio * 100)} điểm %`;
 
 export function cardLevelFactor(level: number): number {
-  return 1 + 0.05 * (Math.max(1, Math.min(5, Math.trunc(level))) - 1);
+  return cardLevelFactorV62(level);
 }
 
 export function cardTargetLabel(card: CardCatalogEntry): string {

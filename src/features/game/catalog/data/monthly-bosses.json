@@ -1,29 +1,29 @@
 {
-  "version": "6.0.0",
+  "version": "6.2.0",
   "difficulties": {
     "D1": {
       "name": "Dễ",
-      "hp": 3000,
-      "atk": 150,
-      "def": 65,
+      "hp": 1900,
+      "atk": 145,
+      "def": 40,
       "rewardG": 300,
       "rewardFragments": 5,
       "maxRounds": 20
     },
     "D2": {
       "name": "Vừa",
-      "hp": 4500,
-      "atk": 200,
-      "def": 85,
+      "hp": 2700,
+      "atk": 175,
+      "def": 50,
       "rewardG": 500,
       "rewardFragments": 10,
       "maxRounds": 20
     },
     "D3": {
       "name": "Khó",
-      "hp": 6500,
-      "atk": 260,
-      "def": 105,
+      "hp": 3500,
+      "atk": 210,
+      "def": 60,
       "rewardG": 800,
       "rewardFragments": 15,
       "maxRounds": 20
@@ -35,9 +35,9 @@
       "month": 1,
       "name": "Hắc Long",
       "bodyFamily": "N_DRAGON",
-      "hpMult": 1.1,
+      "hpMult": 1.05,
       "atkMult": 1.0,
-      "counterHint": "Dồn damage ở lượt tích lực; C20/C17 trước AOE.",
+      "counterHint": "Hắc Long đang tích lực. Hãy gây đủ sát thương HP trong vòng đòn tới để phá nhịp.",
       "hardTitle": "Người chinh phục Hắc Long"
     },
     {
@@ -45,9 +45,9 @@
       "month": 2,
       "name": "Băng Long",
       "bodyFamily": "N_DRAGON",
-      "hpMult": 1.05,
+      "hpMult": 1.0,
       "atkMult": 0.95,
-      "counterHint": "C24 phá khiên, C16 xóa chậm.",
+      "counterHint": "Võ sĩ được đánh dấu sẽ bị chậm; ở mức Khó còn bị khóa hành động một vòng. Hãy xem người nào vẫn có thể dùng thẻ.",
       "hardTitle": "Người chinh phục Băng Long"
     },
     {
@@ -57,7 +57,7 @@
       "bodyFamily": "N_BIRD",
       "hpMult": 0.95,
       "atkMult": 1.05,
-      "counterHint": "Giữ hồi/khiên cho phase 2.",
+      "counterHint": "Hỏa Phượng chuẩn bị tái sinh. Hạ nó trước khi hồi hoặc kết liễu trước khi đòn đến.",
       "hardTitle": "Người chinh phục Hỏa Phượng"
     },
     {
@@ -65,9 +65,9 @@
       "month": 4,
       "name": "Thần Hộ Vệ",
       "bodyFamily": "N_GOLEM",
-      "hpMult": 1.2,
-      "atkMult": 0.9,
-      "counterHint": "C24/C14, damage sau lượt giáp.",
+      "hpMult": 1.0,
+      "atkMult": 0.95,
+      "counterHint": "Thần Hộ Vệ đang phản kích đòn đầu. Bạn có thể để một võ sĩ chống chịu nhận phản đòn hoặc chuẩn bị khiên.",
       "hardTitle": "Người chinh phục Thần Hộ Vệ"
     },
     {
@@ -76,8 +76,8 @@
       "name": "Lôi Hổ",
       "bodyFamily": "N_QUAD",
       "hpMult": 0.95,
-      "atkMult": 1.1,
-      "counterHint": "Taunt/DR, tránh dồn thẻ hồi sai người.",
+      "atkMult": 1.05,
+      "counterHint": "Dấu sét chỉ người Lôi Hổ sẽ đánh. Đỡ thấp ở hàng trước có thể kéo đòn về người dùng.",
       "hardTitle": "Người chinh phục Lôi Hổ"
     },
     {
@@ -87,7 +87,7 @@
       "bodyFamily": "N_BIRD",
       "hpMult": 0.9,
       "atkMult": 1.05,
-      "counterHint": "Dùng buff/hồi khi né cao, tấn công lúc sơ hở.",
+      "counterHint": "Vân Ưng bay cao chỉ trong vòng này. Hạ cánh là lúc dễ gây sát thương hơn.",
       "hardTitle": "Người chinh phục Vân Ưng"
     },
     {
@@ -97,7 +97,7 @@
       "bodyFamily": "N_QUAD",
       "hpMult": 1.0,
       "atkMult": 1.0,
-      "counterHint": "C16/C32, đòn thường khi NL thấp.",
+      "counterHint": "Nguyệt Hồ làm yếu võ sĩ có ATK cao nhất. Đổi người dùng thẻ, buff lại hoặc giải hiệu ứng nếu có.",
       "hardTitle": "Người chinh phục Nguyệt Hồ"
     },
     {
@@ -105,9 +105,9 @@
       "month": 8,
       "name": "Thạch Quy",
       "bodyFamily": "N_GOLEM",
-      "hpMult": 1.25,
-      "atkMult": 0.85,
-      "counterHint": "Phá khiên, tích cực đánh phase cuối.",
+      "hpMult": 1.05,
+      "atkMult": 0.9,
+      "counterHint": "Lớp mai có giới hạn. Phá mai bằng sát thương hoặc Phá khiên; sau đó phản công.",
       "hardTitle": "Người chinh phục Thạch Quy"
     },
     {
@@ -117,7 +117,7 @@
       "bodyFamily": "N_QUAD",
       "hpMult": 0.95,
       "atkMult": 1.05,
-      "counterHint": "Không kéo dài trận bằng hồi vô hạn.",
+      "counterHint": "Kim Sư tích nộ khi bị đánh mạnh. Khi nộ gần đầy, chuẩn bị phòng thủ cho đòn tới.",
       "hardTitle": "Người chinh phục Kim Sư"
     },
     {
@@ -125,9 +125,9 @@
       "month": 10,
       "name": "Mộc Linh",
       "bodyFamily": "N_HUMANOID",
-      "hpMult": 1.1,
-      "atkMult": 0.9,
-      "counterHint": "Tập trung damage sau hồi.",
+      "hpMult": 1.0,
+      "atkMult": 0.95,
+      "counterHint": "Mộc Linh đang hút sinh lực. Gây đủ sát thương HP trong vòng hồi để làm gián đoạn.",
       "hardTitle": "Người chinh phục Mộc Linh"
     },
     {
@@ -137,7 +137,7 @@
       "bodyFamily": "N_DRAGON",
       "hpMult": 1.0,
       "atkMult": 1.0,
-      "counterHint": "Đổi chiến thuật theo intent.",
+      "counterHint": "Tinh Long đổi thế trận. Công: bảo vệ mục tiêu; Thủ: phá giáp; Suy yếu: đổi người dùng thẻ.",
       "hardTitle": "Người chinh phục Tinh Long"
     },
     {
@@ -145,9 +145,9 @@
       "month": 12,
       "name": "Thiên Phượng",
       "bodyFamily": "N_BIRD",
-      "hpMult": 1.1,
+      "hpMult": 1.05,
       "atkMult": 1.05,
-      "counterHint": "Phá khiên, chuẩn bị đòn diện rộng, kết liễu.",
+      "counterHint": "Thiên Phượng đổi phase. Hãy xem ý định mới; khi ánh sáng tắt, đây là cửa sổ phản công.",
       "hardTitle": "Người chinh phục Thiên Phượng"
     }
   ]

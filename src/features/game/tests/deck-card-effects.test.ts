@@ -14,7 +14,7 @@ describe('Compact deck selection descriptions', () => {
     }
   });
   it('retains multi-hit damage, enemy targets and conditional penetration', () => {
-    expect(deckCardEffectLines(CARDS_BY_ID.get('C25')!, 2)).toEqual(['3×94,5% ATK · 1 địch']);
+    expect(deckCardEffectLines(CARDS_BY_ID.get('C25')!, 2)).toEqual(['3×97,2% ATK · 1 địch']);
     expect(deckCardEffectLines(CARDS_BY_ID.get('C33')!)).toEqual(['300% ATK · 1 địch', 'Xuyên 15% nếu có khiên']);
   });
   it('keeps healing targets, cleanse and non-scaling counter damage', () => {

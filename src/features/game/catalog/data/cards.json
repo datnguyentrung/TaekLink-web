@@ -63,8 +63,8 @@
       "cooldown": 0,
       "actionType": "ATTACK",
       "targetType": "ENEMY",
-      "unlockStage": 0,
-      "costG": 0,
+      "unlockStage": 1,
+      "costG": 120,
       "costJ": 0,
       "commanderOnly": false,
       "program": [

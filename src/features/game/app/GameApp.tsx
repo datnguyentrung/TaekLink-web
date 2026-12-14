@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import '../styles/game.scss';
 import { GameLayout } from './GameLayout';
+import { GuideOverlay } from '../components/GuideOverlay';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { useGameStore } from '../state/useGameStore';
 import { WelcomeScreen, ConsentScreen, TutorialScreen, GameHubScreen } from '../screens/OnboardingHubScreens';
@@ -103,5 +104,10 @@ export function GameApp() {
     }
   };
 
-  return <GameLayout>{renderScreen()}</GameLayout>;
+  return (
+    <GameLayout>
+      {renderScreen()}
+      <GuideOverlay />
+    </GameLayout>
+  );
 }

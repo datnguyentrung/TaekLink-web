@@ -11,9 +11,20 @@ import type {
   QualityTier,
 } from '../contracts/game.types';
 import { GAME_CATALOG } from '../catalog';
-import { createLocalBattleSnapshot, stepLocalCommand } from '../combat/local-combat-engine';
+import { createLabBattleSnapshot, createLocalBattleSnapshot, stepLocalCommand } from '../combat/local-combat-engine';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { resolveAccountProgression } from '../progression/account-level';
+import { buildSuggestedDeck, FIRST_CLEAR_GRANTS_V62, validateDeckV62 } from '../progression/deck-rules.v62';
+import {
+  buildUnlockNoticesForStage,
+  evaluateMasteryFromEvents,
+  FTUE_STEPS_BY_ID,
+  getNextCoreStepId,
+  type CoreTutorialState,
+  type JourneyModuleStatus,
+  type LessonMasteryStatus,
+  type UnlockNoticeItem,
+} from '../guide/GuideDirector';
 import { creditFragments, currentWeeklyChallenge, eligibleFragmentAchievements, rewardPeriods, towerProgress, victoryFragmentRewards } from './fragment-rewards';
 
 export type GameScreenId =
@@ -58,28 +69,55 @@ export interface BattleReceipt {
   gainXp: number;
   gainFragments?: number;
   rewardCards?: string[];
+  rewardHeroes?: string[];
   stars: number;
   refundSt: number;
   enemyId: string;
   enemyName: string;
+  lossReason?: 'TIMEOUT' | 'COMMANDER_KO' | 'DEFEAT';
+}
+
+export interface GuideState {
+  coreState: CoreTutorialState;
+  coreStepId: string;
+  giftOpened: boolean;
+  journeyModules: Record<'J01' | 'J02' | 'J03' | 'J04' | 'J05' | 'J06', JourneyModuleStatus>;
+  mastery: Record<string, LessonMasteryStatus>;
+  pendingUnlockNotices: UnlockNoticeItem[];
+  autoHintsEnabled: boolean;
+  activeLabId: string | null;
+  dismissedBattleHintKey: string | null;
 }
 
 const STORAGE_KEY = 'tk_game_state_v2';
+const CURRENT_SCHEMA_VERSION = 62;
 
-function loadPersistedState(): Partial<GameStoreState> {
+const INITIAL_JOURNEY_MODULES: GuideState['journeyModules'] = {
+  J01: 'NOT_STARTED',
+  J02: 'NOT_STARTED',
+  J03: 'NOT_STARTED',
+  J04: 'NOT_STARTED',
+  J05: 'NOT_STARTED',
+  J06: 'NOT_STARTED',
+};
+
+function loadPersistedState(): Record<string, unknown> {
   if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
   }
 }
 
 export interface GameStoreState {
-  // Authoritative Domain State (synced from backend or deterministic local fallback in dev/test)
+  schemaVersion: number;
+  startVersion: 'V62' | 'V60';
+
+  // Authoritative Domain State
   profile: GameProfileDto;
   wallet: GameWalletDto;
   stamina: number;
@@ -115,6 +153,9 @@ export interface GameStoreState {
   activeBattleTarget: string | null;
   activeBattleRewardPeriods: ReturnType<typeof rewardPeriods> | null;
 
+  // V6.2 Guide & FTUE State
+  guide: GuideState;
+
   // Battle Authoritative vs Presentation State
   authoritativeBattle: BattleSnapshot | null;
   presentationBattle: BattleSnapshot | null;
@@ -140,6 +181,15 @@ export interface GameStoreState {
   goBack: (fallback?: GameScreenId) => void;
   setVisualId: (visualId: 'P01' | 'P02') => void;
   completeTutorial: () => void;
+  acceptWelcomeNoCamera: () => void;
+  openStarterGift: () => void;
+  skipCoreTutorial: () => void;
+  deferCoreTutorial: () => void;
+  resumeCoreTutorial: () => void;
+  setAutoHintsEnabled: (enabled: boolean) => void;
+  dismissBattleHint: (key: string) => void;
+  dismissUnlockNotice: (noticeId: string) => void;
+  completeJourneyDemo: (moduleId: 'J03' | 'J04' | 'J05' | 'J06') => void;
   setQualityTier: (tier: QualityTier) => void;
   setReducedMotion: (v: boolean) => void;
   updateParentPolicy: (patch: Partial<ParentPolicyDto>) => void;
@@ -154,6 +204,7 @@ export interface GameStoreState {
   recruitCompanion: (heroId: string) => boolean;
   upgradeCompanion: (heroId: string) => boolean;
   setFormationSlot: (slot: number, unitId: string, row: 'FRONT' | 'BACK') => void;
+  saveFormation: (slots: Array<{ slot: number; row: 'FRONT' | 'BACK'; unitId: string }>) => boolean;
   upgradeCard: (cardId: string) => boolean;
   saveDeck: (presetIndex: number, cardIds: string[]) => boolean;
   buyEquipment: (equipId: string) => boolean;
@@ -165,7 +216,8 @@ export interface GameStoreState {
   claimInboxItem: (id: string) => void;
   claimFragmentAchievement: (id: string) => void;
 
-  // Battle
+  // Battle & Training Lab
+  startLabBattle: (labId: 'LAB-SHIELD' | 'LAB-HEAL' | 'LAB-BUFF' | 'LAB-TAUNT' | 'LAB-INTENT' | 'LAB-UPGRADE') => boolean;
   startBattle: (mode: BattleSnapshot['mode'], targetId: string, difficulty?: string) => boolean;
   selectHandSlot: (handSlotId: string | null) => void;
   assignCardToActor: (actorSlot: number, targetSlot?: number | null) => void;
@@ -188,24 +240,23 @@ const INITIAL_RADAR: Record<AxisKey, AxisScoreDto> = {
   DISCIPLINE: { axis: 'DISCIPLINE', confirmedScoreB: null, provisionalScoreA: null, protocolVersion: 1, reviewRequired: false },
 };
 
-const STARTER_CARDS = Array.from({ length: 12 }, (_, i) => `C${String(i + 1).padStart(2, '0')}`);
+const V62_STARTER_CARDS = ['C01', 'C04', 'C05'];
 
-export const useGameStore = create<GameStoreState>((set, get) => {
-  const persisted = loadPersistedState();
-  const refreshDailyProgress = () => {
-    const state = get();
-    const today = rewardPeriods().day;
-    if (state.missionDay === today) return;
-    set({ missionDay: today, dailyPoints: 10, claimedMilestones: [],
-      missions: state.missions.map((mission) => ({ ...mission, status: mission.group === 'LOGIN' ? 'PASS' : 'AVAILABLE', quizAttemptsUsed: 0, moveAttemptsUsed: 0 })),
-    });
-  };
-  const initialXp = typeof persisted.profile?.accountXp === 'number' ? persisted.profile.accountXp : 10;
+function buildInitialState(persisted: Record<string, unknown>) {
+  const hasPersisted = Object.keys(persisted).length > 0;
+  const rawSchema = typeof persisted.schemaVersion === 'number' ? persisted.schemaVersion : 0;
+  const isLegacyV60 = hasPersisted && rawSchema < 62;
+  const startVersion: 'V62' | 'V60' =
+    persisted.startVersion === 'V60' || isLegacyV60 ? 'V60' : 'V62';
+
+  const persistedProfile = persisted.profile as GameProfileDto | undefined;
+  const initialXp = typeof persistedProfile?.accountXp === 'number' ? persistedProfile.accountXp : 0;
   const initialLevel = resolveAccountProgression(initialXp).level;
-  return {
-  profile: persisted.profile
+  const highestCleared = persistedProfile?.highestStageCleared ?? 0;
+
+  const profile: GameProfileDto = persistedProfile
     ? {
-        ...persisted.profile,
+        ...persistedProfile,
         accountXp: initialXp,
         accountLevel: initialLevel,
       }
@@ -213,635 +264,1113 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         id: 'local-profile-1',
         studentId: 'student-1',
         visualId: 'P01',
-        accountXp: initialXp,
-        accountLevel: initialLevel,
+        accountXp: 0,
+        accountLevel: 1,
         highestStageCleared: 0,
         leaderboardOptIn: false,
         tutorialCompleted: false,
-      },
-  wallet: persisted.wallet ?? { goldG: 500, attendanceJ: 0, cardFragments: 0 },
-  stamina: typeof persisted.stamina === 'number' ? persisted.stamina : 100,
-  staminaMax: 100,
-  policy: persisted.policy ?? {
-    gameEnabled: true,
-    cameraConsentGranted: false,
-    cameraConsentVersion: 0,
-    cameraProfile: 'P0',
-    leaderboardAllowed: false,
-    dailyGameplayLimitSec: 1200,
-    dailyScreenLimitSec: 1800,
-  },
-  gameplayUsedSec: 0,
-  screenUsedSec: 0,
-  featureFlags: {
-    aiCameraEnabled: false, // GDD Gate G4: OFF by default until validated
-    monthlyBossEnabled: true,
-    towerEnabled: true,
-    pvpP2Enabled: false,
-  },
-  radarScores: INITIAL_RADAR,
-  assessmentHistory: [],
-  ownedHeroes: persisted.ownedHeroes ?? { H01: { level: 1 }, H02: { level: 1 }, H03: { level: 1 } },
-  ownedCards: persisted.ownedCards ?? Object.fromEntries(STARTER_CARDS.map((id) => [id, { level: 1 }])),
-  ownedEquipment: persisted.ownedEquipment ?? {},
-  decks: persisted.decks ?? [
-    { presetIndex: 1, name: 'Tân thủ', cardIds: STARTER_CARDS },
-    { presetIndex: 2, name: 'Bộ bài 2', cardIds: STARTER_CARDS },
-    { presetIndex: 3, name: 'Bộ bài 3', cardIds: STARTER_CARDS },
-  ],
-  activeDeckIndex: persisted.activeDeckIndex ?? 1,
-  formation: persisted.formation ?? [
-    { slot: 0, row: 'FRONT', unitId: 'H02' },
-    { slot: 1, row: 'FRONT', unitId: 'CH' },
-    { slot: 2, row: 'BACK', unitId: 'H01' },
-    { slot: 3, row: 'BACK', unitId: 'H03' },
-  ],
-  stageStars: persisted.stageStars ?? {},
-  missions: persisted.missions ?? [
-    { group: 'LOGIN', status: 'PASS', templateId: 'LOGIN', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
-    { group: 'MOVE_L', status: 'AVAILABLE', templateId: 'V01', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
-    { group: 'MOVE_M', status: 'AVAILABLE', templateId: 'V09', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
-    { group: 'MOVE_H', status: 'AVAILABLE', templateId: 'V17', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
-    { group: 'QUIZ_BASIC', status: 'AVAILABLE', templateId: 'QUIZ_BASIC', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
-    { group: 'QUIZ_ADV', status: 'AVAILABLE', templateId: 'QUIZ_ADV', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
-  ],
-  dailyPoints: typeof persisted.dailyPoints === 'number' ? persisted.dailyPoints : 10,
-  claimedMilestones: persisted.claimedMilestones ?? [],
-  missionDay: persisted.missionDay ?? rewardPeriods().day,
-  unlockedAchievements: persisted.unlockedAchievements ?? [],
-  inboxItems: persisted.inboxItems ?? [],
-  towerFloorCleared: typeof persisted.towerFloorCleared === 'number' ? persisted.towerFloorCleared : 0,
-  weeklyChallengeCleared: Boolean(persisted.weeklyChallengeCleared),
-  rewardClaimIds: persisted.rewardClaimIds ?? [],
-  winningCardIds: persisted.winningCardIds ?? [],
-  activeBattleTarget: null,
-  activeBattleRewardPeriods: null,
+      };
 
-  authoritativeBattle: null,
-  presentationBattle: null,
-  pendingEvents: [],
-  isResolvingPresentation: false,
-  selectedHandSlotId: null,
-  playbackRate: 1,
-  wsStatus: 'OPEN',
-  settledBattleId: null,
-  lastBattleReceipt: null,
+  const ownedHeroes = (persisted.ownedHeroes as Record<string, { level: number }>) ?? {
+    H01: { level: 1 },
+    H02: { level: 1 },
+  };
+  const ownedCards =
+    (persisted.ownedCards as Record<string, { level: number }>) ??
+    Object.fromEntries(V62_STARTER_CARDS.map((id) => [id, { level: 1 }]));
 
-  screen: 'U04_HUB',
-  screenParams: {},
-  navHistory: [],
-  qualityTier: 'NORMAL',
-  reducedMotion: typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false,
-  inlineError: null,
-  lastRewardBanner: null,
+  const formation =
+    (persisted.formation as Array<{ slot: number; row: 'FRONT' | 'BACK'; unitId: string }>) ?? [
+      { slot: 2, row: 'BACK', unitId: 'CH' },
+    ];
 
-  navigate: (screen, params = {}) => {
-    refreshDailyProgress();
-    gameAudio.playCue('UI_TAP');
-    const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', 'U14_FORMATION', 'U25_CHAPTER_MAP'];
-    set((s) => {
-      if (TOP_TABS.includes(screen)) {
-        return { screen, screenParams: params, navHistory: [], inlineError: null, lastRewardBanner: null };
-      }
-      if (s.screen === screen) {
-        return { screenParams: params, inlineError: null, lastRewardBanner: null };
-      }
-      const last = s.navHistory[s.navHistory.length - 1];
-      const nextHistory =
-        last?.screen === s.screen
-          ? s.navHistory
-          : [...s.navHistory.slice(-19), { screen: s.screen, params: s.screenParams }];
-      if (typeof window !== 'undefined') {
-        window.history.pushState({ tkGameScreen: screen }, '');
-      }
-      return { screen, screenParams: params, navHistory: nextHistory, inlineError: null, lastRewardBanner: null };
+  const decks =
+    (persisted.decks as Array<{ presetIndex: number; name: string; cardIds: string[] }>) ?? [
+      { presetIndex: 1, name: 'Tân thủ', cardIds: [] },
+      { presetIndex: 2, name: 'Bộ bài 2', cardIds: [] },
+      { presetIndex: 3, name: 'Bộ bài 3', cardIds: [] },
+    ];
+
+  const persistedGuide = persisted.guide as Partial<GuideState> | undefined;
+  const legacyCompleted = isLegacyV60 && (highestCleared >= 1 || profile.tutorialCompleted);
+
+  const guide: GuideState = {
+    coreState: persistedGuide?.coreState ?? (legacyCompleted ? 'DONE' : 'ACTIVE'),
+    coreStepId: persistedGuide?.coreStepId ?? (legacyCompleted ? 'F62.13' : 'F62.01'),
+    giftOpened: persistedGuide?.giftOpened ?? legacyCompleted,
+    journeyModules: {
+      ...INITIAL_JOURNEY_MODULES,
+      ...(persistedGuide?.journeyModules ?? {}),
+      ...(formation.length >= 2 ? { J01: 'DONE' as const } : {}),
+      ...(highestCleared >= 1 ? { J02: 'DONE' as const } : {}),
+    },
+    mastery: persistedGuide?.mastery ?? {},
+    pendingUnlockNotices: persistedGuide?.pendingUnlockNotices ?? [],
+    autoHintsEnabled: persistedGuide?.autoHintsEnabled ?? true,
+    activeLabId: null,
+    dismissedBattleHintKey: null,
+  };
+
+  const restoredBattle = (persisted.authoritativeBattle as BattleSnapshot | null) ?? null;
+  const hasActiveBattle = restoredBattle && restoredBattle.phase !== 'TERMINAL';
+
+  let initialScreen: GameScreenId = 'U04_HUB';
+  if (hasActiveBattle) {
+    initialScreen = 'U28_BATTLE';
+  } else if (guide.coreState === 'ACTIVE') {
+    const step = FTUE_STEPS_BY_ID.get(guide.coreStepId);
+    initialScreen = (step?.screenId as GameScreenId) ?? 'U01_WELCOME';
+  }
+
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    startVersion,
+    profile,
+    wallet: (persisted.wallet as GameWalletDto) ?? { goldG: 500, attendanceJ: 0, cardFragments: 2 },
+    stamina: typeof persisted.stamina === 'number' ? persisted.stamina : 100,
+    policy: (persisted.policy as ParentPolicyDto) ?? {
+      gameEnabled: true,
+      cameraConsentGranted: false,
+      cameraConsentVersion: 0,
+      cameraProfile: 'P0',
+      leaderboardAllowed: false,
+      dailyGameplayLimitSec: 1200,
+      dailyScreenLimitSec: 1800,
+    },
+    ownedHeroes,
+    ownedCards,
+    ownedEquipment: (persisted.ownedEquipment as Record<string, OwnedEquipState>) ?? {},
+    decks,
+    activeDeckIndex: (persisted.activeDeckIndex as number) ?? 1,
+    formation,
+    stageStars: (persisted.stageStars as Record<number, number>) ?? {},
+    missions: (persisted.missions as MissionProgressState[]) ?? [
+      { group: 'LOGIN', status: 'PASS', templateId: 'LOGIN', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+      { group: 'MOVE_L', status: 'AVAILABLE', templateId: 'V01', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+      { group: 'MOVE_M', status: 'AVAILABLE', templateId: 'V09', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+      { group: 'MOVE_H', status: 'AVAILABLE', templateId: 'V17', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+      { group: 'QUIZ_BASIC', status: 'AVAILABLE', templateId: 'QUIZ_BASIC', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+      { group: 'QUIZ_ADV', status: 'AVAILABLE', templateId: 'QUIZ_ADV', quizAttemptsUsed: 0, moveAttemptsUsed: 0 },
+    ],
+    dailyPoints: typeof persisted.dailyPoints === 'number' ? persisted.dailyPoints : 10,
+    claimedMilestones: (persisted.claimedMilestones as number[]) ?? [],
+    missionDay: (persisted.missionDay as string) ?? rewardPeriods().day,
+    unlockedAchievements: (persisted.unlockedAchievements as string[]) ?? [],
+    inboxItems: (persisted.inboxItems as Array<{ id: string; itemId: string; quantity: number; claimed: boolean }>) ?? [],
+    towerFloorCleared: typeof persisted.towerFloorCleared === 'number' ? persisted.towerFloorCleared : 0,
+    weeklyChallengeCleared: Boolean(persisted.weeklyChallengeCleared),
+    rewardClaimIds: (persisted.rewardClaimIds as string[]) ?? [],
+    winningCardIds: (persisted.winningCardIds as string[]) ?? [],
+    guide,
+    restoredBattle: hasActiveBattle ? restoredBattle : null,
+    initialScreen,
+  };
+}
+
+export const useGameStore = create<GameStoreState>((set, get) => {
+  const persisted = loadPersistedState();
+  const init = buildInitialState(persisted);
+
+  const refreshDailyProgress = () => {
+    const state = get();
+    const today = rewardPeriods().day;
+    if (state.missionDay === today) return;
+    set({
+      missionDay: today,
+      dailyPoints: 10,
+      claimedMilestones: [],
+      missions: state.missions.map((mission) => ({
+        ...mission,
+        status: mission.group === 'LOGIN' ? 'PASS' : 'AVAILABLE',
+        quizAttemptsUsed: 0,
+        moveAttemptsUsed: 0,
+      })),
     });
-  },
+  };
 
-  goBack: (fallback = 'U04_HUB') => {
-    gameAudio.playCue('UI_TAP');
-    set((s) => {
-      if (s.navHistory.length > 0) {
-        const prev = s.navHistory[s.navHistory.length - 1];
+  return {
+    schemaVersion: init.schemaVersion,
+    startVersion: init.startVersion,
+    profile: init.profile,
+    wallet: init.wallet,
+    stamina: init.stamina,
+    staminaMax: 100,
+    policy: init.policy,
+    gameplayUsedSec: 0,
+    screenUsedSec: 0,
+    featureFlags: {
+      aiCameraEnabled: false,
+      monthlyBossEnabled: true,
+      towerEnabled: true,
+      pvpP2Enabled: false,
+    },
+    radarScores: INITIAL_RADAR,
+    assessmentHistory: [],
+    ownedHeroes: init.ownedHeroes,
+    ownedCards: init.ownedCards,
+    ownedEquipment: init.ownedEquipment,
+    decks: init.decks,
+    activeDeckIndex: init.activeDeckIndex,
+    formation: init.formation,
+    stageStars: init.stageStars,
+    missions: init.missions,
+    dailyPoints: init.dailyPoints,
+    claimedMilestones: init.claimedMilestones,
+    missionDay: init.missionDay,
+    unlockedAchievements: init.unlockedAchievements,
+    inboxItems: init.inboxItems,
+    towerFloorCleared: init.towerFloorCleared,
+    weeklyChallengeCleared: init.weeklyChallengeCleared,
+    rewardClaimIds: init.rewardClaimIds,
+    winningCardIds: init.winningCardIds,
+    guide: init.guide,
+
+    activeBattleTarget: null,
+    activeBattleRewardPeriods: null,
+    authoritativeBattle: init.restoredBattle,
+    presentationBattle: init.restoredBattle ? structuredClone(init.restoredBattle) : null,
+    pendingEvents: [],
+    isResolvingPresentation: false,
+    selectedHandSlotId: null,
+    playbackRate: 1,
+    wsStatus: 'OPEN',
+    settledBattleId: null,
+    lastBattleReceipt: null,
+
+    screen: init.initialScreen,
+    screenParams: init.restoredBattle ? { stageNumber: Number(init.restoredBattle.encounterId.replace(/^S/, '')) || 1 } : {},
+    navHistory: [],
+    qualityTier: 'NORMAL',
+    reducedMotion: typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false,
+    inlineError: null,
+    lastRewardBanner: null,
+
+    navigate: (screen, params = {}) => {
+      refreshDailyProgress();
+      gameAudio.playCue('UI_TAP');
+      const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', 'U14_FORMATION', 'U25_CHAPTER_MAP'];
+      set((s) => {
+        if (TOP_TABS.includes(screen)) {
+          return { screen, screenParams: params, navHistory: [], inlineError: null, lastRewardBanner: null };
+        }
+        if (s.screen === screen) {
+          return { screenParams: params, inlineError: null, lastRewardBanner: null };
+        }
+        const last = s.navHistory[s.navHistory.length - 1];
+        const nextHistory =
+          last?.screen === s.screen
+            ? s.navHistory
+            : [...s.navHistory.slice(-19), { screen: s.screen, params: s.screenParams }];
+        if (typeof window !== 'undefined') {
+          window.history.pushState({ tkGameScreen: screen }, '');
+        }
+        return { screen, screenParams: params, navHistory: nextHistory, inlineError: null, lastRewardBanner: null };
+      });
+    },
+
+    goBack: (fallback = 'U04_HUB') => {
+      gameAudio.playCue('UI_TAP');
+      set((s) => {
+        if (s.navHistory.length > 0) {
+          const prev = s.navHistory[s.navHistory.length - 1];
+          return {
+            screen: prev.screen,
+            screenParams: prev.params,
+            navHistory: s.navHistory.slice(0, -1),
+            inlineError: null,
+            lastRewardBanner: null,
+          };
+        }
+        return { screen: fallback, screenParams: {}, navHistory: [], inlineError: null, lastRewardBanner: null };
+      });
+    },
+
+    setVisualId: (visualId) =>
+      set((s) => ({ profile: { ...s.profile, visualId } })),
+
+    completeTutorial: () => {
+      gameAudio.playCue('ACHIEVEMENT');
+      set((s) => ({
+        profile: { ...s.profile, tutorialCompleted: true },
+        guide: { ...s.guide, coreState: 'DONE', coreStepId: 'F62.13' },
+        screen: 'U04_HUB',
+      }));
+    },
+
+    acceptWelcomeNoCamera: () => {
+      gameAudio.playCue('UI_CONFIRM');
+      set((s) => ({
+        policy: { ...s.policy, cameraConsentGranted: false },
+        guide: s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.01'
+          ? { ...s.guide, coreStepId: 'F62.02' }
+          : s.guide,
+      }));
+    },
+
+    openStarterGift: () => {
+      gameAudio.playCue('CHEST_OPEN');
+      set((s) => ({
+        guide: {
+          ...s.guide,
+          giftOpened: true,
+          coreStepId: s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.02' ? 'F62.03' : s.guide.coreStepId,
+        },
+        screen: 'U14_FORMATION',
+        inlineError: null,
+      }));
+    },
+
+    skipCoreTutorial: () => {
+      gameAudio.playCue('UI_CONFIRM');
+      set((s) => {
+        const hasValidFormation = s.formation.some((f) => f.unitId === 'CH') && s.formation.length >= 2;
+        const nextFormation = hasValidFormation
+          ? s.formation
+          : [
+              { slot: 0, row: 'FRONT' as const, unitId: 'H02' },
+              { slot: 1, row: 'FRONT' as const, unitId: 'H01' },
+              { slot: 2, row: 'BACK' as const, unitId: 'CH' },
+            ];
+
+        const activeDeck = s.decks.find((d) => d.presetIndex === s.activeDeckIndex) ?? s.decks[0];
+        const deckCheck = validateDeckV62(activeDeck.cardIds, s.ownedCards, s.profile.highestStageCleared, s.startVersion === 'V60');
+        const nextDecks = deckCheck.valid
+          ? s.decks
+          : s.decks.map((d) =>
+              d.presetIndex === s.activeDeckIndex
+                ? { ...d, cardIds: buildSuggestedDeck(s.ownedCards, s.profile.highestStageCleared) }
+                : d,
+            );
+
         return {
-          screen: prev.screen,
-          screenParams: prev.params,
-          navHistory: s.navHistory.slice(0, -1),
+          formation: nextFormation,
+          decks: nextDecks,
+          profile: { ...s.profile, tutorialCompleted: true },
+          guide: {
+            ...s.guide,
+            coreState: 'SKIPPED',
+            giftOpened: true,
+            journeyModules: {
+              ...s.guide.journeyModules,
+              J01: 'DONE',
+            },
+          },
+          screen: 'U04_HUB',
           inlineError: null,
-          lastRewardBanner: null,
         };
+      });
+    },
+
+    deferCoreTutorial: () => {
+      set((s) => ({
+        guide: { ...s.guide, coreState: 'PAUSED' },
+        screen: 'U04_HUB',
+        inlineError: null,
+      }));
+    },
+
+    resumeCoreTutorial: () => {
+      set((s) => {
+        const step = FTUE_STEPS_BY_ID.get(s.guide.coreStepId);
+        return {
+          guide: { ...s.guide, coreState: 'ACTIVE' },
+          screen: (step?.screenId as GameScreenId) ?? 'U01_WELCOME',
+          inlineError: null,
+        };
+      });
+    },
+
+    setAutoHintsEnabled: (enabled) =>
+      set((s) => ({ guide: { ...s.guide, autoHintsEnabled: enabled } })),
+
+    dismissBattleHint: (key) =>
+      set((s) => ({ guide: { ...s.guide, dismissedBattleHintKey: key } })),
+
+    dismissUnlockNotice: (noticeId) =>
+      set((s) => ({
+        guide: {
+          ...s.guide,
+          pendingUnlockNotices: s.guide.pendingUnlockNotices.filter((n) => n.noticeId !== noticeId),
+        },
+      })),
+
+    completeJourneyDemo: (moduleId) => {
+      gameAudio.playCue('UI_CONFIRM');
+      set((s) => ({
+        guide: {
+          ...s.guide,
+          journeyModules: {
+            ...s.guide.journeyModules,
+            [moduleId]: s.guide.journeyModules[moduleId] === 'DONE' ? 'DONE' : 'DEMO_DONE',
+          },
+        },
+        lastRewardBanner: 'Đã hoàn thành tập mẫu (không thay đổi vật phẩm thật).',
+      }));
+    },
+
+    setQualityTier: (qualityTier) => {
+      gameAudio.setQualityCap(qualityTier === 'LOW');
+      set({ qualityTier });
+    },
+
+    setReducedMotion: (reducedMotion) => set({ reducedMotion }),
+
+    updateParentPolicy: (patch) =>
+      set((s) => ({
+        policy: {
+          ...s.policy,
+          ...patch,
+          cameraConsentVersion:
+            patch.cameraConsentGranted !== undefined && patch.cameraConsentGranted !== s.policy.cameraConsentGranted
+              ? s.policy.cameraConsentVersion + 1
+              : s.policy.cameraConsentVersion,
+        },
+      })),
+
+    toggleFeatureFlag: (key, val) =>
+      set((s) => ({ featureFlags: { ...s.featureFlags, [key]: val } })),
+
+    completeMissionPass: (group) => {
+      refreshDailyProgress();
+      set((s) => {
+        const m = s.missions.find((x) => x.group === group);
+        if (!m || m.status === 'PASS') return s;
+        const gCfg = GAME_CATALOG.missions.groups.find((x) => x.group === group);
+        const pts = gCfg?.points ?? 10;
+        const rewG = gCfg?.rewardG ?? 30;
+        const rewXp = gCfg?.rewardXp ?? 10;
+        const nextPts = Math.min(100, s.dailyPoints + pts);
+
+        // H08-A AUTO_CREDIT milestones atomically
+        const newlyReached = GAME_CATALOG.missions.milestones.filter(
+          (ms) => nextPts >= ms.points && !s.claimedMilestones.includes(ms.points),
+        );
+        let autoG = 0;
+        let autoFrag = 0;
+        let autoSt = 0;
+        const nextClaimed = [...s.claimedMilestones];
+        for (const ms of newlyReached) {
+          nextClaimed.push(ms.points);
+          autoG += ms.rewardG;
+          if (ms.item === 'CARD_FRAGMENT') autoFrag += ms.qty ?? 2;
+          if (ms.item === 'ST_POTION_SMALL') autoSt += 10;
+        }
+
+        const unlockHint =
+          newlyReached.length > 0
+            ? ` · Tự nhận mốc ${newlyReached.map((ms) => `${ms.points}đ`).join(', ')} (+${autoG} G${autoFrag > 0 ? `, +${autoFrag} mảnh` : ''}${autoSt > 0 ? `, +${autoSt} ST` : ''})`
+            : '';
+        const nextXp = s.profile.accountXp + rewXp;
+        const nextLevel = resolveAccountProgression(nextXp).level;
+        const leveledUp = nextLevel > s.profile.accountLevel;
+        const levelUpHint = leveledUp ? ` · Lên cấp Lv.${nextLevel}!` : '';
+        gameAudio.playCue('REWARD');
+        if (leveledUp) {
+          gameAudio.playCue('ACHIEVEMENT');
+        }
+        return {
+          missions: s.missions.map((x) => (x.group === group ? { ...x, status: 'PASS' } : x)),
+          dailyPoints: nextPts,
+          claimedMilestones: nextClaimed,
+          wallet: {
+            ...s.wallet,
+            goldG: s.wallet.goldG + rewG + autoG,
+            cardFragments: Math.min(999, s.wallet.cardFragments + autoFrag),
+          },
+          stamina: Math.min(s.staminaMax, s.stamina + autoSt),
+          profile: {
+            ...s.profile,
+            accountXp: nextXp,
+            accountLevel: nextLevel,
+          },
+          guide: group === 'QUIZ_BASIC' || group === 'QUIZ_ADV'
+            ? { ...s.guide, journeyModules: { ...s.guide.journeyModules, J03: 'DONE' } }
+            : s.guide,
+          lastRewardBanner: `+${rewG} G, +${rewXp} XP${unlockHint}${levelUpHint}`,
+        };
+      });
+    },
+
+    claimMilestone: (points) => {
+      // Retained for legacy API compatibility; AUTO_CREDIT already grants milestones on dailyPoints increase
+      const s = get();
+      if (s.claimedMilestones.includes(points)) return false;
+      const ms = GAME_CATALOG.missions.milestones.find((m) => m.points === points);
+      if (!ms || s.dailyPoints < ms.points) return false;
+      return true;
+    },
+
+    replaceMissionWithQuiz: (group) =>
+      set((s) => ({
+        missions: s.missions.map((x) => (x.group === group ? { ...x, status: 'REPLACED' } : x)),
+      })),
+
+    recruitCompanion: (heroId) => {
+      const s = get();
+      if (s.ownedHeroes[heroId]) return false;
+      const cat = GAME_CATALOG.companions.companions.find((h) => h.id === heroId);
+      if (!cat || s.profile.highestStageCleared < cat.unlockStage || s.wallet.goldG < cat.costG) {
+        set({ inlineError: 'Chưa đủ điều kiện mở khóa hoặc thiếu G.' });
+        return false;
       }
-      return { screen: fallback, screenParams: {}, navHistory: [], inlineError: null, lastRewardBanner: null };
-    });
-  },
+      gameAudio.playCue('UPGRADE');
+      set({
+        wallet: { ...s.wallet, goldG: s.wallet.goldG - cat.costG },
+        ownedHeroes: { ...s.ownedHeroes, [heroId]: { level: 1 } },
+        inlineError: null,
+      });
+      return true;
+    },
 
-  setVisualId: (visualId) =>
-    set((s) => ({ profile: { ...s.profile, visualId } })),
-
-  completeTutorial: () => {
-    gameAudio.playCue('ACHIEVEMENT');
-    set((s) => ({ profile: { ...s.profile, tutorialCompleted: true }, screen: 'U04_HUB' }));
-  },
-
-  setQualityTier: (qualityTier) => {
-    gameAudio.setQualityCap(qualityTier === 'LOW');
-    set({ qualityTier });
-  },
-
-  setReducedMotion: (reducedMotion) => set({ reducedMotion }),
-
-  updateParentPolicy: (patch) =>
-    set((s) => ({
-      policy: {
-        ...s.policy,
-        ...patch,
-        cameraConsentVersion:
-          patch.cameraConsentGranted !== undefined && patch.cameraConsentGranted !== s.policy.cameraConsentGranted
-            ? s.policy.cameraConsentVersion + 1
-            : s.policy.cameraConsentVersion,
-      },
-    })),
-
-  toggleFeatureFlag: (key, val) =>
-    set((s) => ({ featureFlags: { ...s.featureFlags, [key]: val } })),
-
-  completeMissionPass: (group) => {
-    refreshDailyProgress();
-    set((s) => {
-      const m = s.missions.find((x) => x.group === group);
-      if (!m || m.status === 'PASS') return s;
-      const gCfg = GAME_CATALOG.missions.groups.find((x) => x.group === group);
-      const pts = gCfg?.points ?? 10;
-      const rewG = gCfg?.rewardG ?? 30;
-      const rewXp = gCfg?.rewardXp ?? 10;
-      const nextPts = Math.min(100, s.dailyPoints + pts);
-      const newlyUnlocked = GAME_CATALOG.missions.milestones.filter(
-        (ms) => s.dailyPoints < ms.points && nextPts >= ms.points && !s.claimedMilestones.includes(ms.points)
+    upgradeCompanion: (heroId) => {
+      const s = get();
+      const cur = s.ownedHeroes[heroId];
+      if (!cur) return false;
+      const costG = 140 + 60 * (cur.level - 1);
+      const cap = GAME_CATALOG.companions.levelCapsByStage.reduce(
+        (acc, t) => (s.profile.highestStageCleared >= t.minStageCleared ? t.maxLevel : acc),
+        3,
       );
-      const unlockHint =
-        newlyUnlocked.length > 0
-          ? ` · Mở khóa rương ${newlyUnlocked.map((ms) => `${ms.points}đ`).join(', ')}!`
-          : '';
-      const nextXp = s.profile.accountXp + rewXp;
-      const nextLevel = resolveAccountProgression(nextXp).level;
-      const leveledUp = nextLevel > s.profile.accountLevel;
-      const levelUpHint = leveledUp ? ` · Lên cấp Lv.${nextLevel}!` : '';
-      gameAudio.playCue('REWARD');
-      if (leveledUp) {
-        gameAudio.playCue('ACHIEVEMENT');
+      if (cur.level >= cap || s.wallet.goldG < costG) {
+        set({ inlineError: cur.level >= cap ? `Đã đạt giới hạn cấp ${cap} theo ải.` : 'Không đủ G.' });
+        return false;
       }
-      return {
-        missions: s.missions.map((x) => (x.group === group ? { ...x, status: 'PASS' } : x)),
-        dailyPoints: nextPts,
+      gameAudio.playCue('UPGRADE');
+      set({
+        wallet: { ...s.wallet, goldG: s.wallet.goldG - costG },
+        ownedHeroes: { ...s.ownedHeroes, [heroId]: { level: cur.level + 1 } },
+        guide: { ...s.guide, journeyModules: { ...s.guide.journeyModules, J06: 'DONE' } },
+        inlineError: null,
+      });
+      return true;
+    },
+
+    setFormationSlot: (slot, unitId, row) => {
+      gameAudio.playCue('UI_SELECT');
+      set((s) => {
+        const filtered = s.formation.filter((f) => f.slot !== slot && f.unitId !== unitId);
+        const next = [...filtered, { slot, unitId, row }].sort((a, b) => a.slot - b.slot);
+        return { formation: next, inlineError: null };
+      });
+    },
+
+    saveFormation: (slots) => {
+      if (!slots.some((f) => f.unitId === 'CH')) {
+        set({ inlineError: 'Chỉ huy luôn phải có mặt trong đội hình.' });
+        return false;
+      }
+      const uniqueUnits = new Set(slots.map((f) => f.unitId));
+      if (uniqueUnits.size !== slots.length || slots.length > 4) {
+        set({ inlineError: 'Đội hình không được trùng võ sĩ và tối đa 4 ô.' });
+        return false;
+      }
+      gameAudio.playCue('UI_CONFIRM');
+      set((s) => {
+        const inCoreSave =
+          s.guide.coreState === 'ACTIVE' &&
+          (s.guide.coreStepId === 'F62.03' || s.guide.coreStepId === 'F62.04' || s.guide.coreStepId === 'F62.05');
+        return {
+          formation: [...slots].sort((a, b) => a.slot - b.slot),
+          guide: {
+            ...s.guide,
+            coreStepId: inCoreSave ? 'F62.06' : s.guide.coreStepId,
+            journeyModules: { ...s.guide.journeyModules, J01: 'DONE' },
+          },
+          screen: inCoreSave ? 'U20_DECK_BUILDER' : s.screen,
+          inlineError: null,
+          lastRewardBanner: 'Đã lưu đội hình!',
+        };
+      });
+      return true;
+    },
+
+    upgradeCard: (cardId) => {
+      const s = get();
+      const cur = s.ownedCards[cardId];
+      const cat = GAME_CATALOG.cards.cards.find((c) => c.id === cardId);
+      if (!cur || !cat || cur.level >= 5) return false;
+      const rankMap: Record<string, number> = { WHITE: 1, GREEN: 2, BLUE: 3, PURPLE: 4, ORANGE: 5, PINK: 6, RED: 7 };
+      const rar = rankMap[cat.rarity] ?? 1;
+      const costG = 180 * cur.level * rar;
+      const costFrag = 2 * cur.level;
+      if (s.wallet.goldG < costG || s.wallet.cardFragments < costFrag) {
+        set({ inlineError: `Cần ${costG} G và ${costFrag} mảnh thẻ.` });
+        return false;
+      }
+      gameAudio.playCue('UPGRADE');
+      set({
+        wallet: { ...s.wallet, goldG: s.wallet.goldG - costG, cardFragments: s.wallet.cardFragments - costFrag },
+        ownedCards: { ...s.ownedCards, [cardId]: { level: cur.level + 1 } },
+        guide: { ...s.guide, journeyModules: { ...s.guide.journeyModules, J05: 'DONE' } },
+        inlineError: null,
+      });
+      return true;
+    },
+
+    saveDeck: (presetIndex, cardIds) => {
+      const s = get();
+      const check = validateDeckV62(
+        cardIds,
+        s.ownedCards,
+        s.profile.highestStageCleared,
+        s.startVersion === 'V60',
+      );
+      if (!check.valid) {
+        set({ inlineError: check.error });
+        return false;
+      }
+      gameAudio.playCue('UI_CONFIRM');
+      const inCoreDeckSave =
+        s.guide.coreState === 'ACTIVE' &&
+        (s.guide.coreStepId === 'F62.06' || s.guide.coreStepId === 'F62.07');
+      const inCoreQuickSetup =
+        s.guide.coreState === 'ACTIVE' &&
+        (s.guide.coreStepId === 'F62.11' || s.guide.coreStepId === 'F62.12');
+
+      set((cur) => ({
+        decks: cur.decks.map((d) => (d.presetIndex === presetIndex ? { ...d, cardIds } : d)),
+        activeDeckIndex: presetIndex,
+        profile: inCoreQuickSetup ? { ...cur.profile, tutorialCompleted: true } : cur.profile,
+        guide: {
+          ...cur.guide,
+          coreState: inCoreQuickSetup ? 'DONE' : cur.guide.coreState,
+          coreStepId: inCoreDeckSave
+            ? 'F62.08'
+            : inCoreQuickSetup
+              ? 'F62.13'
+              : cur.guide.coreStepId,
+        },
+        screen: inCoreDeckSave ? 'U27_BATTLE_PREP' : inCoreQuickSetup ? 'U04_HUB' : cur.screen,
+        screenParams: inCoreDeckSave ? { stageNumber: 1 } : cur.screenParams,
+        inlineError: null,
+        lastRewardBanner: 'Bộ bài đã sẵn sàng!',
+      }));
+      return true;
+    },
+
+    buyEquipment: (equipId) => {
+      const s = get();
+      if (s.ownedEquipment[equipId]) return false;
+      const cat = GAME_CATALOG.equipment.items.find((e) => e.id === equipId);
+      if (!cat || s.profile.highestStageCleared < cat.unlockStage || s.wallet.goldG < cat.costG) {
+        set({ inlineError: 'Chưa đủ điều kiện mở khóa hoặc thiếu G.' });
+        return false;
+      }
+      gameAudio.playCue('COIN');
+      set({
+        wallet: { ...s.wallet, goldG: s.wallet.goldG - cat.costG },
+        ownedEquipment: { ...s.ownedEquipment, [equipId]: { equipmentId: equipId, rarityRank: 1, level: 1, equippedSlot: null } },
+        inlineError: null,
+      });
+      return true;
+    },
+
+    equipItem: (equipId) => {
+      gameAudio.playCue('UI_SELECT');
+      set((s) => {
+        const item = s.ownedEquipment[equipId];
+        const cat = GAME_CATALOG.equipment.items.find((e) => e.id === equipId);
+        if (!item || !cat) return s;
+        const next = { ...s.ownedEquipment };
+        for (const [k, v] of Object.entries(next)) {
+          if (v.equippedSlot === cat.slot) next[k] = { ...v, equippedSlot: null };
+        }
+        next[equipId] = { ...item, equippedSlot: cat.slot };
+        return { ownedEquipment: next };
+      });
+    },
+
+    upgradeEquipment: (equipId) => {
+      const s = get();
+      const item = s.ownedEquipment[equipId];
+      if (!item || item.level >= 10) return false;
+      const costG = 12 * item.level * item.rarityRank;
+      if (s.wallet.goldG < costG) {
+        set({ inlineError: `Cần ${costG} G để nâng cấp.` });
+        return false;
+      }
+      gameAudio.playCue('UPGRADE');
+      set({
+        wallet: { ...s.wallet, goldG: s.wallet.goldG - costG },
+        ownedEquipment: { ...s.ownedEquipment, [equipId]: { ...item, level: item.level + 1 } },
+        inlineError: null,
+      });
+      return true;
+    },
+
+    breakthroughEquipment: (equipId) => {
+      const s = get();
+      const item = s.ownedEquipment[equipId];
+      if (!item || item.level !== 10 || item.rarityRank >= 7) return false;
+      const costG = 150 * item.rarityRank;
+      const costJ = 3 * item.rarityRank;
+      if (s.wallet.goldG < costG || s.wallet.attendanceJ < costJ) {
+        set({ inlineError: `Đột phá cần ${costG} G và ${costJ} J.` });
+        return false;
+      }
+      gameAudio.playCue('ACHIEVEMENT');
+      set({
+        wallet: { ...s.wallet, goldG: s.wallet.goldG - costG, attendanceJ: s.wallet.attendanceJ - costJ },
+        ownedEquipment: { ...s.ownedEquipment, [equipId]: { ...item, rarityRank: item.rarityRank + 1, level: 1 } },
+        inlineError: null,
+      });
+      return true;
+    },
+
+    buyShopSku: (sku, useJ = false) => {
+      const s = get();
+      const item = GAME_CATALOG.shop.skus.find((x) => x.sku === sku);
+      if (!item) return false;
+
+      if (sku === 'STARTER_C03') {
+        if (s.profile.highestStageCleared < 1) {
+          set({ inlineError: 'Mở sau khi vượt Ải 1.' });
+          return false;
+        }
+        if (s.ownedCards.C03) {
+          set({ inlineError: 'Bạn đã sở hữu thẻ Đấm thẳng (C03).' });
+          return false;
+        }
+        if (s.wallet.goldG < 120) {
+          set({ inlineError: `Cần thêm ${120 - s.wallet.goldG} G.` });
+          return false;
+        }
+        gameAudio.playCue('COIN');
+        set({
+          wallet: { ...s.wallet, goldG: s.wallet.goldG - 120 },
+          ownedCards: { ...s.ownedCards, C03: { level: 1 } },
+          guide: { ...s.guide, journeyModules: { ...s.guide.journeyModules, J04: 'DONE' } },
+          inlineError: null,
+          lastRewardBanner: 'Đã mua thẻ Đấm thẳng (C03)!',
+        });
+        return true;
+      }
+
+      const fragmentChest = sku === 'S01' || sku === 'S02';
+      const period = rewardPeriods();
+      const chestKey = `shop:${sku}:${sku === 'S01' ? period.day : period.week}`;
+      if (s.profile.highestStageCleared < item.unlockStage) {
+        set({ inlineError: `Mở sau Ải ${item.unlockStage}.` });
+        return false;
+      }
+      if (fragmentChest && s.rewardClaimIds.includes(chestKey)) {
+        set({ inlineError: 'Đã mua rương này trong kỳ hiện tại.' });
+        return false;
+      }
+      const fragGain = sku === 'S01' ? 10 : sku === 'S02' ? 20 : 0;
+      if (s.wallet.cardFragments + fragGain > 999) {
+        set({ inlineError: 'Túi không đủ chỗ chứa mảnh. Hãy dùng bớt trước khi mua.' });
+        return false;
+      }
+      const costG = useJ ? 0 : item.costG;
+      const costJ = useJ ? item.costJ : 0;
+      if (s.wallet.goldG < costG || s.wallet.attendanceJ < costJ) {
+        set({ inlineError: 'Số dư không đủ.' });
+        return false;
+      }
+      gameAudio.playCue('CHEST_OPEN');
+      set({
+        rewardClaimIds: fragmentChest ? [...s.rewardClaimIds, chestKey] : s.rewardClaimIds,
         wallet: {
           ...s.wallet,
-          goldG: s.wallet.goldG + rewG,
+          goldG: s.wallet.goldG - costG,
+          attendanceJ: s.wallet.attendanceJ - costJ,
+          cardFragments: Math.min(999, s.wallet.cardFragments + fragGain),
         },
-        profile: {
-          ...s.profile,
-          accountXp: nextXp,
-          accountLevel: nextLevel,
+        inlineError: null,
+        lastRewardBanner: `Đã mua ${item.name}`,
+      });
+      return true;
+    },
+
+    consumePotion: (amount) => {
+      const s = get();
+      if (s.stamina + amount > s.staminaMax) {
+        set({ inlineError: `Không thể dùng bình +${amount} ST vì sẽ vượt giới hạn ${s.staminaMax} ST.` });
+        return false;
+      }
+      gameAudio.playCue('UI_CONFIRM');
+      set({ stamina: s.stamina + amount, inlineError: null });
+      return true;
+    },
+
+    claimInboxItem: (id) => {
+      gameAudio.playCue('REWARD');
+      set((s) => {
+        const item = s.inboxItems.find((it) => it.id === id && !it.claimed);
+        if (!item) return s;
+        if (item.itemId !== 'CARD_FRAGMENT') return { inboxItems: s.inboxItems.map((it) => (it.id === id ? { ...it, claimed: true } : it)) };
+        const amount = Math.min(item.quantity, 999 - s.wallet.cardFragments);
+        if (amount <= 0) return { inlineError: 'Túi đã đủ 999 mảnh. Hãy dùng bớt trước khi nhận.' };
+        return {
+          wallet: { ...s.wallet, cardFragments: s.wallet.cardFragments + amount },
+          inboxItems: s.inboxItems.map((it) => (it.id === id ? { ...it, quantity: it.quantity - amount, claimed: amount === it.quantity } : it)),
+          lastRewardBanner: `+${amount} mảnh thẻ`,
+        };
+      });
+    },
+
+    claimFragmentAchievement: (id) => {
+      const s = get();
+      if (s.unlockedAchievements.includes(id) || !eligibleFragmentAchievements(s).includes(id)) return;
+      const achievement = GAME_CATALOG.achievements.achievements.find((a) => a.id === id);
+      if (!achievement) return;
+      const credited = creditFragments(s, achievement.rewardFragments, `achievement:${id}`);
+      set({
+        ...credited,
+        wallet: { ...credited.wallet, goldG: s.wallet.goldG + achievement.rewardG },
+        unlockedAchievements: [...s.unlockedAchievements, id],
+        rewardClaimIds: [...s.rewardClaimIds, `achievement:${id}`],
+        lastRewardBanner: `+${achievement.rewardFragments} mảnh thẻ`,
+      });
+    },
+
+    startLabBattle: (labId) => {
+      const s = get();
+      const snap = createLabBattleSnapshot(labId, s.profile.visualId);
+      gameAudio.playCue('ROUND_START');
+      set({
+        activeBattleTarget: labId,
+        authoritativeBattle: snap,
+        presentationBattle: structuredClone(snap),
+        pendingEvents: [],
+        isResolvingPresentation: false,
+        selectedHandSlotId: null,
+        settledBattleId: null,
+        lastBattleReceipt: null,
+        guide: { ...s.guide, activeLabId: labId, dismissedBattleHintKey: null },
+        screen: 'U28_BATTLE',
+        inlineError: null,
+        lastRewardBanner: null,
+      });
+      return true;
+    },
+
+    startBattle: (mode, targetId, difficulty = 'STANDARD') => {
+      const s = get();
+      if (!s.policy.gameEnabled) {
+        set({ inlineError: 'Phụ huynh đang tạm khóa chế độ chơi.' });
+        return false;
+      }
+      if (mode === 'BOSS_EVENT' && (s.profile.highestStageCleared < 10 || !s.featureFlags.monthlyBossEnabled)) {
+        set({ inlineError: 'Boss tháng mở sau Ải 10.' });
+        return false;
+      }
+      if (
+        mode === 'TOWER' &&
+        (s.profile.highestStageCleared < 30 ||
+          !s.featureFlags.towerEnabled ||
+          Number(targetId) > towerProgress(s.rewardClaimIds) + 1 ||
+          !GAME_CATALOG.endgame.tower.floors.some((f) => f.floor === Number(targetId)))
+      ) {
+        set({ inlineError: 'Tháp mở sau Ải 30; cần vượt tầng trước.' });
+        return false;
+      }
+      if (mode === 'WEEKLY') {
+        const challenge = currentWeeklyChallenge();
+        const hasStage = challenge.suggestedStages.some((stage) => s.stageStars[stage] !== undefined);
+        if (s.profile.highestStageCleared < 15 || targetId !== challenge.id || !hasStage) {
+          set({ inlineError: 'Thử thách tuần mở sau Ải 15 và cần vượt một ải gợi ý.' });
+          return false;
+        }
+        if (targetId === 'W3' && s.formation.filter((f) => f.unitId !== 'CH').length > 2) {
+          set({ inlineError: 'Tuần này chỉ dùng Chỉ huy và tối đa 2 đồng hành.' });
+          return false;
+        }
+        const activeDeck = s.decks.find((d) => d.presetIndex === s.activeDeckIndex) ?? s.decks[0];
+        if (targetId === 'W4' && activeDeck.cardIds.some((id) => GAME_CATALOG.cards.cards.find((c) => c.id === id)?.costNl === 3)) {
+          set({ inlineError: 'Tuần này bộ bài không được có thẻ 3 NL.' });
+          return false;
+        }
+      }
+
+      const deck = s.decks.find((d) => d.presetIndex === s.activeDeckIndex) ?? s.decks[0];
+      const deckCheck = validateDeckV62(deck.cardIds, s.ownedCards, s.profile.highestStageCleared, s.startVersion === 'V60');
+      if (mode !== 'TUTORIAL' && !deckCheck.valid) {
+        set({ inlineError: `Bộ bài chưa hợp lệ: ${deckCheck.error}` });
+        return false;
+      }
+
+      const stCost = mode === 'TUTORIAL' || mode === 'BOSS_EVENT' ? 0 : mode === 'CAMPAIGN' && Number(targetId) % 10 === 0 ? 20 : 10;
+      if (s.stamina < stCost) {
+        set({ inlineError: `Cần ${stCost} ST để vào trận.` });
+        return false;
+      }
+
+      const radarMap = Object.fromEntries(Object.entries(s.radarScores).map(([k, v]) => [k, v.confirmedScoreB]));
+      const snap = createLocalBattleSnapshot({
+        battleId: `battle_${Date.now()}`,
+        mode,
+        targetId,
+        difficulty,
+        visualId: s.profile.visualId,
+        formation: s.formation,
+        deckCardIds: deck.cardIds,
+        cardLevels: Object.fromEntries(Object.entries(s.ownedCards).map(([k, v]) => [k, v.level])),
+        heroLevels: Object.fromEntries(Object.entries(s.ownedHeroes).map(([k, v]) => [k, v.level])),
+        radarScores: radarMap,
+        seed: Date.now() & 0xfffffff,
+        weeklyStageNumber: mode === 'WEEKLY' ? currentWeeklyChallenge().suggestedStages.find((stage) => s.stageStars[stage] !== undefined) : undefined,
+      });
+
+      gameAudio.playCue('ROUND_START');
+      set({
+        stamina: s.stamina - stCost,
+        activeBattleTarget: targetId,
+        activeBattleRewardPeriods: rewardPeriods(),
+        screenParams: { ...s.screenParams, stageNumber: mode === 'CAMPAIGN' ? Number(targetId) : 0 },
+        authoritativeBattle: snap,
+        presentationBattle: structuredClone(snap),
+        pendingEvents: [],
+        isResolvingPresentation: false,
+        selectedHandSlotId: null,
+        settledBattleId: null,
+        lastBattleReceipt: null,
+        guide: {
+          ...s.guide,
+          activeLabId: null,
+          dismissedBattleHintKey: null,
+          coreStepId:
+            s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.08'
+              ? 'F62.09'
+              : s.guide.coreStepId,
         },
-        lastRewardBanner: `+${rewG} G, +${rewXp} XP${unlockHint}${levelUpHint}`,
-      };
-    });
-  },
+        screen: 'U28_BATTLE',
+        inlineError: null,
+        lastRewardBanner: null,
+      });
+      return true;
+    },
 
-  claimMilestone: (points) => {
-    refreshDailyProgress();
-    const s = get();
-    const ms = GAME_CATALOG.missions.milestones.find((m) => m.points === points);
-    if (!ms || s.claimedMilestones.includes(points)) return false;
-    if (s.dailyPoints < ms.points) {
-      set({ inlineError: `Cần đạt ${ms.points} điểm hoạt động để mở rương này.` });
-      return false;
-    }
-    const bonusG = ms.rewardG;
-    const bonusFrag = ms.item === 'CARD_FRAGMENT' ? (ms.qty ?? 2) : 0;
-    const bonusSt = ms.item === 'ST_POTION_SMALL' ? 10 : 0;
-    gameAudio.playCue('REWARD');
-    set({
-      claimedMilestones: [...s.claimedMilestones, points],
-      wallet: {
-        ...s.wallet,
-        goldG: s.wallet.goldG + bonusG,
-        cardFragments: Math.min(999, s.wallet.cardFragments + bonusFrag),
-      },
-      stamina: Math.min(s.staminaMax, s.stamina + bonusSt),
-      inlineError: null,
-      lastRewardBanner: `Mở rương ${points}đ: +${bonusG} G${bonusSt > 0 ? `, +${bonusSt} ST` : ''}${bonusFrag > 0 ? `, +${bonusFrag} mảnh thẻ` : ''}`,
-    });
-    return true;
-  },
+    selectHandSlot: (handSlotId) => {
+      gameAudio.playCue('CARD_SELECT');
+      set({ selectedHandSlotId: handSlotId, inlineError: null });
+    },
 
-  replaceMissionWithQuiz: (group) =>
-    set((s) => ({
-      missions: s.missions.map((x) => (x.group === group ? { ...x, status: 'REPLACED' } : x)),
-    })),
-
-  recruitCompanion: (heroId) => {
-    const s = get();
-    if (s.ownedHeroes[heroId]) return false;
-    const cat = GAME_CATALOG.companions.companions.find((h) => h.id === heroId);
-    if (!cat || s.profile.highestStageCleared < cat.unlockStage || s.wallet.goldG < cat.costG) {
-      set({ inlineError: 'Chưa đủ điều kiện mở khóa hoặc thiếu G.' });
-      return false;
-    }
-    gameAudio.playCue('UPGRADE');
-    set({
-      wallet: { ...s.wallet, goldG: s.wallet.goldG - cat.costG },
-      ownedHeroes: { ...s.ownedHeroes, [heroId]: { level: 1 } },
-      inlineError: null,
-    });
-    return true;
-  },
-
-  upgradeCompanion: (heroId) => {
-    const s = get();
-    const cur = s.ownedHeroes[heroId];
-    if (!cur) return false;
-    const costG = 140 + 60 * (cur.level - 1);
-    const cap = GAME_CATALOG.companions.levelCapsByStage.reduce(
-      (acc, t) => (s.profile.highestStageCleared >= t.minStageCleared ? t.maxLevel : acc),
-      3
-    );
-    if (cur.level >= cap || s.wallet.goldG < costG) {
-      set({ inlineError: cur.level >= cap ? `Đã đạt giới hạn cấp ${cap} theo ải.` : 'Không đủ G.' });
-      return false;
-    }
-    gameAudio.playCue('UPGRADE');
-    set({
-      wallet: { ...s.wallet, goldG: s.wallet.goldG - costG },
-      ownedHeroes: { ...s.ownedHeroes, [heroId]: { level: cur.level + 1 } },
-      inlineError: null,
-    });
-    return true;
-  },
-
-  setFormationSlot: (slot, unitId, row) => {
-    gameAudio.playCue('UI_SELECT');
-    set((s) => {
-      const next = s.formation.map((f) => (f.slot === slot ? { ...f, unitId, row } : f));
-      return { formation: next };
-    });
-  },
-
-  upgradeCard: (cardId) => {
-    const s = get();
-    const cur = s.ownedCards[cardId];
-    const cat = GAME_CATALOG.cards.cards.find((c) => c.id === cardId);
-    if (!cur || !cat || cur.level >= 5) return false;
-    const rankMap: Record<string, number> = { WHITE: 1, GREEN: 2, BLUE: 3, PURPLE: 4, ORANGE: 5, PINK: 6, RED: 7 };
-    const rar = rankMap[cat.rarity] ?? 1;
-    const costG = 180 * cur.level * rar;
-    const costFrag = 2 * cur.level;
-    if (s.wallet.goldG < costG || s.wallet.cardFragments < costFrag) {
-      set({ inlineError: `Cần ${costG} G và ${costFrag} mảnh thẻ.` });
-      return false;
-    }
-    gameAudio.playCue('UPGRADE');
-    set({
-      wallet: { ...s.wallet, goldG: s.wallet.goldG - costG, cardFragments: s.wallet.cardFragments - costFrag },
-      ownedCards: { ...s.ownedCards, [cardId]: { level: cur.level + 1 } },
-      inlineError: null,
-    });
-    return true;
-  },
-
-  saveDeck: (presetIndex, cardIds) => {
-    const unique = new Set(cardIds);
-    if (unique.size !== 12) {
-      set({ inlineError: 'Bộ bài phải gồm đúng 12 thẻ khác nhau.' });
-      return false;
-    }
-    let tCount = 0;
-    let phCount = 0;
-    for (const id of unique) {
-      const c = GAME_CATALOG.cards.cards.find((x) => x.id === id);
-      if (c?.category === 'T') tCount++;
-      if (c?.category === 'P' || c?.category === 'H') phCount++;
-    }
-    if (tCount < 3 || phCount < 2) {
-      set({ inlineError: 'Bộ bài cần tối thiểu 3 thẻ Tấn công (T) và 2 thẻ Phòng thủ/Hồi phục (P/H).' });
-      return false;
-    }
-    gameAudio.playCue('UI_CONFIRM');
-    set((s) => ({
-      decks: s.decks.map((d) => (d.presetIndex === presetIndex ? { ...d, cardIds } : d)),
-      activeDeckIndex: presetIndex,
-      inlineError: null,
-    }));
-    return true;
-  },
-
-  buyEquipment: (equipId) => {
-    const s = get();
-    if (s.ownedEquipment[equipId]) return false;
-    const cat = GAME_CATALOG.equipment.items.find((e) => e.id === equipId);
-    if (!cat || s.profile.highestStageCleared < cat.unlockStage || s.wallet.goldG < cat.costG) {
-      set({ inlineError: 'Chưa đủ điều kiện mở khóa hoặc thiếu G.' });
-      return false;
-    }
-    gameAudio.playCue('COIN');
-    set({
-      wallet: { ...s.wallet, goldG: s.wallet.goldG - cat.costG },
-      ownedEquipment: { ...s.ownedEquipment, [equipId]: { equipmentId: equipId, rarityRank: 1, level: 1, equippedSlot: null } },
-      inlineError: null,
-    });
-    return true;
-  },
-
-  equipItem: (equipId) => {
-    gameAudio.playCue('UI_SELECT');
-    set((s) => {
-      const item = s.ownedEquipment[equipId];
-      const cat = GAME_CATALOG.equipment.items.find((e) => e.id === equipId);
-      if (!item || !cat) return s;
-      const next = { ...s.ownedEquipment };
-      for (const [k, v] of Object.entries(next)) {
-        if (v.equippedSlot === cat.slot) next[k] = { ...v, equippedSlot: null };
-      }
-      next[equipId] = { ...item, equippedSlot: cat.slot };
-      return { ownedEquipment: next };
-    });
-  },
-
-  upgradeEquipment: (equipId) => {
-    const s = get();
-    const item = s.ownedEquipment[equipId];
-    if (!item || item.level >= 10) return false;
-    const costG = 12 * item.level * item.rarityRank;
-    if (s.wallet.goldG < costG) {
-      set({ inlineError: `Cần ${costG} G để nâng cấp.` });
-      return false;
-    }
-    gameAudio.playCue('UPGRADE');
-    set({
-      wallet: { ...s.wallet, goldG: s.wallet.goldG - costG },
-      ownedEquipment: { ...s.ownedEquipment, [equipId]: { ...item, level: item.level + 1 } },
-      inlineError: null,
-    });
-    return true;
-  },
-
-  breakthroughEquipment: (equipId) => {
-    const s = get();
-    const item = s.ownedEquipment[equipId];
-    if (!item || item.level !== 10 || item.rarityRank >= 7) return false;
-    const costG = 150 * item.rarityRank;
-    const costJ = 3 * item.rarityRank;
-    if (s.wallet.goldG < costG || s.wallet.attendanceJ < costJ) {
-      set({ inlineError: `Đột phá cần ${costG} G và ${costJ} J.` });
-      return false;
-    }
-    gameAudio.playCue('ACHIEVEMENT');
-    set({
-      wallet: { ...s.wallet, goldG: s.wallet.goldG - costG, attendanceJ: s.wallet.attendanceJ - costJ },
-      ownedEquipment: { ...s.ownedEquipment, [equipId]: { ...item, rarityRank: item.rarityRank + 1, level: 1 } },
-      inlineError: null,
-    });
-    return true;
-  },
-
-  buyShopSku: (sku, useJ = false) => {
-    const s = get();
-    const item = GAME_CATALOG.shop.skus.find((x) => x.sku === sku);
-    if (!item) return false;
-    const fragmentChest = sku === 'S01' || sku === 'S02';
-    const period = rewardPeriods();
-    const chestKey = `shop:${sku}:${sku === 'S01' ? period.day : period.week}`;
-    if (fragmentChest && (s.profile.highestStageCleared < item.unlockStage || s.rewardClaimIds.includes(chestKey))) {
-      set({ inlineError: s.profile.highestStageCleared < item.unlockStage ? `Mở sau Ải ${item.unlockStage}.` : 'Đã mua rương này trong kỳ hiện tại.' }); return false;
-    }
-    const fragGain = sku === 'S01' ? 10 : sku === 'S02' ? 20 : 0;
-    if (s.wallet.cardFragments + fragGain > 999) {
-      set({ inlineError: 'Túi không đủ chỗ chứa mảnh. Hãy dùng bớt trước khi mua.' }); return false;
-    }
-    const costG = useJ ? 0 : item.costG;
-    const costJ = useJ ? item.costJ : 0;
-    if (s.wallet.goldG < costG || s.wallet.attendanceJ < costJ) {
-      set({ inlineError: 'Số dư không đủ.' });
-      return false;
-    }
-    gameAudio.playCue('CHEST_OPEN');
-    set({
-      rewardClaimIds: fragmentChest ? [...s.rewardClaimIds, chestKey] : s.rewardClaimIds,
-      wallet: {
-        ...s.wallet,
-        goldG: s.wallet.goldG - costG,
-        attendanceJ: s.wallet.attendanceJ - costJ,
-        cardFragments: Math.min(999, s.wallet.cardFragments + fragGain),
-      },
-      inlineError: null,
-      lastRewardBanner: `Đã mua ${item.name}`,
-    });
-    return true;
-  },
-
-  consumePotion: (amount) => {
-    const s = get();
-    if (s.stamina + amount > s.staminaMax) {
-      set({ inlineError: `Không thể dùng bình +${amount} ST vì sẽ vượt giới hạn ${s.staminaMax} ST.` });
-      return false;
-    }
-    gameAudio.playCue('UI_CONFIRM');
-    set({ stamina: s.stamina + amount, inlineError: null });
-    return true;
-  },
-
-  claimInboxItem: (id) => {
-    gameAudio.playCue('REWARD');
-    set((s) => {
-      const item = s.inboxItems.find((it) => it.id === id && !it.claimed);
-      if (!item) return s;
-      if (item.itemId !== 'CARD_FRAGMENT') return { inboxItems: s.inboxItems.map((it) => it.id === id ? { ...it, claimed: true } : it) };
-      const amount = Math.min(item.quantity, 999 - s.wallet.cardFragments);
-      if (amount <= 0) return { inlineError: 'Túi đã đủ 999 mảnh. Hãy dùng bớt trước khi nhận.' };
-      return {
-        wallet: { ...s.wallet, cardFragments: s.wallet.cardFragments + amount },
-        inboxItems: s.inboxItems.map((it) => it.id === id ? { ...it, quantity: it.quantity - amount, claimed: amount === it.quantity } : it),
-        lastRewardBanner: `+${amount} mảnh thẻ`,
-      };
-    });
-  },
-
-  claimFragmentAchievement: (id) => {
-    const s = get();
-    if (s.unlockedAchievements.includes(id) || !eligibleFragmentAchievements(s).includes(id)) return;
-    const achievement = GAME_CATALOG.achievements.achievements.find((a) => a.id === id);
-    if (!achievement) return;
-    const credited = creditFragments(s, achievement.rewardFragments, `achievement:${id}`);
-    set({ ...credited, wallet: { ...credited.wallet, goldG: s.wallet.goldG + achievement.rewardG },
-      unlockedAchievements: [...s.unlockedAchievements, id], rewardClaimIds: [...s.rewardClaimIds, `achievement:${id}`],
-      lastRewardBanner: `+${achievement.rewardFragments} mảnh thẻ`,
-    });
-  },
-
-  startBattle: (mode, targetId, difficulty = 'STANDARD') => {
-    const s = get();
-    if (!s.policy.gameEnabled) {
-      set({ inlineError: 'Phụ huynh đang tạm khóa chế độ chơi.' });
-      return false;
-    }
-    if (mode === 'BOSS_EVENT' && (s.profile.highestStageCleared < 5 || !s.featureFlags.monthlyBossEnabled)) {
-      set({ inlineError: 'Boss tháng mở sau Ải 5.' }); return false;
-    }
-    if (mode === 'TOWER' && (s.profile.highestStageCleared < 30 || !s.featureFlags.towerEnabled || Number(targetId) > towerProgress(s.rewardClaimIds) + 1 || !GAME_CATALOG.endgame.tower.floors.some((f) => f.floor === Number(targetId)))) {
-      set({ inlineError: 'Tháp mở sau Ải 30; cần vượt tầng trước.' }); return false;
-    }
-    if (mode === 'WEEKLY') {
-      const challenge = currentWeeklyChallenge();
-      const hasStage = challenge.suggestedStages.some((stage) => s.stageStars[stage] !== undefined);
-      if (s.profile.highestStageCleared < 15 || targetId !== challenge.id || !hasStage) {
-        set({ inlineError: 'Thử thách tuần mở sau Ải 15 và cần vượt một ải gợi ý.' }); return false;
-      }
-      if (targetId === 'W3' && s.formation.filter((f) => f.unitId !== 'CH').length > 2) {
-        set({ inlineError: 'Tuần này chỉ dùng Chỉ huy và tối đa 2 đồng hành.' }); return false;
-      }
-      const activeDeck = s.decks.find((d) => d.presetIndex === s.activeDeckIndex) ?? s.decks[0];
-      if (targetId === 'W4' && activeDeck.cardIds.some((id) => GAME_CATALOG.cards.cards.find((c) => c.id === id)?.costNl === 3)) {
-        set({ inlineError: 'Tuần này bộ bài không được có thẻ 3 NL.' }); return false;
-      }
-    }
-    const stCost = mode === 'TUTORIAL' || mode === 'BOSS_EVENT' ? 0 : mode === 'CAMPAIGN' && Number(targetId) % 10 === 0 ? 20 : 10;
-    if (s.stamina < stCost) {
-      set({ inlineError: `Cần ${stCost} ST để vào trận.` });
-      return false;
-    }
-    const deck = s.decks.find((d) => d.presetIndex === s.activeDeckIndex) ?? s.decks[0];
-    const radarMap = Object.fromEntries(Object.entries(s.radarScores).map(([k, v]) => [k, v.confirmedScoreB]));
-    const snap = createLocalBattleSnapshot({
-      battleId: `battle_${Date.now()}`,
-      mode,
-      targetId,
-      difficulty,
-      visualId: s.profile.visualId,
-      formation: s.formation,
-      deckCardIds: deck.cardIds,
-      cardLevels: Object.fromEntries(Object.entries(s.ownedCards).map(([k, v]) => [k, v.level])),
-      heroLevels: Object.fromEntries(Object.entries(s.ownedHeroes).map(([k, v]) => [k, v.level])),
-      radarScores: radarMap,
-      seed: Date.now() & 0xfffffff,
-      weeklyStageNumber: mode === 'WEEKLY' ? currentWeeklyChallenge().suggestedStages.find((stage) => s.stageStars[stage] !== undefined) : undefined,
-    });
-    gameAudio.playCue('ROUND_START');
-    set({
-      stamina: s.stamina - stCost,
-      activeBattleTarget: targetId,
-      activeBattleRewardPeriods: rewardPeriods(),
-      screenParams: { ...s.screenParams, stageNumber: mode === 'CAMPAIGN' ? Number(targetId) : 0 },
-      authoritativeBattle: snap,
-      presentationBattle: structuredClone(snap),
-      pendingEvents: [],
-      isResolvingPresentation: false,
-      selectedHandSlotId: null,
-      settledBattleId: null,
-      lastBattleReceipt: null,
-      screen: 'U28_BATTLE',
-      inlineError: null,
-      lastRewardBanner: null,
-    });
-    return true;
-  },
-
-  selectHandSlot: (handSlotId) => {
-    gameAudio.playCue('CARD_SELECT');
-    set({ selectedHandSlotId: handSlotId, inlineError: null });
-  },
-
-  assignCardToActor: (actorSlot, targetSlot = null) => {
-    const s = get();
-    if (!s.authoritativeBattle || !s.selectedHandSlotId || s.isResolvingPresentation) return;
-    const res = stepLocalCommand(s.authoritativeBattle, 'SELECT_CARD', {
-      handSlotId: s.selectedHandSlotId,
-      actorSlot,
-      targetSlot,
-    });
-    if (!res.accepted) {
-      gameAudio.playCue('UI_ERROR');
-      set({ inlineError: res.errorCode === 'NL_INSUFFICIENT' ? 'Không đủ NL (3 NL/vòng).' : 'Không thể gán thẻ cho võ sĩ này.' });
-      return;
-    }
-    gameAudio.playCue('CARD_ASSIGN');
-    set({
-      authoritativeBattle: res.snapshot,
-      presentationBattle: structuredClone(res.snapshot),
-      selectedHandSlotId: null,
-      inlineError: null,
-    });
-  },
-
-  unassignCard: (handSlotId) => {
-    const s = get();
-    if (!s.authoritativeBattle || s.isResolvingPresentation) return;
-    const res = stepLocalCommand(s.authoritativeBattle, 'UNSELECT_CARD', { handSlotId });
-    if (res.accepted) {
-      gameAudio.playCue('UI_CANCEL');
-      set({ authoritativeBattle: res.snapshot, presentationBattle: structuredClone(res.snapshot), inlineError: null });
-    }
-  },
-
-  rerollHand: () => {
-    const s = get();
-    if (!s.authoritativeBattle || s.isResolvingPresentation) return;
-    const res = stepLocalCommand(s.authoritativeBattle, 'REROLL_ALL', {});
-    if (!res.accepted) {
-      gameAudio.playCue('UI_ERROR');
-      set({ inlineError: 'Chỉ được đổi bài 1 lần/trận trước khi chọn thẻ.' });
-      return;
-    }
-    gameAudio.playCue('CARD_DRAW');
-    set({ authoritativeBattle: res.snapshot, presentationBattle: structuredClone(res.snapshot), inlineError: null });
-  },
-
-  lockTurn: () => {
-    const s = get();
-    if (!s.authoritativeBattle || s.isResolvingPresentation) return;
-    const res = stepLocalCommand(s.authoritativeBattle, 'END_TURN', {});
-    if (!res.accepted) return;
-    gameAudio.playCue('UI_CONFIRM');
-    set({
-      authoritativeBattle: res.snapshot,
-      pendingEvents: res.events,
-      isResolvingPresentation: true,
-      selectedHandSlotId: null,
-      inlineError: null,
-    });
-  },
-
-  setPlaybackRate: (playbackRate) => set({ playbackRate }),
-
-  finishPresentationDrain: () => {
-    const s = get();
-    if (!s.authoritativeBattle) return;
-    const auth = s.authoritativeBattle;
-    if (auth.phase === 'TERMINAL') {
-      if (s.settledBattleId === auth.battleId) {
-        set({ isResolvingPresentation: false, pendingEvents: [] });
+    assignCardToActor: (actorSlot, targetSlot = null) => {
+      const s = get();
+      if (!s.authoritativeBattle || !s.selectedHandSlotId || s.isResolvingPresentation) return;
+      const res = stepLocalCommand(s.authoritativeBattle, 'SELECT_CARD', {
+        handSlotId: s.selectedHandSlotId,
+        actorSlot,
+        targetSlot,
+      });
+      if (!res.accepted) {
+        gameAudio.playCue('UI_ERROR');
+        set({ inlineError: res.errorCode === 'NL_INSUFFICIENT' ? 'Không đủ NL (3 NL/vòng).' : 'Không thể gán thẻ cho võ sĩ này.' });
         return;
       }
-      if (auth.outcome === 'WIN') {
-        gameAudio.playCue('WIN');
-        const enemyUnit = auth.units.find((u) => !u.isPlayer);
-        const enemyId = enemyUnit?.unitId ?? 'S01';
-        const enemyName = enemyUnit?.name ?? 'Đối thủ';
-        const stNum = Number(auth.mode === 'CAMPAIGN' ? (s.activeBattleTarget ?? s.screenParams.stageNumber ?? 1) : 0);
-        const rewards = victoryFragmentRewards(s, auth);
-        const { gold: bonusG, fragments: gainFragments, cards: rewardCards, ...progress } = rewards;
-        const credited = creditFragments(s, gainFragments, auth.battleId);
-        if (auth.mode === 'CAMPAIGN' && stNum > 0) {
-          const stCfg = GAME_CATALOG.campaign.stages.find((x) => x.stageNumber === stNum);
-          const firstClear = s.stageStars[stNum] === undefined;
-          const gainG = (firstClear ? (stCfg?.firstClearG ?? 160) : Math.floor((stCfg?.firstClearG ?? 160) * 0.1)) + bonusG;
-          const gainXp = firstClear ? (stCfg?.firstClearXp ?? 10) : 0;
-          const nextXp = s.profile.accountXp + gainXp;
-          const nextLevel = resolveAccountProgression(nextXp).level;
-          const leveledUp = nextLevel > s.profile.accountLevel;
-          if (leveledUp) {
-            gameAudio.playCue('ACHIEVEMENT');
+      gameAudio.playCue('CARD_ASSIGN');
+      const advanceToEndTurn =
+        s.guide.coreState === 'ACTIVE' && s.guide.coreStepId === 'F62.09';
+      set({
+        authoritativeBattle: res.snapshot,
+        presentationBattle: structuredClone(res.snapshot),
+        selectedHandSlotId: null,
+        guide: advanceToEndTurn ? { ...s.guide, coreStepId: 'F62.10' } : s.guide,
+        inlineError: null,
+      });
+    },
+
+    unassignCard: (handSlotId) => {
+      const s = get();
+      if (!s.authoritativeBattle || s.isResolvingPresentation) return;
+      const res = stepLocalCommand(s.authoritativeBattle, 'UNSELECT_CARD', { handSlotId });
+      if (res.accepted) {
+        gameAudio.playCue('UI_CANCEL');
+        set({ authoritativeBattle: res.snapshot, presentationBattle: structuredClone(res.snapshot), inlineError: null });
+      }
+    },
+
+    rerollHand: () => {
+      const s = get();
+      if (!s.authoritativeBattle || s.isResolvingPresentation) return;
+      const res = stepLocalCommand(s.authoritativeBattle, 'REROLL_ALL', {});
+      if (!res.accepted) {
+        gameAudio.playCue('UI_ERROR');
+        set({ inlineError: 'Chỉ được đổi bài 1 lần/trận trước khi chọn thẻ (cần >= 4 thẻ sẵn sàng).' });
+        return;
+      }
+      gameAudio.playCue('CARD_DRAW');
+      set({ authoritativeBattle: res.snapshot, presentationBattle: structuredClone(res.snapshot), inlineError: null });
+    },
+
+    lockTurn: () => {
+      const s = get();
+      if (!s.authoritativeBattle || s.isResolvingPresentation) return;
+      const res = stepLocalCommand(s.authoritativeBattle, 'END_TURN', {});
+      if (!res.accepted) return;
+      gameAudio.playCue('UI_CONFIRM');
+      const updatedMastery = evaluateMasteryFromEvents(res.snapshot, res.events, s.guide.mastery);
+      set({
+        authoritativeBattle: res.snapshot,
+        pendingEvents: res.events,
+        isResolvingPresentation: true,
+        selectedHandSlotId: null,
+        guide: { ...s.guide, mastery: updatedMastery },
+        inlineError: null,
+      });
+    },
+
+    setPlaybackRate: (playbackRate) => set({ playbackRate }),
+
+    finishPresentationDrain: () => {
+      const s = get();
+      if (!s.authoritativeBattle) return;
+      const auth = s.authoritativeBattle;
+
+      // Training Lab resolution (0 ST, 0 rewards)
+      if (auth.mode === 'LAB') {
+        set({
+          presentationBattle: structuredClone(auth),
+          isResolvingPresentation: false,
+          pendingEvents: [],
+          guide: {
+            ...s.guide,
+            mastery: {
+              ...s.guide.mastery,
+              ...(auth.labId ? { [auth.labId]: 'DEMO_PRACTICED' as const } : {}),
+            },
+          },
+          lastRewardBanner: 'Hoàn thành lượt tập mẫu (0 ST · Không đổi vật phẩm).',
+        });
+        return;
+      }
+
+      if (auth.phase === 'TERMINAL') {
+        if (s.settledBattleId === auth.battleId) {
+          set({ isResolvingPresentation: false, pendingEvents: [] });
+          return;
+        }
+        if (auth.outcome === 'WIN') {
+          gameAudio.playCue('WIN');
+          const enemyUnit = auth.units.find((u) => !u.isPlayer);
+          const enemyId = enemyUnit?.unitId ?? 'S01';
+          const enemyName = enemyUnit?.name ?? 'Đối thủ';
+          const stNum = Number(auth.mode === 'CAMPAIGN' ? (s.activeBattleTarget ?? s.screenParams.stageNumber ?? 1) : 0);
+          const rewards = victoryFragmentRewards(s, auth);
+          const { gold: bonusG, fragments: gainFragments, cards: rewardCards, ...progress } = rewards;
+
+          if (auth.mode === 'CAMPAIGN' && stNum > 0) {
+            const stCfg = GAME_CATALOG.campaign.stages.find((x) => x.stageNumber === stNum);
+            const firstClear = s.stageStars[stNum] === undefined;
+            const gainG = (firstClear ? (stCfg?.firstClearG ?? 160) : Math.floor((stCfg?.firstClearG ?? 160) * 0.1)) + bonusG;
+            const gainXp = firstClear ? (stCfg?.firstClearXp ?? 10) : 0;
+
+            // H02-A First-Clear Grants (idempotent on firstClear)
+            const nextHeroes = { ...s.ownedHeroes };
+            const nextCards = { ...s.ownedCards };
+            const grantedHeroes: string[] = [];
+            const grantedCards: string[] = [...rewardCards];
+            if (firstClear) {
+              const fcGrant = FIRST_CLEAR_GRANTS_V62[stNum];
+              if (fcGrant?.heroes) {
+                for (const hId of fcGrant.heroes) {
+                  if (!nextHeroes[hId]) {
+                    nextHeroes[hId] = { level: 1 };
+                    grantedHeroes.push(hId);
+                  }
+                }
+              }
+              if (fcGrant?.cards) {
+                for (const cId of fcGrant.cards) {
+                  if (!nextCards[cId]) {
+                    nextCards[cId] = { level: 1 };
+                    if (!grantedCards.includes(cId)) grantedCards.push(cId);
+                  }
+                }
+              }
+              if (fcGrant?.conditionalCardsIfUnowned) {
+                for (const cId of fcGrant.conditionalCardsIfUnowned) {
+                  if (!nextCards[cId]) {
+                    nextCards[cId] = { level: 1 };
+                    if (!grantedCards.includes(cId)) grantedCards.push(cId);
+                  }
+                }
+              }
+            } else {
+              for (const cId of rewardCards) {
+                if (!nextCards[cId]) nextCards[cId] = { level: 1 };
+              }
+            }
+
+            const credited = creditFragments(s, gainFragments, auth.battleId);
+            const nextXp = s.profile.accountXp + gainXp;
+            const nextLevel = resolveAccountProgression(nextXp).level;
+            const leveledUp = nextLevel > s.profile.accountLevel;
+            if (leveledUp) gameAudio.playCue('ACHIEVEMENT');
+            const earnedStars = auth.difficulty === 'STANDARD' ? auth.stars : 0;
+
+            const newNotices = firstClear ? buildUnlockNoticesForStage(stNum, s.featureFlags) : [];
+            const existingNoticeIds = new Set(s.guide.pendingUnlockNotices.map((n) => n.noticeId));
+            const mergedNotices = [
+              ...s.guide.pendingUnlockNotices,
+              ...newNotices.filter((n) => !existingNoticeIds.has(n.noticeId)),
+            ];
+
+            const nextCoreStepId =
+              s.guide.coreState === 'ACTIVE' && stNum === 1 && (s.guide.coreStepId === 'F62.09' || s.guide.coreStepId === 'F62.10')
+                ? 'F62.11'
+                : s.guide.coreStepId;
+
+            set({
+              presentationBattle: structuredClone(auth),
+              isResolvingPresentation: false,
+              pendingEvents: [],
+              settledBattleId: auth.battleId,
+              lastBattleReceipt: {
+                battleId: auth.battleId,
+                mode: auth.mode,
+                difficulty: auth.difficulty,
+                outcome: 'WIN',
+                stageNumber: stNum,
+                firstClear,
+                gainG,
+                gainXp,
+                gainFragments,
+                rewardCards: grantedCards,
+                rewardHeroes: grantedHeroes,
+                stars: earnedStars,
+                refundSt: 0,
+                enemyId,
+                enemyName,
+              },
+              ...progress,
+              ownedHeroes: nextHeroes,
+              ownedCards: nextCards,
+              inboxItems: credited.inboxItems,
+              wallet: { ...credited.wallet, goldG: s.wallet.goldG + gainG },
+              profile: {
+                ...s.profile,
+                highestStageCleared: Math.max(s.profile.highestStageCleared, stNum),
+                accountXp: nextXp,
+                accountLevel: nextLevel,
+              },
+              stageStars: {
+                ...s.stageStars,
+                [stNum]: auth.difficulty === 'STANDARD' ? Math.max(s.stageStars[stNum] ?? 0, auth.stars) : (s.stageStars[stNum] ?? 0),
+              },
+              guide: {
+                ...s.guide,
+                coreStepId: nextCoreStepId,
+                pendingUnlockNotices: mergedNotices,
+                journeyModules: stNum === 1 ? { ...s.guide.journeyModules, J02: 'DONE' } : s.guide.journeyModules,
+              },
+              screen: 'U33_VICTORY',
+              lastRewardBanner: leveledUp
+                ? (s.lastRewardBanner ? `${s.lastRewardBanner} · Lên cấp Lv.${nextLevel}!` : `Lên cấp Lv.${nextLevel}!`)
+                : null,
+            });
+            return;
           }
-          const earnedStars = auth.difficulty === 'STANDARD' ? auth.stars : 0;
+
+          const credited = creditFragments(s, gainFragments, auth.battleId);
           set({
+            ...progress,
+            inboxItems: credited.inboxItems,
+            wallet: { ...credited.wallet, goldG: s.wallet.goldG + bonusG },
+            towerFloorCleared: towerProgress(progress.rewardClaimIds),
+            weeklyChallengeCleared: progress.rewardClaimIds.includes(`weekly:${rewardPeriods().week}`),
             presentationBattle: structuredClone(auth),
             isResolvingPresentation: false,
             pendingEvents: [],
@@ -852,119 +1381,83 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               difficulty: auth.difficulty,
               outcome: 'WIN',
               stageNumber: stNum,
-              firstClear,
-              gainG,
-              gainXp,
+              firstClear: false,
+              gainG: bonusG,
+              gainXp: 0,
               gainFragments,
               rewardCards,
-              stars: earnedStars,
+              stars: 0,
               refundSt: 0,
               enemyId,
               enemyName,
             },
-            ...progress,
-            inboxItems: credited.inboxItems,
-            wallet: { ...credited.wallet, goldG: s.wallet.goldG + gainG },
-            profile: {
-              ...s.profile,
-              highestStageCleared: Math.max(s.profile.highestStageCleared, stNum),
-              accountXp: nextXp,
-              accountLevel: nextLevel,
-            },
-            stageStars: {
-              ...s.stageStars,
-              [stNum]: auth.difficulty === 'STANDARD' ? Math.max(s.stageStars[stNum] ?? 0, auth.stars) : (s.stageStars[stNum] ?? 0),
-            },
             screen: 'U33_VICTORY',
-            lastRewardBanner: leveledUp
-              ? (s.lastRewardBanner ? `${s.lastRewardBanner} · Lên cấp Lv.${nextLevel}!` : `Lên cấp Lv.${nextLevel}!`)
-              : null,
+            lastRewardBanner: null,
           });
           return;
         }
-        set({
-          ...progress,
-          inboxItems: credited.inboxItems,
-          wallet: { ...credited.wallet, goldG: s.wallet.goldG + bonusG },
-          towerFloorCleared: towerProgress(progress.rewardClaimIds),
-          weeklyChallengeCleared: progress.rewardClaimIds.includes(`weekly:${rewardPeriods().week}`),
-          presentationBattle: structuredClone(auth),
-          isResolvingPresentation: false,
-          pendingEvents: [],
-          settledBattleId: auth.battleId,
-          lastBattleReceipt: {
-            battleId: auth.battleId,
-            mode: auth.mode,
-            difficulty: auth.difficulty,
-            outcome: 'WIN',
-            stageNumber: stNum,
-            firstClear: false,
-            gainG: bonusG,
-            gainXp: 0,
-            gainFragments,
-            rewardCards,
-            stars: 0,
-            refundSt: 0,
-            enemyId,
-            enemyName,
-          },
-          screen: 'U33_VICTORY',
-          lastRewardBanner: null,
-        });
-        return;
-      }
-      if (auth.outcome === 'LOSS') {
-        gameAudio.playCue('LOSS');
-        const enemyUnit = auth.units.find((u) => !u.isPlayer);
-        const enemyId = enemyUnit?.unitId ?? 'S01';
-        const enemyName = enemyUnit?.name ?? 'Đối thủ';
-        const stNum = Number(s.screenParams.stageNumber ?? 1);
-        const stCost = auth.mode === 'TUTORIAL' || auth.mode === 'BOSS_EVENT' ? 0 : (stNum % 10 === 0 ? 20 : 10);
-        const refund = stCost > 0 ? Math.floor(stCost / 2) : 0;
-        set({
-          presentationBattle: structuredClone(auth),
-          isResolvingPresentation: false,
-          pendingEvents: [],
-          settledBattleId: auth.battleId,
-          lastBattleReceipt: {
-            battleId: auth.battleId,
-            mode: auth.mode,
-            difficulty: auth.difficulty,
-            outcome: 'LOSS',
-            stageNumber: stNum,
-            firstClear: false,
-            gainG: 0,
-            gainXp: 0,
-            stars: 0,
-            refundSt: refund,
-            enemyId,
-            enemyName,
-          },
-          stamina: Math.min(s.staminaMax, s.stamina + refund),
-          screen: 'U34_DEFEAT',
-          lastRewardBanner: null,
-        });
-        return;
-      }
-    }
-    set({
-      presentationBattle: structuredClone(auth),
-      isResolvingPresentation: false,
-      pendingEvents: [],
-    });
-  },
 
-  pauseBattle: () => set({ screen: 'U31_PAUSE' }),
-  resumeBattle: () => set({ screen: 'U28_BATTLE' }),
-  abandonBattle: () =>
-    set({
-      authoritativeBattle: null,
-      presentationBattle: null,
-      pendingEvents: [],
-      isResolvingPresentation: false,
-      lastRewardBanner: null,
-      screen: 'U04_HUB',
-    }),
+        if (auth.outcome === 'LOSS') {
+          gameAudio.playCue('LOSS');
+          const enemyUnit = auth.units.find((u) => !u.isPlayer);
+          const enemyId = enemyUnit?.unitId ?? 'S01';
+          const enemyName = enemyUnit?.name ?? 'Đối thủ';
+          const stNum = Number(s.screenParams.stageNumber ?? 1);
+          const stCost = auth.mode === 'TUTORIAL' || auth.mode === 'BOSS_EVENT' ? 0 : (stNum % 10 === 0 ? 20 : 10);
+          const refund = stCost > 0 ? Math.floor(stCost / 2) : 0;
+          const cmdAlive = auth.units.find((u) => u.isCommander)?.alive ?? false;
+          const lossReason: BattleReceipt['lossReason'] = !cmdAlive ? 'COMMANDER_KO' : auth.round >= auth.maxRounds ? 'TIMEOUT' : 'DEFEAT';
+
+          set({
+            presentationBattle: structuredClone(auth),
+            isResolvingPresentation: false,
+            pendingEvents: [],
+            settledBattleId: auth.battleId,
+            lastBattleReceipt: {
+              battleId: auth.battleId,
+              mode: auth.mode,
+              difficulty: auth.difficulty,
+              outcome: 'LOSS',
+              stageNumber: stNum,
+              firstClear: false,
+              gainG: 0,
+              gainXp: 0,
+              stars: 0,
+              refundSt: refund,
+              enemyId,
+              enemyName,
+              lossReason,
+            },
+            stamina: Math.min(s.staminaMax, s.stamina + refund),
+            guide: s.guide.coreState === 'ACTIVE' && stNum === 1
+              ? { ...s.guide, coreState: 'PAUSED' }
+              : s.guide,
+            screen: 'U34_DEFEAT',
+            lastRewardBanner: null,
+          });
+          return;
+        }
+      }
+
+      set({
+        presentationBattle: structuredClone(auth),
+        isResolvingPresentation: false,
+        pendingEvents: [],
+      });
+    },
+
+    pauseBattle: () => set({ screen: 'U31_PAUSE' }),
+    resumeBattle: () => set({ screen: 'U28_BATTLE' }),
+    abandonBattle: () =>
+      set((s) => ({
+        authoritativeBattle: null,
+        presentationBattle: null,
+        pendingEvents: [],
+        isResolvingPresentation: false,
+        lastRewardBanner: null,
+        guide: { ...s.guide, activeLabId: null },
+        screen: 'U04_HUB',
+      })),
   };
 });
 
@@ -972,6 +1465,8 @@ if (typeof window !== 'undefined') {
   useGameStore.subscribe((state) => {
     try {
       const snapshot = {
+        schemaVersion: state.schemaVersion,
+        startVersion: state.startVersion,
         profile: state.profile,
         wallet: state.wallet,
         stamina: state.stamina,
@@ -993,6 +1488,11 @@ if (typeof window !== 'undefined') {
         weeklyChallengeCleared: state.weeklyChallengeCleared,
         rewardClaimIds: state.rewardClaimIds,
         winningCardIds: state.winningCardIds,
+        guide: state.guide,
+        authoritativeBattle:
+          state.authoritativeBattle && state.authoritativeBattle.phase !== 'TERMINAL' && state.authoritativeBattle.mode !== 'LAB'
+            ? state.authoritativeBattle
+            : null,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
@@ -1000,3 +1500,6 @@ if (typeof window !== 'undefined') {
     }
   });
 }
+
+// Re-export for convenience
+export { getNextCoreStepId };

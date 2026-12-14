@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { GAME_CATALOG } from '../catalog';
+import { JOURNEY_MODULES_V62, TRAINING_LABS_V62 } from '../guide/GuideDirector';
 import { useGameStore } from '../state/useGameStore';
+import { GameBottomSheet } from '../ui/GameBottomSheet';
 import {
   IconBoss,
   IconCards,
@@ -17,35 +19,121 @@ import {
 } from '../ui/GameIcons';
 
 export function WelcomeScreen() {
-  const { profile, setVisualId, navigate } = useGameStore();
+  const {
+    profile,
+    guide,
+    setVisualId,
+    acceptWelcomeNoCamera,
+    openStarterGift,
+    skipCoreTutorial,
+    navigate,
+  } = useGameStore();
+
+  const isGiftStep = guide.coreState === 'ACTIVE' && guide.coreStepId === 'F62.02';
+
+  if (isGiftStep) {
+    return (
+      <div className="space-y-4 py-3" data-testid="starter-gift-panel">
+        <div className="rounded-2xl border border-amber-400/60 bg-gradient-to-br from-slate-800 to-slate-950 p-4 text-center shadow-xl">
+          <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/50 bg-amber-500/20 text-lg font-extrabold text-amber-300">
+            🎁
+          </div>
+          <h1 className="text-lg font-extrabold text-amber-300">Quà khởi đầu</h1>
+          <p className="mt-1 text-xs text-slate-200">
+            Quà của bạn: Thiết Sơn, Minh Phong, 3 kỹ năng, 500 xu, 100 thể lực và 2 mảnh thẻ.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-left text-xs">
+            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
+              <div className="font-bold text-amber-200">2 Đồng hành</div>
+              <div className="text-[11px] text-slate-300">Thiết Sơn (Hộ vệ) · Minh Phong (Tấn công)</div>
+            </div>
+            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
+              <div className="font-bold text-sky-200">3 Kỹ năng</div>
+              <div className="text-[11px] text-slate-300">Đá trước · Thủ thế · Hồi sức</div>
+            </div>
+            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
+              <div className="font-bold text-emerald-300">500 Xu · 100 ST</div>
+              <div className="text-[11px] text-slate-300">Tài nguyên thật trong game</div>
+            </div>
+            <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-2.5">
+              <div className="font-bold text-purple-300">2 Mảnh thẻ</div>
+              <div className="text-[11px] text-slate-300">Dùng để nâng cấp kỹ năng</div>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          data-tutorial-anchor="starter.gift"
+          data-testid="open-starter-gift-btn"
+          onClick={openStarterGift}
+          className="min-h-[48px] w-full rounded-xl bg-amber-500 font-extrabold text-slate-950"
+        >
+          Mở quà &amp; lập đội
+        </button>
+        <button
+          type="button"
+          onClick={skipCoreTutorial}
+          className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-300"
+        >
+          Bỏ qua hướng dẫn
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-4 py-2">
+    <div className="space-y-4 py-2" data-testid="welcome-screen">
       <div className="rounded-2xl border border-amber-500/40 bg-gradient-to-br from-slate-800 to-slate-900 p-4 text-center">
-        <h1 className="text-xl font-extrabold text-amber-300">Chào mừng đến TaekLink Võ Đường</h1>
-        <p className="mt-1 text-xs text-slate-300">Chọn ngoại hình Chỉ huy của em (P01 hoặc P02 — cùng sức mạnh chiến đấu).</p>
-        <div className="mt-4 grid grid-cols-2 gap-3">
+        <h1 className="text-xl font-extrabold text-amber-300">Chào mừng Chỉ huy!</h1>
+        <p className="mt-1 text-xs text-slate-200">
+          Bạn là Chỉ huy! Cùng TBot lập đội và thử một trận nhé.
+        </p>
+        <p className="mt-0.5 text-[11px] text-slate-400">Chọn ngoại hình (cùng sức mạnh chiến đấu):</p>
+        <div className="mt-3 grid grid-cols-2 gap-3">
           {(['P01', 'P02'] as const).map((vid) => (
             <button
               key={vid}
               type="button"
               onClick={() => setVisualId(vid)}
-              className={`flex min-h-[120px] flex-col items-center justify-center rounded-xl border p-3 ${
+              className={`flex min-h-[110px] flex-col items-center justify-center rounded-xl border p-3 ${
                 profile.visualId === vid ? 'border-amber-400 bg-amber-500/20' : 'border-slate-700 bg-slate-800/60'
               }`}
             >
               <img
                 src={`/character/${vid === 'P01' ? 'p01_commander_male' : 'p02_commander_female'}/character.png`}
                 alt={vid}
-                className="h-16 w-16 object-contain"
+                className="h-14 w-14 object-contain"
               />
-              <span className="mt-2 text-xs font-bold">{vid === 'P01' ? 'Chỉ huy Nam' : 'Chỉ huy Nữ'}</span>
+              <span className="mt-1.5 text-xs font-bold">{vid === 'P01' ? 'Chỉ huy Nam' : 'Chỉ huy Nữ'}</span>
             </button>
           ))}
         </div>
       </div>
-      <button type="button" onClick={() => navigate('U02_CONSENT')} className="min-h-[48px] w-full rounded-xl bg-amber-500 font-bold text-slate-950">
-        Tiếp tục
+      <button
+        type="button"
+        data-tutorial-anchor="welcome.start"
+        data-testid="welcome-start-btn"
+        onClick={acceptWelcomeNoCamera}
+        className="min-h-[48px] w-full rounded-xl bg-amber-500 font-extrabold text-slate-950"
+      >
+        Chơi không camera
       </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => navigate('U02_CONSENT')}
+          className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-200"
+        >
+          Quyền phụ huynh
+        </button>
+        <button
+          type="button"
+          onClick={skipCoreTutorial}
+          className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-300"
+        >
+          Bỏ qua hướng dẫn
+        </button>
+      </div>
     </div>
   );
 }
@@ -121,7 +209,25 @@ const DOJO_EMBERS = [
 ];
 
 export function GameHubScreen() {
-  const { profile, dailyPoints, reducedMotion, qualityTier, navigate } = useGameStore();
+  const {
+    profile,
+    dailyPoints,
+    reducedMotion,
+    qualityTier,
+    guide,
+    navigate,
+    resumeCoreTutorial,
+    dismissUnlockNotice,
+    completeJourneyDemo,
+    startLabBattle,
+  } = useGameStore();
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  const [journeyTab, setJourneyTab] = useState<'JOURNEY' | 'LAB'>('JOURNEY');
+
+  const journeyDoneCount = Object.values(guide.journeyModules).filter(
+    (st) => st === 'DONE' || st === 'DEMO_DONE',
+  ).length;
+  const activeNotice = guide.pendingUnlockNotices[0] ?? null;
   const nextStage = Math.min(30, profile.highestStageCleared + 1);
   const stInfo = GAME_CATALOG.campaign.stages.find((s) => s.stageNumber === nextStage);
   const charDir = profile.visualId === 'P02' ? 'p02_commander_female' : 'p01_commander_male';
@@ -324,9 +430,28 @@ export function GameHubScreen() {
               />
             </button>
           </div>
-          <div className="rpg-pill pointer-events-none relative z-10 mt-1 shrink-0 px-4 py-0.5 text-[11px] font-extrabold text-amber-200">
-            Võ sinh · Lv.{profile.accountLevel}
+          <div className="flex items-center gap-1.5">
+            <div className="rpg-pill pointer-events-none relative z-10 mt-1 shrink-0 px-3 py-0.5 text-[11px] font-extrabold text-amber-200">
+              Võ sinh · Lv.{profile.accountLevel}
+            </div>
+            <button
+              type="button"
+              data-testid="hub-journey-btn"
+              onClick={() => setJourneyOpen(true)}
+              className="rpg-pill pointer-events-auto relative z-10 mt-1 shrink-0 border-emerald-400/50 bg-emerald-950/80 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200"
+            >
+              Tân thủ {journeyDoneCount}/6
+            </button>
           </div>
+          {guide.coreState === 'PAUSED' && (
+            <button
+              type="button"
+              onClick={resumeCoreTutorial}
+              className="pointer-events-auto relative z-10 mt-1 rounded-full border border-amber-400/60 bg-amber-500/20 px-3 py-0.5 text-[10px] font-bold text-amber-200"
+            >
+              Tiếp tục hướng dẫn ({guide.coreStepId})
+            </button>
+          )}
         </div>
       </div>
 
@@ -383,6 +508,148 @@ export function GameHubScreen() {
           </div>
         </div>
       </div>
+
+      {/* Hành trình tân thủ (J01–J06) & Phòng tập (LAB) Sheet */}
+      <GameBottomSheet
+        open={journeyOpen}
+        onClose={() => setJourneyOpen(false)}
+        title="Hành trình tân thủ & Phòng tập"
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setJourneyTab('JOURNEY')}
+              className={`min-h-[40px] rounded-xl text-xs font-bold ${
+                journeyTab === 'JOURNEY' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'
+              }`}
+            >
+              Hành trình ({journeyDoneCount}/6)
+            </button>
+            <button
+              type="button"
+              onClick={() => setJourneyTab('LAB')}
+              className={`min-h-[40px] rounded-xl text-xs font-bold ${
+                journeyTab === 'LAB' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'
+              }`}
+            >
+              Phòng tập ({TRAINING_LABS_V62.length})
+            </button>
+          </div>
+
+          {journeyTab === 'JOURNEY' ? (
+            <div className="space-y-2">
+              {journeyDoneCount >= 6 && (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-2.5 text-xs font-bold text-emerald-200">
+                  Bạn đã khám phá các cơ chế cơ bản!
+                </div>
+              )}
+              {JOURNEY_MODULES_V62.map((mod) => {
+                const st = guide.journeyModules[mod.id];
+                return (
+                  <div key={mod.id} className="rounded-xl border border-slate-700 bg-slate-900/90 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-amber-200">{mod.id} · {mod.title}</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        st === 'DONE'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : st === 'DEMO_DONE'
+                            ? 'bg-sky-500/20 text-sky-300'
+                            : 'bg-slate-800 text-slate-400'
+                      }`}>
+                        {st === 'DONE' ? 'Đã thực hiện' : st === 'DEMO_DONE' ? 'Đã tập mẫu' : 'Chưa xong'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-300">{mod.desc}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setJourneyOpen(false);
+                          navigate(mod.screenId as Parameters<typeof navigate>[0]);
+                        }}
+                        className="min-h-[36px] rounded-lg bg-amber-500 px-3 text-[11px] font-bold text-slate-950"
+                      >
+                        {mod.ctaLabel}
+                      </button>
+                      {mod.demoAvailable && mod.id !== 'J01' && mod.id !== 'J02' && (
+                        <button
+                          type="button"
+                          onClick={() => completeJourneyDemo(mod.id as 'J03' | 'J04' | 'J05' | 'J06')}
+                          className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800 px-3 text-[11px] font-semibold text-slate-200"
+                        >
+                          Tập mẫu (0 G)
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-[11px] text-slate-400">
+                Phòng tập miễn phí: 0 ST, không đổi vật phẩm thật, thực hành 1 hành động cốt lõi.
+              </p>
+              {TRAINING_LABS_V62.map((lab) => {
+                const done = guide.mastery[lab.id] === 'DEMO_PRACTICED' || guide.mastery[lab.id] === 'PRACTICED';
+                return (
+                  <div key={lab.id} className="rounded-xl border border-slate-700 bg-slate-900/90 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-sky-200">{lab.title}</span>
+                      {done && <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">Đã tập</span>}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-300">{lab.desc}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJourneyOpen(false);
+                        startLabBattle(lab.id);
+                      }}
+                      className="mt-2 min-h-[36px] rounded-lg bg-sky-500 px-3 text-[11px] font-bold text-slate-950"
+                    >
+                      Tập thử miễn phí
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </GameBottomSheet>
+
+      {/* Batched Unlock Notice Sheet */}
+      <GameBottomSheet
+        open={Boolean(activeNotice)}
+        onClose={() => activeNotice && dismissUnlockNotice(activeNotice.noticeId)}
+        title="Tính năng mới đã mở"
+      >
+        {activeNotice && (
+          <div className="space-y-3">
+            <h3 className="text-sm font-extrabold text-amber-300">{activeNotice.title}</h3>
+            <p className="text-xs text-slate-200">{activeNotice.description}</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  dismissUnlockNotice(activeNotice.noticeId);
+                  navigate(activeNotice.ctaScreen as Parameters<typeof navigate>[0]);
+                }}
+                className="min-h-[44px] flex-1 rounded-xl bg-amber-500 text-xs font-extrabold text-slate-950"
+              >
+                {activeNotice.ctaLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => dismissUnlockNotice(activeNotice.noticeId)}
+                className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-800 px-4 text-xs font-semibold text-slate-200"
+              >
+                Để sau
+              </button>
+            </div>
+          </div>
+        )}
+      </GameBottomSheet>
     </div>
   );
 }

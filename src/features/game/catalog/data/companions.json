@@ -88,7 +88,7 @@
       "atkWeight": 60,
       "baseDef": 40,
       "baseSpd": 48,
-      "unlockStage": 0,
+      "unlockStage": 1,
       "costG": 0,
       "assetDir": "h03_thanh_van",
       "passiveKey": "H03_END_ROUND_HEAL_4",

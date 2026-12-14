@@ -176,30 +176,21 @@ describe('GDD V6.0 Catalog & Formula Invariants', () => {
 
     let next = useGameStore.getState();
     expect(next.dailyPoints).toBe(30);
-    expect(next.claimedMilestones).toEqual([]);
-    expect(next.wallet.goldG).toBe(360);
-
-    // 20đ chest is claimable once
-    expect(next.claimMilestone(20)).toBe(true);
-    next = useGameStore.getState();
     expect(next.claimedMilestones).toEqual([20]);
-    expect(next.wallet.goldG).toBe(380);
+    expect(next.wallet.goldG).toBe(380); // 300 + 60 (QUIZ_ADV) + 20 (AUTO_CREDIT 20đ)
     expect(next.claimMilestone(20)).toBe(false);
 
-    // 40đ chest cannot be claimed at 30đ
-    expect(next.claimMilestone(40)).toBe(false);
-
-    // 60đ chest grants +60G and +10 ST; 100đ chest grants +40G and +2 fragments
-    useGameStore.setState({ dailyPoints: 100 });
-    expect(useGameStore.getState().claimMilestone(60)).toBe(true);
+    // Reaching 100đ via missions auto-credits 40, 60 (+10ST), and 100 (+2 fragments) once
+    store.completeMissionPass('MOVE_L');
+    store.completeMissionPass('MOVE_M');
+    store.completeMissionPass('MOVE_H');
+    store.completeMissionPass('QUIZ_BASIC');
     next = useGameStore.getState();
-    expect(next.wallet.goldG).toBe(440);
+    expect(next.dailyPoints).toBe(100);
+    expect(next.claimedMilestones).toEqual([20, 40, 60, 100]);
     expect(next.stamina).toBe(60);
-
-    expect(next.claimMilestone(100)).toBe(true);
-    next = useGameStore.getState();
-    expect(next.wallet.goldG).toBe(480);
     expect(next.wallet.cardFragments).toBe(2);
+    expect(next.wallet.goldG).toBe(730);
   });
 
   it('account level progression formulas and title milestones follow GDD cap 50', () => {

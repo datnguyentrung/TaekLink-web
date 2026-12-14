@@ -1,0 +1,1207 @@
+{
+  "logs": [
+    {
+      "type": "warning",
+      "message": "[.WebGL-0xd340351d800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "message": "[.WebGL-0xd340351d800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "message": "[.WebGL-0xd340351d800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+    },
+    {
+      "type": "warning",
+      "message": "[.WebGL-0xd340351d800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    },
+    {
+      "type": "error",
+      "message": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "type": "error",
+      "message": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    }
+  ],
+  "requests": [
+    {
+      "url": "http://localhost:5173/src/features/auth/api/auth.dto.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://localhost:5173/src/features/auth/api/auth.api.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://localhost:5173/src/features/knowledge/api/knowledge.api.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://localhost:5173/src/features/knowledge/api/catalog.api.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://192.168.0.3:8080/api/v1/auth/mobile/login",
+      "status": 200,
+      "method": "POST"
+    },
+    {
+      "url": "http://localhost:5173/src/features/auth/api/auth.api.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://localhost:5173/src/features/auth/api/auth.dto.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://localhost:5173/src/features/knowledge/api/knowledge.api.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://localhost:5173/src/features/knowledge/api/catalog.api.ts",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://192.168.0.3:8080/api/v1/auth/account",
+      "status": 200,
+      "method": "GET"
+    }
+  ],
+  "sockets": [
+    {
+      "url": "ws://localhost:5173/?token=[redacted]",
+      "received": 3,
+      "sent": 42,
+      "errors": []
+    },
+    {
+      "url": "ws://localhost:5173/?token=[redacted]",
+      "received": 1,
+      "sent": 1,
+      "errors": []
+    }
+  ],
+  "checks": [
+    {
+      "name": "03-starter-gift",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "04-formation-tutorial",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "05-choose-tank",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "06-starter-team",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "07-after-save-team",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "08-tutorial-ready",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "09-first-battle",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 58,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Minh Phong"
+        }
+      ]
+    },
+    {
+      "name": "10-first-action",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 61,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "✓ Đá trước ✕"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 58,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Minh Phong"
+        }
+      ]
+    },
+    {
+      "name": "11-first-round",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 61,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "✓ Đá trước ✕"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 58,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Minh Phong"
+        }
+      ]
+    },
+    {
+      "name": "12-first-win",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "13-post-win",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "14-hub",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "15-card-library",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "16-card-upgrade-dialog",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "17-card-upgraded",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "rpg-sheet-body min-h-0 flex-1",
+          "sw": 376,
+          "cw": 363,
+          "ox": "hidden",
+          "text": "NÂNG CẤP THÀNH CÔNG\nĐá trước\nCẤP\n2\nSÁT THƯƠNG\n120% ATK\n→\n125,58% ATK"
+        },
+        {
+          "tag": "DIV",
+          "cls": "rpg-inspector-celebration space-y-4 py-3 text-center",
+          "sw": 376,
+          "cw": 363,
+          "ox": "visible",
+          "text": "NÂNG CẤP THÀNH CÔNG\nĐá trước\nCẤP\n2\nSÁT THƯƠNG\n120% ATK\n→\n125,58% ATK"
+        },
+        {
+          "tag": "DIV",
+          "cls": "relative mx-auto flex h-32 w-32 items-center justify-center",
+          "sw": 376,
+          "cw": 363,
+          "ox": "visible",
+          "text": "CẤP\n2"
+        }
+      ]
+    },
+    {
+      "name": "18-after-upgrade-detail",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "19-unowned-long-card",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "20-multihit-card",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "21-fragments-guide",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "22-hero-recruit",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "23-locked-hero-detail",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "24-campaign",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "25-stage2-opening",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        }
+      ]
+    },
+    {
+      "name": "26-stage2-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "28-deck-stage3-gate",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "29-stage3-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "30-stage4-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "31-stage5-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "32-stage6-prep",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "33-stage6-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "34-hero-buy-ready",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "35-hero-recruited",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "36-new-hero-equipped",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "37-daily-missions",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "38-knowledge-mission",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "39-quiz-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "40-stage7-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "41-stage8-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "42-stage9-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "43-first-boss-prep-stamina",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "44-stamina-gate",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "45-shop",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "46-potion-confirm",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "47-stamina-refilled",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "49-chapter-boss-win",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "BUTTON",
+          "cls": "rpg-btn-primary mt-1.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 text-sm rpg",
+          "sw": 392,
+          "cw": 269,
+          "ox": "hidden",
+          "text": "CHIẾN ĐẤU"
+        }
+      ]
+    },
+    {
+      "name": "48-boss-round1",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        }
+      ]
+    },
+    {
+      "name": "49-chapter-boss-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "50-monthly-boss-menu",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "51-monthly-boss-fight",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        }
+      ]
+    },
+    {
+      "name": "52-monthly-boss-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "53-hero-upgrade",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "54-card-upgrade-settled",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-upgrade-393",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-upgrade-320",
+      "viewport": {
+        "width": 320,
+        "height": 500
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-upgrade-375",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-upgrade-430",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-upgrade-393-zoom125",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "55-unowned-potion-used",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "56-stage11-prep",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "57-midgame-deck",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "58-stage11-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "59-stage12-result",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "midgame-stage13",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "midgame-stage14",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "midgame-stage15",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-multihit-393",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-multihit-320",
+      "viewport": {
+        "width": 320,
+        "height": 500
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-multihit-375",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-multihit-430",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-unowned-393",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-unowned-320",
+      "viewport": {
+        "width": 320,
+        "height": 500
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-unowned-375",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-unowned-430",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-unowned-393-zoom125",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-library-393",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-library-320",
+      "viewport": {
+        "width": 320,
+        "height": 500
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-library-375",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-library-430",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-battle-393",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        }
+      ]
+    },
+    {
+      "name": "responsive-battle-320",
+      "viewport": {
+        "width": 320,
+        "height": 500
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 45,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Thiết Sơn"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 35,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Lam Vũ"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 35,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Chỉ huy"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 34,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Chỉ huy"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 26,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        }
+      ]
+    },
+    {
+      "name": "responsive-battle-375",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 45,
+          "cw": 39,
+          "ox": "hidden",
+          "text": "Thiết Sơn"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 39,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 39,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 39,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 39,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        }
+      ]
+    },
+    {
+      "name": "responsive-battle-430",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-battle-393-zoom125",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 45,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Thiết Sơn"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 35,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Lam Vũ"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 35,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Chỉ huy"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 34,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Chỉ huy"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 41,
+          "cw": 25,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        }
+      ]
+    },
+    {
+      "name": "responsive-battle-393-text150",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 67,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thiết Sơn"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 61,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 52,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Lam Vũ"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 61,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 53,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Chỉ huy"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 51,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Chỉ huy"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 74,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        },
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-semibold text-amber-300",
+          "sw": 61,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Sẵn sàng"
+        }
+      ]
+    },
+    {
+      "name": "61-offline-battle-round",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        }
+      ]
+    },
+    {
+      "name": "62-reload-battle",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": [
+        {
+          "tag": "DIV",
+          "cls": "truncate text-[10px] font-bold text-slate-100",
+          "sw": 49,
+          "cw": 44,
+          "ox": "hidden",
+          "text": "Thanh Vân"
+        }
+      ]
+    },
+    {
+      "name": "63-pause-dialog",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-pause-393",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-pause-320",
+      "viewport": {
+        "width": 320,
+        "height": 500
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-pause-375",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "overflow": []
+    },
+    {
+      "name": "responsive-pause-430",
+      "viewport": {
+        "width": 430,
+        "height": 800
+      },
+      "overflow": []
+    },
+    {
+      "name": "64-final-hub",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    },
+    {
+      "name": "64-final-hub",
+      "viewport": {
+        "width": 393,
+        "height": 783
+      },
+      "overflow": []
+    }
+  ]
+}

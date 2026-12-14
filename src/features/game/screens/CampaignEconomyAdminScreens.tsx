@@ -219,7 +219,7 @@ export function StageListScreen() {
 }
 
 export function ShopScreen() {
-  const { wallet, stamina, staminaMax, buyShopSku, consumePotion } = useGameStore();
+  const { wallet, stamina, staminaMax, profile, ownedCards, buyShopSku, consumePotion, completeJourneyDemo } = useGameStore();
   return (
     <div className="space-y-3 pb-4" data-testid="shop-screen">
       <SubScreenHeader
@@ -234,47 +234,68 @@ export function ShopScreen() {
       <p className="text-[11px] text-slate-300">Vật phẩm mua bằng Vàng (G) hoặc Điểm chuyên cần (J), hoàn toàn không nạp tiền thật.</p>
       <div className="space-y-2">
         {GAME_CATALOG.shop.skus.map((sku) => {
+          const isStarterC03 = sku.sku === 'STARTER_C03';
+          const alreadyOwnedC03 = isStarterC03 && Boolean(ownedCards.C03);
+          const stageLocked = profile.highestStageCleared < sku.unlockStage;
           const iconSrc = sku.sku.includes('FRAGMENT') || sku.sku === 'S01' || sku.sku === 'S02'
             ? '/items/CARD_FRAGMENT.png'
             : sku.sku.includes('ST')
               ? '/items/POTION_MEDIUM.png'
-              : '/items/CHEST_SILVER.png';
+              : isStarterC03
+                ? '/cards/C03_dam_thang.png'
+                : '/items/CHEST_SILVER.png';
           return (
             <div key={sku.sku} className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-700 bg-slate-900/90 p-3 text-xs">
               <img src={iconSrc} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-slate-950 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
               <div className="min-w-0 flex-1">
                 <div className="font-bold text-white">{sku.name}</div>
-                <div className="text-[11px] text-slate-300">{sku.desc} · {LIMIT_LABELS[sku.limit] ?? sku.limit}</div>
+                <div className="text-[11px] text-slate-300">
+                  {sku.desc} · {stageLocked ? `Mở sau Ải ${sku.unlockStage}` : (LIMIT_LABELS[sku.limit] ?? sku.limit)}
+                </div>
               </div>
               <div className="flex shrink-0 gap-1.5">
-                {sku.costG > 0 && (
-                  <button
-                    type="button"
-                    disabled={wallet.goldG < sku.costG}
-                    onClick={() => buyShopSku(sku.sku, false)}
-                    className="min-h-[44px] rounded-xl bg-amber-500 px-3 font-bold text-slate-950 disabled:opacity-40"
-                  >
-                    {sku.costG} G
-                  </button>
-                )}
-                {sku.costJ > 0 && (
-                  <button
-                    type="button"
-                    disabled={wallet.attendanceJ < sku.costJ}
-                    onClick={() => buyShopSku(sku.sku, true)}
-                    className="min-h-[44px] rounded-xl bg-cyan-500 px-3 font-bold text-slate-950 disabled:opacity-40"
-                  >
-                    {sku.costJ} J
-                  </button>
-                )}
-                {sku.costG === 0 && sku.costJ === 0 && (
-                  <span className="rounded-lg bg-slate-800 px-2.5 py-2 text-[11px] font-semibold text-slate-300">Nhận qua Thành tựu</span>
+                {alreadyOwnedC03 ? (
+                  <span className="rounded-lg bg-emerald-500/20 px-2.5 py-2 text-[11px] font-bold text-emerald-300">Đã sở hữu</span>
+                ) : (
+                  <>
+                    {sku.costG > 0 && (
+                      <button
+                        type="button"
+                        data-testid={`shop-buy-${sku.sku}`}
+                        disabled={stageLocked || wallet.goldG < sku.costG}
+                        onClick={() => buyShopSku(sku.sku, false)}
+                        className="min-h-[44px] rounded-xl bg-amber-500 px-3 font-bold text-slate-950 disabled:opacity-40"
+                      >
+                        {sku.costG} G
+                      </button>
+                    )}
+                    {sku.costJ > 0 && (
+                      <button
+                        type="button"
+                        disabled={stageLocked || wallet.attendanceJ < sku.costJ}
+                        onClick={() => buyShopSku(sku.sku, true)}
+                        className="min-h-[44px] rounded-xl bg-cyan-500 px-3 font-bold text-slate-950 disabled:opacity-40"
+                      >
+                        {sku.costJ} J
+                      </button>
+                    )}
+                    {sku.costG === 0 && sku.costJ === 0 && (
+                      <span className="rounded-lg bg-slate-800 px-2.5 py-2 text-[11px] font-semibold text-slate-300">Nhận qua Thành tựu</span>
+                    )}
+                  </>
                 )}
               </div>
             </div>
           );
         })}
       </div>
+      <button
+        type="button"
+        onClick={() => completeJourneyDemo('J04')}
+        className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-200"
+      >
+        Tập thử mua sắm mẫu (0 G · J04)
+      </button>
       <div className="rounded-xl border border-slate-700 bg-slate-900/95 p-3 text-xs">
         <div className="flex items-center justify-between font-bold">
           <span>Dùng bình Thể lực</span>
@@ -316,7 +337,7 @@ export function MonthlyBossScreen() {
   const boss = GAME_CATALOG.monthlyBosses.bosses[currentMonth - 1] ?? GAME_CATALOG.monthlyBosses.bosses[0];
   const bossDir = BOSS_DIR_BY_ID[boss.id] ?? 'B01_hac_long';
   const diffCfg = GAME_CATALOG.monthlyBosses.difficulties[diff];
-  const bossUnlocked = profile.highestStageCleared >= 5;
+  const bossUnlocked = profile.highestStageCleared >= 10;
   const skills = getEnemySkills(boss.id, true, boss.counterHint);
 
   useEffect(() => {

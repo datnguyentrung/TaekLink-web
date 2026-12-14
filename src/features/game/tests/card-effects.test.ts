@@ -44,12 +44,12 @@ describe('GDD V6 card descriptions', () => {
   });
 
   it('scales damage, healing and shields by the base value, not compounded per level', () => {
-    expect(values('C01', 2)).toEqual(['126% ATK']);
+    expect(values('C01', 2)).toEqual(['129,6% ATK']);
     expect(values('C01', 5)).toEqual(['144% ATK']);
     expect(values('C04', 5)).toEqual(['18% HP tối đa']);
     expect(values('C05', 5)).toEqual(['24% HP tối đa']);
     expect(values('C20', 5)).toEqual(['14,4% HP tối đa']);
-    expect(values('C25', 2)).toEqual(['94,5% ATK', '94,5% ATK', '94,5% ATK']);
+    expect(values('C25', 2)).toEqual(['97,2% ATK', '97,2% ATK', '97,2% ATK']);
     expect(cardLevelFactor(0)).toBe(1);
     expect(cardLevelFactor(6)).toBe(1.2);
   });
@@ -94,13 +94,13 @@ describe('GDD V6 card descriptions', () => {
     expect(summarizeCardEffects(card('C06'))[1]).toContain('khóa lượt vòng sau');
     expect(summarizeCardEffects(card('C11'))[1]).toContain('hàng trước');
     expect(summarizeCardEffects(card('C33'))[1]).toContain('có khiên lúc bắt đầu');
-    expect(cardUpgradeSummary(card('C08'), 1)).toBe('Cấp 2: Tạo khiên: 10,5% HP tối đa');
-    expect(cardUpgradeSummary(card('C25'), 1)).toBe('Cấp 2: 3 đòn × 94,5% ATK');
+    expect(cardUpgradeSummary(card('C08'), 1)).toBe('Cấp 2: Tạo khiên: 10,8% HP tối đa');
+    expect(cardUpgradeSummary(card('C25'), 1)).toBe('Cấp 2: 3 đòn × 97,2% ATK');
   });
 
   it('renders only the current effect and next upgrade without a selector or five-level table', () => {
     const owned = renderToStaticMarkup(createElement(CardEffectDetails, { card: card('C01'), ownedLevel: 1 }));
-    expect(owned).toContain('126% ATK');
+    expect(owned).toContain('129,6% ATK');
     expect(owned).toContain('120% ATK');
     expect(owned).toContain('Cấp 2:');
     expect(owned).not.toContain('<select');

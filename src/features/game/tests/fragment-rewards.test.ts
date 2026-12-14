@@ -18,15 +18,12 @@ beforeEach(() => useGameStore.setState({ ...initial, rewardClaimIds: [], winning
 afterEach(() => useGameStore.setState(initial));
 
 describe('GDD V6 fragment entitlements', () => {
-  it('old daily progress cannot be claimed again after midnight and the next day has a fresh entitlement', () => {
-    useGameStore.setState({ missionDay: '2000-01-01', dailyPoints: 100, claimedMilestones: [100] });
-    expect(useGameStore.getState().claimMilestone(100)).toBe(false);
-    expect(useGameStore.getState().dailyPoints).toBe(10);
-    expect(useGameStore.getState().claimedMilestones).toEqual([]);
-    useGameStore.setState({ dailyPoints: 100 });
-    expect(useGameStore.getState().claimMilestone(100)).toBe(true);
-    expect(useGameStore.getState().claimMilestone(100)).toBe(false);
-    expect(useGameStore.getState().wallet.cardFragments).toBe(2);
+  it('old daily progress resets after midnight and auto-credits fresh milestones once', () => {
+    useGameStore.setState({ missionDay: '2000-01-01', dailyPoints: 100, claimedMilestones: [20, 40, 60, 100] });
+    useGameStore.getState().completeMissionPass('QUIZ_BASIC');
+    expect(useGameStore.getState().dailyPoints).toBe(20);
+    expect(useGameStore.getState().claimedMilestones).toEqual([20]);
+    expect(useGameStore.getState().wallet.goldG).toBe(550); // 500 + 30 (quiz) + 20 (milestone 20)
   });
   it('resets weeks on Monday and months at midnight Vietnam time', () => {
     expect(rewardPeriods(new Date('2026-12-13T16:59:59Z')).week).toBe('2026-12-07');

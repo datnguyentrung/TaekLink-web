@@ -7,7 +7,7 @@ import type { MissionGroup } from '../contracts/game.types';
 import { IconBolt, IconCheck, IconScroll, IconSpark } from '../ui/GameIcons';
 
 export function MissionsListScreen() {
-  const { missions, dailyPoints, claimedMilestones, claimMilestone, navigate } = useGameStore();
+  const { missions, dailyPoints, claimedMilestones, completeJourneyDemo, navigate } = useGameStore();
 
   const renderGroupIcon = (group: MissionGroup, done: boolean) => {
     if (done) return <IconCheck size={18} />;
@@ -51,19 +51,14 @@ export function MissionsListScreen() {
                   ? ` +${m.qty ?? 2} mảnh`
                   : ''
             }`;
-            const ariaLabel = canClaim
-              ? `Nhận rương ${m.points}đ`
-              : claimed
-                ? `Rương ${m.points}đ đã nhận`
-                : `Rương ${m.points}đ chưa mở khóa`;
+            const ariaLabel = claimed
+              ? `Mốc ${m.points}đ đã tự động nhận`
+              : `Mốc ${m.points}đ chưa mở khóa`;
 
             return (
-              <button
+              <div
                 key={m.points}
-                type="button"
                 data-testid={`milestone-chest-${m.points}`}
-                disabled={!canClaim}
-                onClick={() => claimMilestone(m.points)}
                 aria-label={ariaLabel}
                 className={`rpg-chest-card flex flex-col items-center justify-between p-1.5 ${cardStateClass}`}
               >
@@ -88,13 +83,21 @@ export function MissionsListScreen() {
                         : 'text-slate-400'
                   }`}
                 >
-                  {canClaim ? 'Nhận' : claimed ? 'Đã nhận' : 'Chưa đạt'}
+                  {claimed ? 'Đã tự nhận' : 'Chưa đạt'}
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={() => completeJourneyDemo('J03')}
+        className="min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-200"
+      >
+        Tập thử Quiz mẫu (0 G · J03)
+      </button>
 
       {/* Mission List */}
       <div className="space-y-2">

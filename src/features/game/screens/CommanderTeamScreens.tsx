@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from 'recharts';
 import { FRIENDLY_PASSIVE_BY_KEY, ROLE_META } from '../assets/scene-registry';
 import { GAME_CATALOG } from '../catalog';
 import { SubScreenHeader } from '../components/SubScreenHeader';
 import { XP_SOURCES, resolveAccountProgression } from '../progression/account-level';
+import { computeCompanionStatsV62 } from '../progression/curve.v62';
 import { useGameStore } from '../state/useGameStore';
 import type { AxisKey } from '../contracts/game.types';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
@@ -152,32 +153,62 @@ export function AssessmentHistoryScreen() {
 }
 
 export function FormationScreen() {
-  const { formation, ownedHeroes, profile, setFormationSlot, upgradeCompanion, navigate } = useGameStore();
+  const { formation, ownedHeroes, profile, guide, saveFormation, navigate } = useGameStore();
   const ownedIds = Object.keys(ownedHeroes);
   const cmdImg = `/character/${profile.visualId === 'P02' ? 'p02_commander_female' : 'p01_commander_male'}/character.png`;
+  const [draft, setDraft] = useState(formation);
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
 
-  const selectedSlotObj = activeSlot !== null ? formation.find((f) => f.slot === activeSlot) ?? null : null;
+  const slotMeta: Array<{ slot: number; row: 'FRONT' | 'BACK'; label: string }> = [
+    { slot: 0, row: 'FRONT', label: 'Ô 1 · Trước' },
+    { slot: 1, row: 'FRONT', label: 'Ô 2 · Trước' },
+    { slot: 2, row: 'BACK', label: 'Ô 3 · Sau' },
+    { slot: 3, row: 'BACK', label: 'Ô 4 · Sau' },
+  ];
+
+  const getSlotUnit = (slotNum: number) => draft.find((f) => f.slot === slotNum) ?? null;
+  const selectedSlotObj = activeSlot !== null ? getSlotUnit(activeSlot) : null;
   const selectedHero =
     selectedSlotObj && selectedSlotObj.unitId !== 'CH'
       ? GAME_CATALOG.companions.companions.find((h) => h.id === selectedSlotObj.unitId) ?? null
       : null;
 
-  const frontSlots = formation.filter((s) => s.row === 'FRONT');
-  const backSlots = formation.filter((s) => s.row === 'BACK');
-
-  const swapWithSlot = (targetSlotNum: number) => {
-    if (activeSlot === null || activeSlot === targetSlotNum) return;
-    const a = formation.find((f) => f.slot === activeSlot);
-    const b = formation.find((f) => f.slot === targetSlotNum);
-    if (!a || !b || a.unitId === 'CH' || b.unitId === 'CH') return;
-    setFormationSlot(a.slot, b.unitId, a.row);
-    setFormationSlot(b.slot, a.unitId, b.row);
+  const placeUnitInSlot = (slotNum: number, unitId: string) => {
+    const meta = slotMeta.find((m) => m.slot === slotNum);
+    if (!meta) return;
+    setDraft((prev) => {
+      const existingAtTarget = prev.find((f) => f.slot === slotNum);
+      if (existingAtTarget?.unitId === 'CH' && unitId !== 'CH') return prev;
+      const withoutUnit = prev.filter((f) => f.unitId !== unitId && f.slot !== slotNum);
+      return [...withoutUnit, { slot: slotNum, row: meta.row, unitId }].sort((a, b) => a.slot - b.slot);
+    });
     setActiveSlot(null);
   };
 
-  const renderUnitTile = (sl: (typeof formation)[number]) => {
+  const inCoreFormation =
+    guide.coreState === 'ACTIVE' &&
+    (guide.coreStepId === 'F62.03' || guide.coreStepId === 'F62.04' || guide.coreStepId === 'F62.05');
+
+  const renderSlotTile = (meta: (typeof slotMeta)[number]) => {
+    const sl = getSlotUnit(meta.slot);
+    if (!sl) {
+      return (
+        <button
+          key={meta.slot}
+          type="button"
+          data-tutorial-anchor={`formation.slot${meta.slot}`}
+          data-testid={`formation-slot-${meta.slot}`}
+          onClick={() => setActiveSlot(meta.slot)}
+          className="flex min-h-[110px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-amber-400/60 bg-slate-900/60 p-2 text-center transition hover:border-amber-300"
+        >
+          <span className="text-lg font-extrabold text-amber-300">+</span>
+          <span className="mt-1 text-[11px] font-bold text-amber-200">{meta.label}</span>
+          <span className="text-[10px] text-slate-400">Chạm để chọn</span>
+        </button>
+      );
+    }
+
     const isCmd = sl.unitId === 'CH';
     const hero = isCmd ? null : GAME_CATALOG.companions.companions.find((h) => h.id === sl.unitId);
     const portrait = isCmd ? cmdImg : hero ? `/character/${hero.assetDir}/character.png` : cmdImg;
@@ -190,16 +221,18 @@ export function FormationScreen() {
       <button
         key={sl.slot}
         type="button"
+        data-tutorial-anchor={`formation.slot${sl.slot}`}
+        data-testid={`formation-slot-${sl.slot}`}
         onClick={() => setActiveSlot(sl.slot)}
         className="flex flex-col items-center justify-end p-1 text-center transition"
       >
         <div className="relative flex flex-col items-center">
-          <img src={portrait} alt={isCmd ? 'Chỉ huy' : hero?.name ?? sl.unitId} className="h-16 w-16 object-contain" />
+          <img src={portrait} alt={isCmd ? 'Chỉ huy' : hero?.name ?? sl.unitId} className="h-14 w-14 object-contain" />
           <div
             aria-hidden="true"
             style={{
-              width: 68,
-              height: 14,
+              width: 64,
+              height: 12,
               borderRadius: '9999px',
               border: `2px solid ${roleInfo.color}`,
               background: roleInfo.ringBg,
@@ -238,7 +271,7 @@ export function FormationScreen() {
       </div>
 
       {/* Tactical Perspective Mat */}
-      <div className="flex min-h-0 flex-1 flex-col justify-center">
+      <div className="flex min-h-0 flex-1 flex-col justify-start overflow-y-auto">
         <div className="mb-1 text-center text-[11px] font-extrabold tracking-wider text-amber-200">
           ▲▲ HƯỚNG ĐỐI THỦ
         </div>
@@ -250,7 +283,7 @@ export function FormationScreen() {
               HÀNG TRƯỚC
             </div>
             <div className="grid flex-1 grid-cols-2 gap-2.5">
-              {frontSlots.map(renderUnitTile)}
+              {slotMeta.filter((m) => m.row === 'FRONT').map(renderSlotTile)}
             </div>
           </div>
 
@@ -262,7 +295,7 @@ export function FormationScreen() {
               HÀNG SAU
             </div>
             <div className="grid flex-1 grid-cols-2 gap-2.5">
-              {backSlots.map(renderUnitTile)}
+              {slotMeta.filter((m) => m.row === 'BACK').map(renderSlotTile)}
             </div>
           </div>
         </div>
@@ -270,133 +303,74 @@ export function FormationScreen() {
 
       {/* Bottom Controls */}
       <div className="shrink-0 space-y-1.5">
-        <div className="rpg-hud-bar px-3 py-1.5 text-center text-[11px] font-semibold text-slate-200">
-          Chạm nhân vật để đổi vị trí hoặc thay thế
-        </div>
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => navigate('U15_COMPANIONS')}
-            className="rpg-btn-primary min-h-[44px] flex-1 px-3 text-xs uppercase tracking-wider"
+            data-tutorial-anchor="formation.save"
+            data-testid="formation-save-btn"
+            onClick={() => saveFormation(draft)}
+            className="rpg-btn-primary min-h-[44px] flex-1 px-3 text-xs font-extrabold uppercase tracking-wider"
           >
-            ĐỒNG HÀNH ({ownedIds.length}/9)
+            {inCoreFormation ? 'Lưu & chọn thẻ' : 'Lưu đội hình'}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('U15_COMPANIONS')}
+            className="rpg-btn-secondary min-h-[44px] px-3 text-xs font-bold"
+          >
+            Đồng hành ({ownedIds.length}/9)
           </button>
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
-            className="rpg-btn-secondary min-h-[44px] px-4 text-xs"
+            className="rpg-btn-secondary min-h-[44px] px-3 text-xs"
           >
-            Thông tin
+            ?
           </button>
         </div>
       </div>
 
-      {/* Slot Detail / Swap / Replace Bottom Sheet */}
+      {/* Slot Picker / Swap Bottom Sheet */}
       <GameBottomSheet
-        open={selectedSlotObj !== null}
+        open={activeSlot !== null}
         onClose={() => setActiveSlot(null)}
-        title={selectedSlotObj?.unitId === 'CH' ? 'Chỉ huy Võ đường' : selectedHero?.name ?? 'Vị trí đội hình'}
+        title={selectedSlotObj?.unitId === 'CH' ? 'Chỉ huy (Bắt buộc)' : selectedHero?.name ?? `Chọn võ sĩ cho Ô ${(activeSlot ?? 0) + 1}`}
       >
-        {selectedSlotObj && (
+        {activeSlot !== null && (
           <div className="space-y-3 text-xs">
-            {selectedSlotObj.unitId === 'CH' ? (
+            {selectedSlotObj?.unitId === 'CH' ? (
+              <div className="rounded-xl bg-slate-900/80 p-3 text-slate-200">
+                Chỉ huy luôn phải có mặt trong đội hình. Nếu Chỉ huy bị hạ, trận thường kết thúc.
+              </div>
+            ) : (
               <div className="space-y-2">
-                <div className="flex items-center gap-3 rounded-xl bg-slate-900/80 p-3">
-                  <img src={cmdImg} alt="Chỉ huy" className="h-16 w-16 rounded-xl bg-slate-950 object-contain" />
-                  <div>
-                    <div className="text-sm font-extrabold text-amber-300">Chỉ huy (Cố định)</div>
-                    <div className="text-slate-300">Cấp {profile.accountLevel} · Luôn ra trận ở Hàng trước để dẫn dắt đồng đội.</div>
-                  </div>
+                <div className="text-[11px] font-bold text-slate-300">Chọn võ sĩ đã sở hữu để đặt vào ô này:</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {ownedIds.map((hid) => {
+                    const hc = GAME_CATALOG.companions.companions.find((h) => h.id === hid);
+                    if (!hc) return null;
+                    const alreadyInSlot = draft.find((f) => f.unitId === hid)?.slot;
+                    return (
+                      <button
+                        key={hid}
+                        type="button"
+                        data-testid={`pick-hero-${hid}`}
+                        onClick={() => placeUnitInSlot(activeSlot, hid)}
+                        className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-2 text-left hover:border-amber-400"
+                      >
+                        <img src={`/character/${hc.assetDir}/character.png`} alt={hc.name} className="h-10 w-10 shrink-0 object-contain" />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-bold text-white">{hc.name}</div>
+                          <div className="text-[10px] text-amber-300">
+                            {alreadyInSlot !== undefined ? `Đang ở Ô ${alreadyInSlot + 1}` : ROLE_META[hc.role]?.label ?? hc.role}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSlot(null);
-                    navigate('U12_COMMANDER');
-                  }}
-                  className="rpg-btn-primary min-h-[44px] w-full text-xs"
-                >
-                  Xem Hồ sơ Chỉ huy
-                </button>
               </div>
-            ) : selectedHero ? (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 rounded-xl bg-slate-900/80 p-3">
-                  <img src={`/character/${selectedHero.assetDir}/character.png`} alt={selectedHero.name} className="h-16 w-16 rounded-xl bg-slate-950 object-contain" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-extrabold text-white">
-                      {selectedHero.name} · Lv.{ownedHeroes[selectedHero.id]?.level ?? 1}
-                    </div>
-                    <div className="text-[11px] font-bold text-amber-300">
-                      {ROLE_META[selectedHero.role]?.label ?? selectedHero.role} · {selectedSlotObj.row === 'FRONT' ? 'Hàng trước' : 'Hàng sau'}
-                    </div>
-                    <p className="mt-1 text-[11px] text-slate-300">
-                      {FRIENDLY_PASSIVE_BY_KEY[selectedHero.passiveKey] ?? selectedHero.passiveDesc}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Swap with another non-Commander slot */}
-                <div>
-                  <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-300">Đổi vị trí với</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {formation
-                      .filter((f) => f.unitId !== 'CH' && f.slot !== selectedSlotObj.slot)
-                      .map((f) => {
-                        const h = GAME_CATALOG.companions.companions.find((x) => x.id === f.unitId);
-                        return (
-                          <button
-                            key={f.slot}
-                            type="button"
-                            onClick={() => swapWithSlot(f.slot)}
-                            className="rpg-btn-secondary flex min-h-[44px] flex-col items-center justify-center p-1.5 text-[11px]"
-                          >
-                            <span className="truncate font-bold">{h?.name}</span>
-                            <span className="text-[10px] text-slate-400">{f.row === 'FRONT' ? 'Trước' : 'Sau'}</span>
-                          </button>
-                        );
-                      })}
-                  </div>
-                </div>
-
-                {/* Replace with another owned companion */}
-                <div>
-                  <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-300">Thay thế võ sĩ</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {ownedIds.map((hid) => {
-                      const h = GAME_CATALOG.companions.companions.find((x) => x.id === hid);
-                      if (!h) return null;
-                      const isCurrent = hid === selectedSlotObj.unitId;
-                      return (
-                        <button
-                          key={hid}
-                          type="button"
-                          disabled={isCurrent}
-                          onClick={() => {
-                            setFormationSlot(selectedSlotObj.slot, hid, selectedSlotObj.row);
-                            setActiveSlot(null);
-                          }}
-                          className={`flex min-h-[56px] flex-col items-center justify-center rounded-xl border p-1.5 ${
-                            isCurrent ? 'border-amber-400 bg-amber-500/20' : 'border-slate-700 bg-slate-900'
-                          }`}
-                        >
-                          <img src={`/character/${h.assetDir}/character.png`} alt={h.name} className="h-9 w-9 object-contain" />
-                          <span className="truncate text-[10px] font-bold text-slate-100">{h.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => upgradeCompanion(selectedHero.id)}
-                  className="rpg-btn-primary min-h-[44px] w-full text-xs"
-                >
-                  Nâng cấp {selectedHero.name}
-                </button>
-              </div>
-            ) : null}
+            )}
           </div>
         )}
       </GameBottomSheet>
@@ -414,7 +388,7 @@ export function FormationScreen() {
 }
 
 export function CompanionsScreen() {
-  const { ownedHeroes, wallet, profile, upgradeCompanion, recruitCompanion } = useGameStore();
+  const { ownedHeroes, wallet, profile, upgradeCompanion, recruitCompanion, completeJourneyDemo } = useGameStore();
   const [filter, setFilter] = useState<'ALL' | 'OWNED' | 'LOCKED'>('ALL');
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const ownedCount = Object.keys(ownedHeroes).length;
@@ -547,13 +521,28 @@ export function CompanionsScreen() {
               const upgradeCost = 140 + 60 * (detailOwned.level - 1);
               const atCap = detailOwned.level >= levelCap;
               const canUpgrade = !atCap && wallet.goldG >= upgradeCost;
+              const curStats = computeCompanionStatsV62(detailHero, detailOwned.level, 18000);
+              const nextStats = computeCompanionStatsV62(detailHero, Math.min(20, detailOwned.level + 1), 18000);
               return (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between rounded-xl bg-slate-900/90 px-3 py-2 text-[11px]">
-                    <span className="text-slate-300">
-                      {atCap ? `Đã đạt giới hạn Lv.${levelCap} (Vượt thêm ải để mở)` : `Nâng Lv.${detailOwned.level} → Lv.${detailOwned.level + 1}`}
-                    </span>
-                    <span className="font-extrabold text-amber-300">Số dư: {wallet.goldG} G</span>
+                  <div className="rounded-xl border border-slate-700 bg-slate-900/90 p-2.5 text-[11px]">
+                    <div className="flex items-center justify-between font-bold text-amber-200">
+                      <span>{atCap ? `Đã đạt giới hạn Lv.${levelCap}` : `Cấp ${detailOwned.level} → Cấp ${detailOwned.level + 1}`}</span>
+                      <span>Số dư: {wallet.goldG} G</span>
+                    </div>
+                    {!atCap && (
+                      <div className="mt-1.5 grid grid-cols-3 gap-1 text-center text-[10px]">
+                        <div className="rounded bg-slate-800 px-1 py-1 text-emerald-300">
+                          HP {curStats.hp} → {nextStats.hp} (+{nextStats.hp - curStats.hp})
+                        </div>
+                        <div className="rounded bg-slate-800 px-1 py-1 text-sky-300">
+                          DEF {curStats.def} → {nextStats.def}
+                        </div>
+                        <div className="rounded bg-slate-800 px-1 py-1 text-amber-300">
+                          SPD {curStats.spd} → {nextStats.spd}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -561,7 +550,14 @@ export function CompanionsScreen() {
                     onClick={() => upgradeCompanion(detailHero.id)}
                     className="rpg-btn-primary min-h-[46px] w-full text-xs disabled:opacity-45"
                   >
-                    {atCap ? `Đã đạt cấp tối đa (${levelCap})` : `Nâng cấp (${upgradeCost} G)`}
+                    {atCap ? `Đã đạt cấp tối đa (${levelCap})` : `Xác nhận nâng cấp (${upgradeCost} G)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => completeJourneyDemo('J06')}
+                    className="min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-800 text-[11px] font-semibold text-slate-200"
+                  >
+                    Tập thử miễn phí (0 G)
                   </button>
                 </div>
               );

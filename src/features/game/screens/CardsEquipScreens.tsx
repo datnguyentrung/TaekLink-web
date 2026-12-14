@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CARDS_BY_ID, GAME_CATALOG } from '../catalog';
 import { computeEquipmentRateBp } from '../combat/local-combat-engine';
 import { SubScreenHeader } from '../components/SubScreenHeader';
+import { buildSuggestedDeck, validateDeckV62 } from '../progression/deck-rules.v62';
 import { useGameStore } from '../state/useGameStore';
 import { CardInspectorSheet } from '../components/CardInspectorSheet';
 import { deckCardEffectLines, describeCardEffects } from '../catalog/card-effects';
@@ -288,24 +289,33 @@ export function CardsScreen() {
 }
 
 export function DeckBuilderScreen() {
-  const { decks, activeDeckIndex, ownedCards, saveDeck } = useGameStore();
+  const { decks, activeDeckIndex, ownedCards, profile, startVersion, guide, saveDeck } = useGameStore();
   const current = decks.find((d) => d.presetIndex === activeDeckIndex) ?? decks[0];
   const [selected, setSelected] = useState<string[]>(current.cardIds);
   const [savedMsg, setSavedMsg] = useState(false);
 
+  const check = validateDeckV62(selected, ownedCards, profile.highestStageCleared, startVersion === 'V60');
+  const rule = check.rule;
+  const inCoreDeck =
+    guide.coreState === 'ACTIVE' &&
+    (guide.coreStepId === 'F62.06' || guide.coreStepId === 'F62.07');
+
   const toggle = (id: string) => {
     setSavedMsg(false);
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < 12 ? [...prev, id] : prev));
+    setSelected((prev) =>
+      prev.includes(id)
+        ? prev.filter((x) => x !== id)
+        : prev.length < rule.maxCards
+          ? [...prev, id]
+          : prev,
+    );
   };
 
-  let tCount = 0;
-  let phCount = 0;
-  for (const id of selected) {
-    const c = CARDS_BY_ID.get(id);
-    if (c?.category === 'T') tCount++;
-    if (c?.category === 'P' || c?.category === 'H') phCount++;
-  }
-  const deckValid = selected.length === 12 && tCount >= 3 && phCount >= 2;
+  const applySuggested = () => {
+    setSavedMsg(false);
+    setSelected(buildSuggestedDeck(ownedCards, profile.highestStageCleared));
+  };
+
   const cardGroups = Object.entries(CATEGORY_LABELS).map(([category, label]) => ({
     category,
     label,
@@ -319,16 +329,33 @@ export function DeckBuilderScreen() {
       <SubScreenHeader
         title="Xây bộ bài"
         fallback="U18_CARDS"
-        rightSlot={<span className="text-xs font-bold text-amber-300">Đã chọn {selected.length}/12</span>}
+        rightSlot={<span className="text-xs font-bold text-amber-300">Đã chọn {selected.length}/{rule.maxCards}</span>}
       />
 
       <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 p-2 text-center text-[11px] font-bold">
-        <span className={selected.length === 12 ? 'text-emerald-300' : 'text-amber-300'}>Tổng: {selected.length}/12</span>
-        <span className={tCount >= 3 ? 'text-emerald-300' : 'text-rose-300'}>Tấn công: {tCount}/3+</span>
-        <span className={phCount >= 2 ? 'text-emerald-300' : 'text-rose-300'}>Thủ/Hồi: {phCount}/2+</span>
+        <span className={selected.length >= rule.minCards && selected.length <= rule.maxCards ? 'text-emerald-300' : 'text-amber-300'}>
+          Tổng: {selected.length}/{rule.maxCards}
+        </span>
+        <span className={check.tCount >= rule.minAttack ? 'text-emerald-300' : 'text-rose-300'}>
+          Tấn công: {check.tCount}/{rule.minAttack}+
+        </span>
+        <span className={check.phCount >= rule.minDefenseOrHeal ? 'text-emerald-300' : 'text-rose-300'}>
+          Thủ/Hồi: {check.phCount}/{rule.minDefenseOrHeal}+
+        </span>
       </div>
 
-      <div className="space-y-3 text-xs">
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="text-slate-300">Mốc hiện tại: <strong className="text-amber-200">{rule.label}</strong></span>
+        <button
+          type="button"
+          onClick={applySuggested}
+          className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 font-bold text-sky-200"
+        >
+          Dùng bộ gợi ý
+        </button>
+      </div>
+
+      <div className="space-y-3 text-xs" data-tutorial-anchor="deck.cards">
         {cardGroups.map((group) => (
           <section key={group.category} aria-label={group.label} data-deck-category={group.category}>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -383,13 +410,19 @@ export function DeckBuilderScreen() {
 
       <button
         type="button"
-        disabled={!deckValid}
+        disabled={!check.valid}
+        data-tutorial-anchor="deck.save"
+        data-testid="deck-save-btn"
         onClick={() => {
           if (saveDeck(activeDeckIndex, selected)) setSavedMsg(true);
         }}
         className="min-h-[48px] w-full rounded-xl bg-amber-500 font-bold text-slate-950 disabled:opacity-45"
       >
-        {deckValid ? `Lưu Bộ bài ${activeDeckIndex}` : 'Cần đủ 12 thẻ (≥3 Tấn công, ≥2 Thủ/Hồi)'}
+        {check.valid
+          ? inCoreDeck
+            ? 'Lưu & tới ải 1'
+            : `Lưu Bộ bài ${activeDeckIndex}`
+          : check.error ?? 'Chưa đủ điều kiện bộ bài'}
       </button>
       </div>
     </div>

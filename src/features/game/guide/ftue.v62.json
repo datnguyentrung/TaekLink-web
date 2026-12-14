@@ -1,0 +1,201 @@
+{
+  "version": "6.2.0",
+  "guideMajor": 62,
+  "coreSteps": [
+    {
+      "id": "F62.01",
+      "screenId": "U01_WELCOME",
+      "anchorKey": "welcome.start",
+      "mode": "LOCK_CHOICE",
+      "title": "Chào mừng Chỉ huy",
+      "tbot": "Bạn là Chỉ huy! Cùng TBot lập đội và thử một trận nhé.",
+      "subtext": "Bạn có thể chơi không cần camera.",
+      "primaryLabel": "Chơi không camera",
+      "secondaryLabel": "Bỏ qua hướng dẫn"
+    },
+    {
+      "id": "F62.02",
+      "screenId": "U01_WELCOME",
+      "anchorKey": "starter.gift",
+      "mode": "LOCK_ACTION",
+      "title": "Quà khởi đầu",
+      "tbot": "Quà của bạn: Thiết Sơn, Minh Phong, 3 kỹ năng, 500 xu, 100 thể lực và 2 mảnh thẻ.",
+      "primaryLabel": "Mở quà & lập đội"
+    },
+    {
+      "id": "F62.03",
+      "screenId": "U14_FORMATION",
+      "anchorKey": "formation.slot0",
+      "mode": "LOCK_ACTION",
+      "title": "Đặt Hộ vệ hàng trước",
+      "tbot": "Thiết Sơn chịu đòn tốt. Đặt bạn ấy vào hàng trước (Ô 1).",
+      "subtext": "Chạm Thiết Sơn rồi chạm Ô 1, hoặc chạm Ô 1 rồi chọn Thiết Sơn."
+    },
+    {
+      "id": "F62.04",
+      "screenId": "U14_FORMATION",
+      "anchorKey": "formation.slot1",
+      "mode": "LOCK_ACTION",
+      "title": "Đặt Minh Phong hàng trước",
+      "tbot": "Minh Phong thiên về tấn công. Đặt cạnh Thiết Sơn; Chỉ huy ở sau để an toàn hơn trước đòn đơn.",
+      "subtext": "Đòn diện rộng hoặc tập kích vẫn đánh được hàng sau."
+    },
+    {
+      "id": "F62.05",
+      "screenId": "U14_FORMATION",
+      "anchorKey": "formation.save",
+      "mode": "LOCK_ACTION",
+      "title": "Lưu đội hình",
+      "tbot": "Đội sẵn sàng. Nếu Chỉ huy bị hạ, bạn thường sẽ thua trận.",
+      "primaryLabel": "Lưu & chọn thẻ"
+    },
+    {
+      "id": "F62.06",
+      "screenId": "U20_DECK_BUILDER",
+      "anchorKey": "deck.cards",
+      "mode": "LOCK_CHOICE",
+      "title": "Chọn 3 kỹ năng đầu tiên",
+      "tbot": "Chọn 3 kỹ năng: Đá trước để đánh, Thủ thế tạo khiên, Hồi sức hồi HP cho người dùng."
+    },
+    {
+      "id": "F62.07",
+      "screenId": "U20_DECK_BUILDER",
+      "anchorKey": "deck.save",
+      "mode": "LOCK_ACTION",
+      "title": "Lưu bộ bài",
+      "tbot": "Thẻ không mất khi dùng. Lưu bộ bài để bắt đầu.",
+      "primaryLabel": "Lưu & tới ải 1"
+    },
+    {
+      "id": "F62.08",
+      "screenId": "U27_BATTLE_PREP",
+      "anchorKey": "battlePrep.start",
+      "mode": "LOCK_ACTION",
+      "title": "Vào ải 1 · Mầm Gió",
+      "tbot": "Mầm Gió là trận đầu. Cần 10 thể lực; thể lực sẽ tự hồi.",
+      "primaryLabel": "Bắt đầu"
+    },
+    {
+      "id": "F62.09",
+      "screenId": "U28_BATTLE",
+      "anchorKey": "battle.hand.C01",
+      "mode": "LOCK_CHOICE",
+      "title": "Chọn thẻ & võ sĩ",
+      "tbot": "Mỗi vòng có 3 NL. Chọn Đá trước (1 NL), rồi chọn Chỉ huy ra đòn."
+    },
+    {
+      "id": "F62.10",
+      "screenId": "U28_BATTLE",
+      "anchorKey": "battle.endTurn",
+      "mode": "LOCK_ACTION",
+      "title": "Kết thúc lượt",
+      "tbot": "Võ sĩ không dùng thẻ vẫn đánh thường. Kết thúc lượt để xem cả đội hành động!"
+    },
+    {
+      "id": "F62.11",
+      "screenId": "U33_VICTORY",
+      "anchorKey": "battle.result",
+      "mode": "LOCK_ACTION",
+      "title": "Chiến thắng đầu tiên!",
+      "tbot": "Chiến thắng đầu tiên! Bạn đã nhận Thanh Vân và Đá vòng cầu."
+    },
+    {
+      "id": "F62.12",
+      "screenId": "U33_VICTORY",
+      "anchorKey": "result.quickSetup",
+      "mode": "LOCK_CHOICE",
+      "title": "Nâng cấp bộ bài lên 4 thẻ",
+      "tbot": "Thanh Vân hồi máu cuối vòng. Có thể đặt ở hàng sau. Hãy thêm Đá vòng cầu để bộ bài đủ 4 thẻ."
+    },
+    {
+      "id": "F62.13",
+      "screenId": "U04_HUB",
+      "anchorKey": "home.free",
+      "mode": "SOFT_HINT",
+      "title": "Sẵn sàng tự chơi!",
+      "tbot": "Bạn đã sẵn sàng tự chơi! Tiếp tục vượt ải hoặc khám phá Hành trình tân thủ khi muốn."
+    }
+  ],
+  "journeyModules": [
+    {
+      "id": "J01",
+      "title": "Thành lập đội hình",
+      "desc": "Đưa võ sĩ vào đội",
+      "ctaLabel": "Xếp đội",
+      "screenId": "U14_FORMATION",
+      "demoAvailable": false
+    },
+    {
+      "id": "J02",
+      "title": "Chiến thắng đầu tiên",
+      "desc": "Vượt ải Mầm Gió",
+      "ctaLabel": "Vượt ải",
+      "screenId": "U27_BATTLE_PREP",
+      "demoAvailable": false
+    },
+    {
+      "id": "J03",
+      "title": "Thử sức kiến thức",
+      "desc": "Hoàn thành một nhiệm vụ quiz",
+      "ctaLabel": "Làm thử",
+      "screenId": "U05_MISSIONS",
+      "demoAvailable": true
+    },
+    {
+      "id": "J04",
+      "title": "Khám phá cửa hàng",
+      "desc": "Tìm cách nhận thẻ mới (Đấm thẳng 120 G)",
+      "ctaLabel": "Xem cửa hàng",
+      "screenId": "U35_SHOP",
+      "demoAvailable": true
+    },
+    {
+      "id": "J05",
+      "title": "Rèn luyện kỹ năng",
+      "desc": "Xem thẻ mạnh hơn khi nâng cấp",
+      "ctaLabel": "Nâng thẻ",
+      "screenId": "U18_CARDS",
+      "demoAvailable": true
+    },
+    {
+      "id": "J06",
+      "title": "Đội hình mạnh hơn",
+      "desc": "Tìm hiểu cách nâng đồng hành",
+      "ctaLabel": "Nâng đồng hành",
+      "screenId": "U15_COMPANIONS",
+      "demoAvailable": true
+    }
+  ],
+  "trainingLabs": [
+    {
+      "id": "LAB-SHIELD",
+      "title": "Thực hành Tạo khiên (C04)",
+      "desc": "Dùng Thủ thế cho Thiết Sơn trước đòn 150 ATK để hấp thụ sát thương."
+    },
+    {
+      "id": "LAB-HEAL",
+      "title": "Thực hành Hồi sức (C05)",
+      "desc": "Hồi 130 HP cho Chỉ huy đang bị thương (430/650 HP)."
+    },
+    {
+      "id": "LAB-BUFF",
+      "title": "Thực hành Phối hợp Tập trung (C09)",
+      "desc": "Thanh Vân dùng Tập trung lên Chỉ huy, rồi Chỉ huy tung Đá trước."
+    },
+    {
+      "id": "LAB-TAUNT",
+      "title": "Thực hành Khiêu khích (C11)",
+      "desc": "Thiết Sơn dùng Đỡ thấp ở hàng trước để kéo đòn đang nhắm Chỉ huy."
+    },
+    {
+      "id": "LAB-INTENT",
+      "title": "Đọc ý định & Phòng thủ đúng vòng",
+      "desc": "Đối thủ ra đòn mạnh 2.2× ATK; chọn khiên hoặc giảm sát thương."
+    },
+    {
+      "id": "LAB-UPGRADE",
+      "title": "So sánh thẻ Cấp 2 (Đá trước Lv2)",
+      "desc": "Thử Đá trước Lv2 (129.6% ATK) gây 155 sát thương lên hình nhân DEF 50."
+    }
+  ]
+}

@@ -2,6 +2,16 @@
   "version": "6.0.0",
   "skus": [
     {
+      "sku": "STARTER_C03",
+      "name": "Thẻ Đấm thẳng (C03)",
+      "desc": "Thẻ tấn công 115% ATK, bỏ qua 10% DEF",
+      "costG": 120,
+      "costJ": 0,
+      "limit": "ONCE",
+      "unlockStage": 1,
+      "cardId": "C03"
+    },
+    {
       "sku": "S01",
       "name": "Rương đồng",
       "desc": "10 mảnh thẻ",
