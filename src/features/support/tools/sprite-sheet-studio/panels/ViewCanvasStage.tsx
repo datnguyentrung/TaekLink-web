@@ -574,7 +574,10 @@ export function ViewCanvasStage() {
                 ctx.scale(-1, 1);
               }
               ctx.imageSmoothingEnabled = finalScale < 1;
-              ctx.drawImage(frameCanvas, -drawW / 2, -drawH, drawW, drawH);
+              // In Isometric, auto-offset down by half the cut cell height so the sprite is centered on (charSx, charSy);
+              // in Platformer, keep bottom-aligned (-drawH) so feet rest on the ground/platforms.
+              const anchorOffsetY = cfg.viewType === 'ISOMETRIC' ? -drawH / 2 : -drawH;
+              ctx.drawImage(frameCanvas, -drawW / 2, anchorOffsetY, drawW, drawH);
               ctx.restore();
             } else {
               // Fallback placeholder avatar so users can still test Platformer/Isometric movement

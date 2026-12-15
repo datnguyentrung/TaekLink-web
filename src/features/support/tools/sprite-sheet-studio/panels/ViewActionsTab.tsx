@@ -109,10 +109,10 @@ export function ViewActionsTab() {
       { moveSpeedPxPerSec: number; loopMode: LoopMode; fps: number }
     > = {
       IDLE: { moveSpeedPxPerSec: 0, loopMode: 'INFINITE', fps: 8 },
-      WALK: { moveSpeedPxPerSec: 180, loopMode: 'INFINITE', fps: 12 },
-      RUN: { moveSpeedPxPerSec: 320, loopMode: 'INFINITE', fps: 16 },
-      JUMP: { moveSpeedPxPerSec: 180, loopMode: 'ONCE', fps: 12 },
-      FALL: { moveSpeedPxPerSec: 180, loopMode: 'INFINITE', fps: 10 },
+      WALK: { moveSpeedPxPerSec: 500, loopMode: 'INFINITE', fps: 12 },
+      RUN: { moveSpeedPxPerSec: 800, loopMode: 'INFINITE', fps: 16 },
+      JUMP: { moveSpeedPxPerSec: 500, loopMode: 'ONCE', fps: 12 },
+      FALL: { moveSpeedPxPerSec: 500, loopMode: 'INFINITE', fps: 10 },
       ATTACK: { moveSpeedPxPerSec: 0, loopMode: 'ONCE', fps: 14 },
       CUSTOM: { moveSpeedPxPerSec: 0, loopMode: 'ONCE', fps: 12 },
     };
@@ -627,18 +627,37 @@ export function ViewActionsTab() {
         <div className={styles.fieldRow}>
           <label className={styles.field}>
             Scale ({(activeSequence.scale ?? 1).toFixed(2)}x)
-            <input
-              type="range"
-              min={0.25}
-              max={3}
-              step={0.05}
-              value={activeSequence.scale ?? 1}
-              onChange={(e) =>
-                updateSequence(activeSequence.id, {
-                  scale: Number(e.target.value),
-                })
-              }
-            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="range"
+                style={{ flex: 1, minWidth: 0 }}
+                min={0.1}
+                max={5}
+                step={0.05}
+                value={Math.min(5, Math.max(0.1, activeSequence.scale ?? 1))}
+                onChange={(e) =>
+                  updateSequence(activeSequence.id, {
+                    scale: Number(e.target.value),
+                  })
+                }
+              />
+              <input
+                type="number"
+                className={styles.inputSm}
+                style={{ width: 64, flexShrink: 0 }}
+                min={0.05}
+                max={10}
+                step={0.05}
+                value={activeSequence.scale ?? 1}
+                onChange={(e) => {
+                  const raw = Number(e.target.value);
+                  if (!Number.isFinite(raw)) return;
+                  updateSequence(activeSequence.id, {
+                    scale: Math.max(0.05, Math.min(10, raw)),
+                  });
+                }}
+              />
+            </div>
           </label>
 
           <label
