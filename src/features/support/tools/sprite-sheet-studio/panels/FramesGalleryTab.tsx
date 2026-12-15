@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Film, FolderPlus, Layers, Search, Tag } from 'lucide-react';
+import { Download, Film, FolderPlus, Layers, Plus, Search, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -42,6 +42,7 @@ export function FramesGalleryTab() {
   const applyBatchRename = useSpriteStudioStore((s) => s.applyBatchRename);
   const applyMasterAtlas9x9Preset = useSpriteStudioStore((s) => s.applyMasterAtlas9x9Preset);
   const addFramesToSequence = useSpriteStudioStore((s) => s.addFramesToSequence);
+  const insertFrameToSequenceAt = useSpriteStudioStore((s) => s.insertFrameToSequenceAt);
 
   const frameIssuesMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -366,6 +367,12 @@ export function FramesGalleryTab() {
           return (
             <div
               key={frame.id}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('application/x-sprite-frame-id', frame.id);
+                e.dataTransfer.setData('text/plain', frame.id);
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
               className={`${styles.frameCard} ${isSelected ? styles.selected : ''}`}
               onClick={(e) =>
                 selectFrame(
@@ -429,23 +436,43 @@ export function FramesGalleryTab() {
                 >
                   {frame.displayName}
                 </span>
-                <button
-                  type="button"
-                  title="Download PNG"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleDownloadSingle(frame.id);
-                  }}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--text-secondary)',
-                    cursor: 'pointer',
-                    padding: 2,
-                  }}
-                >
-                  <Download size={12} />
-                </button>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    title={`Thêm vào Action (${activeSequence?.name ?? 'Action'})`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      insertFrameToSequenceAt(activeSequenceId, frame.id);
+                      toast.success(`Đã thêm ${frame.displayName} vào ${activeSequence?.name ?? 'Action'}.`);
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--brand-teal)',
+                      cursor: 'pointer',
+                      padding: 2,
+                    }}
+                  >
+                    <Plus size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    title="Download PNG"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleDownloadSingle(frame.id);
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      padding: 2,
+                    }}
+                  >
+                    <Download size={12} />
+                  </button>
+                </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--text-muted)' }}>

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Gamepad2,
+  Grid2x2,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -9,6 +11,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { useSpriteStudioStore } from '../state/useSpriteStudioStore';
 import type { CutRegion, StudioPreviewBg } from '../types/studio.types';
+import { ViewCanvasStage } from './ViewCanvasStage';
 import styles from '../styles/studio.module.scss';
 
 export function PreviewCanvasPanel() {
@@ -33,9 +36,11 @@ export function PreviewCanvasPanel() {
   const cutCollisions = useSpriteStudioStore((s) => s.cutCollisions);
   const selectedRegionId = useSpriteStudioStore((s) => s.selectedRegionId);
   const previewSettings = useSpriteStudioStore((s) => s.previewSettings);
+  const canvasMode = useSpriteStudioStore((s) => s.canvasMode);
 
   const getActiveCutRegions = useSpriteStudioStore((s) => s.getActiveCutRegions);
   const updatePreviewSettings = useSpriteStudioStore((s) => s.updatePreviewSettings);
+  const setCanvasMode = useSpriteStudioStore((s) => s.setCanvasMode);
   const setCutLinePosition = useSpriteStudioStore((s) => s.setCutLinePosition);
   const addManualRegion = useSpriteStudioStore((s) => s.addManualRegion);
   const setSelectedRegionId = useSpriteStudioStore((s) => s.setSelectedRegionId);
@@ -84,6 +89,7 @@ export function PreviewCanvasPanel() {
 
   // Render preview canvas
   useEffect(() => {
+    if (canvasMode !== 'SLICING') return;
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
@@ -291,6 +297,7 @@ export function PreviewCanvasPanel() {
     previewSettings,
     dragState,
     getActiveCutRegions,
+    canvasMode,
   ]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -414,87 +421,120 @@ export function PreviewCanvasPanel() {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div className={styles.previewToolbar}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => updatePreviewSettings({ zoom: Math.max(0.1, previewSettings.zoom - 0.2) })}
-            aria-label="Zoom out"
-          >
-            <ZoomOut size={14} />
-          </Button>
-          <span style={{ fontSize: 11.5, fontFamily: 'var(--font-mono)', minWidth: 42, textAlign: 'center' }}>
-            {Math.round(previewSettings.zoom * 100)}%
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => updatePreviewSettings({ zoom: Math.min(8, previewSettings.zoom + 0.2) })}
-            aria-label="Zoom in"
-          >
-            <ZoomIn size={14} />
-          </Button>
-          <Button variant="ghost" size="sm" onClick={fitToScreen}>
-            Vừa khung
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => updatePreviewSettings({ zoom: 1, panX: 0, panY: 0 })}
-            aria-label="Reset zoom"
-          >
-            <RotateCcw size={13} />
-          </Button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <div className={styles.modeToggleGroup} role="tablist" aria-label="Chế độ Canvas">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={canvasMode === 'SLICING'}
+              className={`${styles.modeToggleBtn} ${canvasMode === 'SLICING' ? styles.active : ''}`}
+              onClick={() => setCanvasMode('SLICING')}
+              data-testid="canvas-mode-slicing-btn"
+            >
+              <Grid2x2 size={12} />
+              Cắt ảnh
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={canvasMode === 'VIEW'}
+              className={`${styles.modeToggleBtn} ${canvasMode === 'VIEW' ? styles.active : ''}`}
+              onClick={() => setCanvasMode('VIEW')}
+              data-testid="canvas-mode-view-btn"
+            >
+              <Gamepad2 size={12} />
+              Chế độ View
+            </button>
+          </div>
+
+          {canvasMode === 'SLICING' ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => updatePreviewSettings({ zoom: Math.max(0.1, previewSettings.zoom - 0.2) })}
+                aria-label="Zoom out"
+              >
+                <ZoomOut size={14} />
+              </Button>
+              <span style={{ fontSize: 11.5, fontFamily: 'var(--font-mono)', minWidth: 42, textAlign: 'center' }}>
+                {Math.round(previewSettings.zoom * 100)}%
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => updatePreviewSettings({ zoom: Math.min(8, previewSettings.zoom + 0.2) })}
+                aria-label="Zoom in"
+              >
+                <ZoomIn size={14} />
+              </Button>
+              <Button variant="ghost" size="sm" onClick={fitToScreen}>
+                Vừa khung
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => updatePreviewSettings({ zoom: 1, panX: 0, panY: 0 })}
+                aria-label="Reset zoom"
+              >
+                <RotateCcw size={13} />
+              </Button>
+            </div>
+          ) : null}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-          <select
-            className={styles.selectSm}
-            style={{ width: 94 }}
-            value={previewSettings.background}
-            onChange={(e) =>
-              updatePreviewSettings({ background: e.target.value as StudioPreviewBg })
-            }
-            aria-label="Preview background"
-          >
-            <option value="CHECKERBOARD">Caro</option>
-            <option value="WHITE">Trắng</option>
-            <option value="BLACK">Đen</option>
-            <option value="CUSTOM">Tùy chọn</option>
-          </select>
+          {canvasMode === 'SLICING' ? (
+            <>
+              <select
+                className={styles.selectSm}
+                style={{ width: 94 }}
+                value={previewSettings.background}
+                onChange={(e) =>
+                  updatePreviewSettings({ background: e.target.value as StudioPreviewBg })
+                }
+                aria-label="Preview background"
+              >
+                <option value="CHECKERBOARD">Caro</option>
+                <option value="WHITE">Trắng</option>
+                <option value="BLACK">Đen</option>
+                <option value="CUSTOM">Tùy chọn</option>
+              </select>
 
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}>
-            <input
-              type="checkbox"
-              checked={previewSettings.showGrid}
-              onChange={(e) => updatePreviewSettings({ showGrid: e.target.checked })}
-            />
-            Lưới
-          </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
-            <input
-              type="checkbox"
-              checked={previewSettings.showCellIds}
-              onChange={(e) => updatePreviewSettings({ showCellIds: e.target.checked })}
-            />
-            IDs
-          </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
-            <input
-              type="checkbox"
-              checked={previewSettings.showBoundingBox}
-              onChange={(e) => updatePreviewSettings({ showBoundingBox: e.target.checked })}
-            />
-            BBox
-          </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
-            <input
-              type="checkbox"
-              checked={previewSettings.showAlphaMask}
-              onChange={(e) => updatePreviewSettings({ showAlphaMask: e.target.checked })}
-            />
-            Alpha
-          </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}>
+                <input
+                  type="checkbox"
+                  checked={previewSettings.showGrid}
+                  onChange={(e) => updatePreviewSettings({ showGrid: e.target.checked })}
+                />
+                Lưới
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
+                <input
+                  type="checkbox"
+                  checked={previewSettings.showCellIds}
+                  onChange={(e) => updatePreviewSettings({ showCellIds: e.target.checked })}
+                />
+                IDs
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
+                <input
+                  type="checkbox"
+                  checked={previewSettings.showBoundingBox}
+                  onChange={(e) => updatePreviewSettings({ showBoundingBox: e.target.checked })}
+                />
+                BBox
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
+                <input
+                  type="checkbox"
+                  checked={previewSettings.showAlphaMask}
+                  onChange={(e) => updatePreviewSettings({ showAlphaMask: e.target.checked })}
+                />
+                Alpha
+              </label>
+            </>
+          ) : null}
 
           <Button
             variant="ghost"
@@ -510,18 +550,22 @@ export function PreviewCanvasPanel() {
       <div
         ref={containerRef}
         className={`${styles.canvasViewport} ${
-          previewSettings.background === 'CHECKERBOARD' ? styles.checkerboard : ''
+          canvasMode === 'SLICING' && previewSettings.background === 'CHECKERBOARD'
+            ? styles.checkerboard
+            : ''
         }`}
-        style={bgStyle}
+        style={canvasMode === 'SLICING' ? bgStyle : undefined}
         onWheel={(e) => {
-          if (!sourceImage) return;
+          if (canvasMode !== 'SLICING' || !sourceImage) return;
           const factor = e.deltaY < 0 ? 1.1 : 0.9;
           updatePreviewSettings({
             zoom: Math.max(0.05, Math.min(10, previewSettings.zoom * factor)),
           });
         }}
       >
-        {!sourceImage ? (
+        {canvasMode === 'VIEW' ? (
+          <ViewCanvasStage />
+        ) : !sourceImage ? (
           <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)' }}>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
               Nhập ảnh spritesheet để bắt đầu

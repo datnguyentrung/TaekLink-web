@@ -16,6 +16,7 @@ import { FrameEditorTab } from '../panels/FrameEditorTab';
 import { FramesGalleryTab } from '../panels/FramesGalleryTab';
 import { PreviewCanvasPanel } from '../panels/PreviewCanvasPanel';
 import { QualityTab } from '../panels/QualityTab';
+import { ViewActionsTab } from '../panels/ViewActionsTab';
 import { useSpriteStudioStore } from '../state/useSpriteStudioStore';
 import type { RightPanelTab } from '../types/studio.types';
 import { studioWorkerClient } from '../workers/studio-worker-client';
@@ -40,6 +41,7 @@ export default function SpriteSheetStudioPage() {
 
   const setRightPanelOpen = useSpriteStudioStore((s) => s.setRightPanelOpen);
   const setActiveRightTab = useSpriteStudioStore((s) => s.setActiveRightTab);
+  const setCanvasMode = useSpriteStudioStore((s) => s.setCanvasMode);
   const undo = useSpriteStudioStore((s) => s.undo);
   const redo = useSpriteStudioStore((s) => s.redo);
   const resetWorkspace = useSpriteStudioStore((s) => s.resetWorkspace);
@@ -192,6 +194,7 @@ export default function SpriteSheetStudioPage() {
                     ['FRAMES', `Frame (${frames.length})`],
                     ['EDITOR', 'Chỉnh sửa'],
                     ['ANIMATIONS', 'Hoạt ảnh'],
+                    ['VIEW', 'Chế độ View'],
                     ['QUALITY', `Chất lượng (${errorCount + warningCount})`],
                     ['EXPORT', 'Xuất file'],
                   ] as Array<[RightPanelTab, string]>
@@ -202,7 +205,12 @@ export default function SpriteSheetStudioPage() {
                     role="tab"
                     aria-selected={activeRightTab === tab}
                     className={`${styles.tabBtn} ${activeRightTab === tab ? styles.active : ''}`}
-                    onClick={() => setActiveRightTab(tab)}
+                    onClick={() => {
+                      setActiveRightTab(tab);
+                      if (tab === 'VIEW') {
+                        setCanvasMode('VIEW');
+                      }
+                    }}
                     data-testid={`right-tab-${tab}`}
                   >
                     {label}
@@ -214,6 +222,7 @@ export default function SpriteSheetStudioPage() {
                 {activeRightTab === 'FRAMES' ? <FramesGalleryTab /> : null}
                 {activeRightTab === 'EDITOR' ? <FrameEditorTab /> : null}
                 {activeRightTab === 'ANIMATIONS' ? <AnimationsTab /> : null}
+                {activeRightTab === 'VIEW' ? <ViewActionsTab /> : null}
                 {activeRightTab === 'QUALITY' ? <QualityTab /> : null}
                 {activeRightTab === 'EXPORT' ? <ExportTab /> : null}
               </div>

@@ -11,6 +11,8 @@ import type {
   GridSliceConfig,
   OutputFrameConfig,
   PreviewSettings,
+  ViewEnvironmentConfig,
+  ViewPlatformBlock,
 } from '../types/studio.types';
 
 export const ATLAS_SCHEMA_VERSION = '1.0.0';
@@ -179,4 +181,23 @@ export const DEFAULT_EXPORT_CONFIG: ExportConfig = {
   includeAtlasInZip: true,
   includeManifestInZip: true,
   includeQualityReportInZip: true,
+};
+
+export const DEFAULT_VIEW_PLATFORMS: ViewPlatformBlock[] = [
+  { id: 'plat_1', x: -240, y: 72, width: 150, height: 18 },
+  { id: 'plat_2', x: 110, y: 82, width: 170, height: 18 },
+  { id: 'plat_3', x: -55, y: 148, width: 140, height: 18 },
+];
+
+export const DEFAULT_VIEW_CONFIG: ViewEnvironmentConfig = {
+  viewType: 'PLATFORMER',
+  showGrid: true,
+  showShadow: true,
+  showPath: true,
+  cameraFollow: false,
+  zoom: 1,
+  gravity: 1100,
+  jumpVelocity: 460,
+  isometricDirectionMode: 'FLIP_X',
+  platforms: DEFAULT_VIEW_PLATFORMS.map((p) => ({ ...p })),
 };

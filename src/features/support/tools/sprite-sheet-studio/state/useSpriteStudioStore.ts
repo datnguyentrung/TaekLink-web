@@ -11,6 +11,8 @@ import {
   DEFAULT_GRID_CONFIG,
   DEFAULT_OUTPUT_CONFIG,
   DEFAULT_PREVIEW_SETTINGS,
+  DEFAULT_VIEW_CONFIG,
+  DEFAULT_VIEW_PLATFORMS,
 } from '../constants/studio.constants';
 import {
   buildGridRegions,
@@ -32,6 +34,7 @@ import type {
   AtlasConfig,
   AutoDetectConfig,
   BackgroundRemovalConfig,
+  CanvasWorkspaceMode,
   CutLineCollision,
   CutRegion,
   ExportConfig,
@@ -47,6 +50,8 @@ import type {
   SliceMode,
   SmartCutSuggestion,
   SourceImageMeta,
+  ViewEnvironmentConfig,
+  ViewPlatformBlock,
 } from '../types/studio.types';
 
 interface HistorySnapshot {
@@ -107,6 +112,8 @@ export interface SpriteStudioState {
   motionTestState: 'IDLE' | 'WALK' | 'RUN' | 'JUMP';
 
   // UI & Preview
+  canvasMode: CanvasWorkspaceMode;
+  viewConfig: ViewEnvironmentConfig;
   previewSettings: PreviewSettings;
   rightPanelOpen: boolean;
   activeRightTab: RightPanelTab;
@@ -148,6 +155,11 @@ export interface SpriteStudioState {
   setGeneratedFrames: (frames: GeneratedFrame[]) => void;
   setRightPanelOpen: (open: boolean) => void;
   setActiveRightTab: (tab: RightPanelTab) => void;
+  setCanvasMode: (mode: CanvasWorkspaceMode) => void;
+  updateViewConfig: (patch: Partial<ViewEnvironmentConfig>) => void;
+  addViewPlatform: (platform: Omit<ViewPlatformBlock, 'id'>) => void;
+  removeViewPlatform: (id: string) => void;
+  resetViewPlatforms: () => void;
   updatePreviewSettings: (patch: Partial<PreviewSettings>) => void;
 
   // Selection & Frame editing
@@ -177,13 +189,31 @@ export interface SpriteStudioState {
   refreshThumbnailsAndQuality: () => void;
 
   // Sequences
-  createSequence: (name: string) => void;
+  createSequence: (
+    name: string,
+    options?: Partial<
+      Pick<
+        AnimationSequence,
+        | 'actionRole'
+        | 'moveSpeedPxPerSec'
+        | 'loopMode'
+        | 'direction'
+        | 'fps'
+        | 'easing'
+        | 'flipX'
+        | 'scale'
+        | 'offsetX'
+        | 'offsetY'
+      >
+    >,
+  ) => void;
   renameSequence: (seqId: string, name: string) => void;
   duplicateSequence: (seqId: string) => void;
   deleteSequence: (seqId: string) => void;
   setActiveSequenceId: (seqId: string) => void;
   updateSequence: (seqId: string, patch: Partial<AnimationSequence>) => void;
   addFramesToSequence: (seqId: string, frameIds: string[]) => void;
+  insertFrameToSequenceAt: (seqId: string, frameId: string, insertIndex?: number) => void;
   addGroupToSequence: (seqId: string, groupId: string) => void;
   updateTimelineItemDuration: (seqId: string, itemId: string, durationMs: number) => void;
   duplicateTimelineItem: (seqId: string, itemId: string) => void;
@@ -223,6 +253,20 @@ function releaseSourceResources(source: SourceImageMeta | null): void {
   if (source.bitmap) source.bitmap.close();
 }
 
+let uniqueIdCounter = 0;
+
+function createUniqueId(prefix: string): string {
+  uniqueIdCounter += 1;
+  return `${prefix}_${Date.now().toString(36)}_${uniqueIdCounter.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function createDefaultViewConfig(): ViewEnvironmentConfig {
+  return {
+    ...DEFAULT_VIEW_CONFIG,
+    platforms: DEFAULT_VIEW_PLATFORMS.map((p) => ({ ...p })),
+  };
+}
+
 function createDefaultSequence(): AnimationSequence {
   return {
     id: 'seq_default',
@@ -232,6 +276,14 @@ function createDefaultSequence(): AnimationSequence {
     loopMode: 'INFINITE',
     loopCount: 1,
     items: [],
+    actionRole: 'IDLE',
+    moveSpeedPxPerSec: 0,
+    flipX: false,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    easing: 'LINEAR',
+    direction: 'DEFAULT',
   };
 }
 
@@ -275,6 +327,8 @@ function createInitialState() {
     currentTimeMs: 0,
     motionTestEnabled: false,
     motionTestState: 'IDLE' as const,
+    canvasMode: 'SLICING' as CanvasWorkspaceMode,
+    viewConfig: createDefaultViewConfig(),
     previewSettings: { ...DEFAULT_PREVIEW_SETTINGS },
     rightPanelOpen: false,
     activeRightTab: 'FRAMES' as RightPanelTab,
@@ -727,7 +781,56 @@ export const useSpriteStudioStore = create<SpriteStudioState>((set, get) => ({
   },
 
   setRightPanelOpen: (open) => set({ rightPanelOpen: open }),
-  setActiveRightTab: (tab) => set({ activeRightTab: tab }),
+  setActiveRightTab: (tab) =>
+    set((s) => ({
+      activeRightTab: tab,
+      canvasMode: tab === 'VIEW' ? 'VIEW' : s.canvasMode,
+    })),
+  setCanvasMode: (canvasMode) => set({ canvasMode }),
+  updateViewConfig: (patch) =>
+    set((s) => {
+      const next: ViewEnvironmentConfig = { ...s.viewConfig, ...patch };
+      if (patch.zoom !== undefined) {
+        next.zoom = Math.max(0.25, Math.min(4, patch.zoom));
+      }
+      if (patch.gravity !== undefined) {
+        next.gravity = Math.max(100, Math.min(4000, patch.gravity));
+      }
+      if (patch.jumpVelocity !== undefined) {
+        next.jumpVelocity = Math.max(50, Math.min(2000, patch.jumpVelocity));
+      }
+      return { viewConfig: next };
+    }),
+  addViewPlatform: (platform) =>
+    set((s) => {
+      const nextPlatform: ViewPlatformBlock = {
+        ...platform,
+        id: createUniqueId('plat'),
+        y: Math.max(0, platform.y),
+        width: Math.max(24, platform.width),
+        height: Math.max(8, platform.height),
+      };
+      return {
+        viewConfig: {
+          ...s.viewConfig,
+          platforms: [...s.viewConfig.platforms, nextPlatform],
+        },
+      };
+    }),
+  removeViewPlatform: (id) =>
+    set((s) => ({
+      viewConfig: {
+        ...s.viewConfig,
+        platforms: s.viewConfig.platforms.filter((p) => p.id !== id),
+      },
+    })),
+  resetViewPlatforms: () =>
+    set((s) => ({
+      viewConfig: {
+        ...s.viewConfig,
+        platforms: DEFAULT_VIEW_PLATFORMS.map((p) => ({ ...p })),
+      },
+    })),
   updatePreviewSettings: (patch) =>
     set((s) => ({ previewSettings: { ...s.previewSettings, ...patch } })),
 
@@ -957,18 +1060,26 @@ export const useSpriteStudioStore = create<SpriteStudioState>((set, get) => ({
     set({ qualityFindings: findings });
   },
 
-  createSequence: (name) => {
+  createSequence: (name, options) => {
     const state = get();
     const hist = pushHistory(state);
-    const id = `seq_${Date.now().toString(36)}`;
+    const id = createUniqueId('seq');
     const nextSeq: AnimationSequence = {
       id,
       name: name.trim() || `Animation ${state.sequences.length + 1}`,
-      fps: 12,
+      fps: options?.fps ?? 12,
       playbackMode: 'FORWARD',
-      loopMode: 'INFINITE',
+      loopMode: options?.loopMode ?? 'INFINITE',
       loopCount: 1,
       items: [],
+      actionRole: options?.actionRole ?? 'CUSTOM',
+      moveSpeedPxPerSec: options?.moveSpeedPxPerSec ?? 180,
+      flipX: options?.flipX ?? false,
+      scale: options?.scale ?? 1,
+      offsetX: options?.offsetX ?? 0,
+      offsetY: options?.offsetY ?? 0,
+      easing: options?.easing ?? 'LINEAR',
+      direction: options?.direction ?? 'DEFAULT',
     };
     set({
       ...hist,
@@ -1036,18 +1147,45 @@ export const useSpriteStudioStore = create<SpriteStudioState>((set, get) => ({
     if (frameIds.length === 0) return;
     const state = get();
     const hist = pushHistory(state);
-    const now = Date.now().toString(36);
     set({
       ...hist,
       sequences: state.sequences.map((seq) => {
         if (seq.id !== seqId) return seq;
         const defaultDur = Math.round(1000 / Math.max(1, seq.fps));
-        const newItems = frameIds.map((frameId, idx) => ({
-          id: `tl_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        const newItems = frameIds.map((frameId) => ({
+          id: createUniqueId('tl'),
           frameId,
           durationMs: defaultDur,
         }));
         return { ...seq, items: [...seq.items, ...newItems] };
+      }),
+      hasUnsavedChanges: true,
+    });
+  },
+
+  insertFrameToSequenceAt: (seqId, frameId, insertIndex) => {
+    const state = get();
+    const exists = state.sequences.some((s) => s.id === seqId);
+    if (!exists) return;
+    const hist = pushHistory(state);
+    set({
+      ...hist,
+      sequences: state.sequences.map((seq) => {
+        if (seq.id !== seqId) return seq;
+        const defaultDur = Math.round(1000 / Math.max(1, seq.fps));
+        const newItem = {
+          id: createUniqueId('tl'),
+          frameId,
+          durationMs: defaultDur,
+        };
+        const nextItems = [...seq.items];
+        if (insertIndex === undefined || Number.isNaN(insertIndex)) {
+          nextItems.push(newItem);
+        } else {
+          const clampedIdx = Math.max(0, Math.min(nextItems.length, Math.floor(insertIndex)));
+          nextItems.splice(clampedIdx, 0, newItem);
+        }
+        return { ...seq, items: nextItems };
       }),
       hasUnsavedChanges: true,
     });

@@ -45,7 +45,35 @@ export type QualityErrorCode =
 
 export type StudioPreviewBg = 'CHECKERBOARD' | 'WHITE' | 'BLACK' | 'CUSTOM';
 
-export type RightPanelTab = 'FRAMES' | 'EDITOR' | 'ANIMATIONS' | 'QUALITY' | 'EXPORT';
+export type RightPanelTab = 'FRAMES' | 'EDITOR' | 'ANIMATIONS' | 'VIEW' | 'QUALITY' | 'EXPORT';
+
+export type CanvasWorkspaceMode = 'SLICING' | 'VIEW';
+export type ViewModeType = 'PLATFORMER' | 'ISOMETRIC';
+export type ActionEaseType = 'LINEAR' | 'EASE_IN' | 'EASE_OUT' | 'EASE_IN_OUT';
+export type ActionRole = 'IDLE' | 'WALK' | 'RUN' | 'JUMP' | 'FALL' | 'ATTACK' | 'CUSTOM';
+export type IsometricDirectionMode = 'FLIP_X' | '4_DIR' | '8_DIR';
+export type ActionDirectionKey = 'DEFAULT' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+
+export interface ViewPlatformBlock {
+  id: string;
+  x: number;
+  y: number; // top surface height above ground (>= 0)
+  width: number;
+  height: number;
+}
+
+export interface ViewEnvironmentConfig {
+  viewType: ViewModeType;
+  showGrid: boolean;
+  showShadow: boolean;
+  showPath: boolean;
+  cameraFollow: boolean;
+  zoom: number;
+  gravity: number;
+  jumpVelocity: number;
+  isometricDirectionMode: IsometricDirectionMode;
+  platforms: ViewPlatformBlock[];
+}
 
 export interface Rect {
   x: number;
@@ -228,6 +256,15 @@ export interface AnimationSequence {
   loopMode: LoopMode;
   loopCount: number;
   items: AnimationTimelineItem[];
+  // View / Action parameters
+  actionRole?: ActionRole;
+  moveSpeedPxPerSec?: number;
+  flipX?: boolean;
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
+  easing?: ActionEaseType;
+  direction?: ActionDirectionKey;
 }
 
 export interface QualityFinding {
