@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { gameAudio } from '../../audio/GameAudioDirector';
+import { GameFullscreenButton } from '../../ui/GameFullscreenButton';
 import { useGameStore } from '../../state/useGameStore';
 import { getChapterDefinition } from '../catalog/chapters';
 import { ClimbingEngine, type ClimbingHudSnapshot } from '../climbing/ClimbingEngine';
@@ -8,7 +10,13 @@ import {
   type ClimbTutorialStep,
 } from '../components/V7ClimbTutorialOverlay';
 import { V7PauseOverlay } from '../components/V7PauseOverlay';
+import { V7JumpControl } from '../components/V7JumpControl';
 import { V7UpgradeModal } from '../components/V7UpgradeModal';
+
+interface TrackedPointer {
+  startY: number;
+  mode: 'left' | 'right' | 'jump';
+}
 
 export function V7ClimbingScreen() {
   const {
@@ -31,10 +39,14 @@ export function V7ClimbingScreen() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<ClimbingEngine | null>(null);
+  const canvasPointersRef = useRef<Map<number, TrackedPointer>>(new Map());
+  const jumpBtnHeldRef = useRef(false);
 
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<ClimbingHudSnapshot | null>(null);
-  const [heldBtns, setHeldBtns] = useState({ left: false, right: false, jump: false });
+
+  const [steerActive, setSteerActive] = useState(false);
+  const [muted, setMuted] = useState(() => gameAudio.getSettings().muted);
 
   const showTutorial = Boolean(
     activeRun && (!activeRun.tutorialFlags.climbDone || v7ClimbTutorialReplay)
@@ -44,11 +56,35 @@ export function V7ClimbingScreen() {
   const pendingOffer = activeRun?.pendingOffer ?? null;
   const shouldPauseEngine = paused || Boolean(pendingOffer);
 
+  const syncPointerControls = useCallback(() => {
+    const engine = engineRef.current;
+    let left = false;
+    let right = false;
+    let jump = jumpBtnHeldRef.current;
+
+    for (const entry of canvasPointersRef.current.values()) {
+      if (entry.mode === 'left') left = true;
+      else if (entry.mode === 'right') right = true;
+      else if (entry.mode === 'jump') jump = true;
+    }
+
+    engine?.setControlInput('left', left);
+    engine?.setControlInput('right', right);
+    engine?.setControlInput('jump', jump);
+
+    setSteerActive(left || right);
+  }, []);
+
   // Sync engine pause state
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     if (shouldPauseEngine) {
+      canvasPointersRef.current.clear();
+      jumpBtnHeldRef.current = false;
+
+      setSteerActive(false);
+      engine.setTiltInput(0);
       engine.pause();
     } else {
       engine.resume();
@@ -97,6 +133,11 @@ export function V7ClimbingScreen() {
         onSealCollected: (sealId) => {
           v7TriggerClimbSeal(sealId);
         },
+        onBossGatePrompt: (atGate) => {
+          if (atGate && !useGameStore.getState().v7Progress.activeRun?.pendingOffer) {
+            v7EnterBossGate();
+          }
+        },
         onAutoPause: () => {
           setPaused(true);
         },
@@ -107,46 +148,101 @@ export function V7ClimbingScreen() {
     setHud(engine.getSnapshot());
 
     return () => {
+      canvasPointersRef.current.clear();
+      jumpBtnHeldRef.current = false;
       engine.destroy();
       engineRef.current = null;
     };
   }, [level, v7RecordClimbCoins, v7TriggerClimbSeal]);
 
+  // DeviceOrientation tilt steering (guarded for desktop / unsupported browsers)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof DeviceOrientationEvent === 'undefined') {
+      return;
+    }
+    const handleOrientation = (e: DeviceOrientationEvent) => {
+      if (shouldPauseEngine) {
+        engineRef.current?.setTiltInput(0);
+        return;
+      }
+      const gamma = e.gamma;
+      if (typeof gamma !== 'number' || Number.isNaN(gamma)) return;
+      const dir: -1 | 0 | 1 = gamma < -8 ? -1 : gamma > 8 ? 1 : 0;
+      engineRef.current?.setTiltInput(dir);
+    };
+    window.addEventListener('deviceorientation', handleOrientation);
+    return () => {
+      window.removeEventListener('deviceorientation', handleOrientation);
+      engineRef.current?.setTiltInput(0);
+    };
+  }, [shouldPauseEngine]);
+
   // Advance interactive Climb Tutorial based on actual player actions
   useEffect(() => {
     if (!showTutorial || !hud) return;
-    if (tutStep === 'MOVE' && (hud.animState === 'WALK' || heldBtns.left || heldBtns.right)) {
+    if (tutStep === 'MOVE' && (hud.animState === 'WALK' || steerActive)) {
       setTutStep('JUMP');
     } else if (tutStep === 'JUMP' && hud.animState === 'ASCEND') {
       setTutStep('COMBO');
     }
-  }, [showTutorial, tutStep, hud, heldBtns.left, heldBtns.right]);
+  }, [showTutorial, tutStep, hud, steerActive]);
 
-  const handleControlPointer = (
-    control: 'left' | 'right' | 'jump',
-    pressed: boolean,
-    e?: React.PointerEvent<HTMLButtonElement>
-  ) => {
-    if (e) {
-      if (pressed) {
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // Ignore pointer capture errors on synthetic events
-        }
-      } else {
-        try {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-        } catch {
-          // Ignore
-        }
-      }
-    }
-    engineRef.current?.setControlInput(control, pressed);
-    setHeldBtns((prev) => (prev[control] === pressed ? prev : { ...prev, [control]: pressed }));
+  const handleToggleMusic = () => {
+    gameAudio.unlockOnGesture();
+    const nextMuted = !gameAudio.getSettings().muted;
+    gameAudio.updateSettings({ muted: nextMuted });
+    setMuted(nextMuted);
   };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (shouldPauseEngine) return;
+    if (e.target !== canvasRef.current && e.target !== e.currentTarget) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = e.clientX - rect.left;
+    const mode: 'left' | 'right' = relX < rect.width / 2 ? 'left' : 'right';
+
+    canvasPointersRef.current.set(e.pointerId, { startY: e.clientY, mode });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture errors
+    }
+    syncPointerControls();
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const entry = canvasPointersRef.current.get(e.pointerId);
+    if (!entry || entry.mode === 'jump') return;
+    if (e.clientY - entry.startY > 18) {
+      entry.mode = 'jump';
+      syncPointerControls();
+    }
+  };
+
+  const handleCanvasPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canvasPointersRef.current.has(e.pointerId)) return;
+    canvasPointersRef.current.delete(e.pointerId);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    syncPointerControls();
+  };
+
+  const handleJumpHoldChange = useCallback((held: boolean) => {
+    jumpBtnHeldRef.current = held;
+    syncPointerControls();
+  }, [syncPointerControls]);
+
+  const handleCancelJump = useCallback(() => {
+    jumpBtnHeldRef.current = false;
+    engineRef.current?.cancelJumpCharge();
+    syncPointerControls();
+  }, [syncPointerControls]);
 
   const progressPct = hud ? Math.round(hud.progressRatio * 100) : 0;
 
@@ -155,8 +251,8 @@ export function V7ClimbingScreen() {
       {/* Compact Top Climbing HUD */}
       <div className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/90 px-3 py-1.5">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-xs font-extrabold text-amber-200">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 text-xs font-extrabold text-amber-200">
               Chương {chapter.order} · {chapter.name}
             </span>
             <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
@@ -171,28 +267,58 @@ export function V7ClimbingScreen() {
           </div>
         </div>
 
-        <button
-          type="button"
-          aria-label="Tạm dừng"
-          data-testid="v7-climb-pause-btn"
-          onClick={() => setPaused(true)}
-          className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-xs font-extrabold text-slate-100"
-        >
-          Ⅱ
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <GameFullscreenButton />
+          <button
+            type="button"
+            aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            data-testid="v7-climb-music-btn"
+            onClick={handleToggleMusic}
+            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-2 text-xs font-extrabold text-amber-200"
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Tạm dừng"
+            data-testid="v7-climb-pause-btn"
+            onClick={() => setPaused(true)}
+            className="flex min-h-[40px] min-w-[52px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-extrabold text-slate-100"
+          >
+            Ⅱ
+          </button>
+        </div>
       </div>
 
-      {/* Canvas 2D Climbing World */}
-      <div className="v7-canvas-area">
+      {/* Full-bleed Canvas 2D Climbing World */}
+      <div
+        className="v7-canvas-area touch-none select-none"
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerEnd}
+        onPointerCancel={handleCanvasPointerEnd}
+        onLostPointerCapture={handleCanvasPointerEnd}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <canvas
           ref={canvasRef}
           className="v7-canvas"
           aria-label="Khu vực leo tháp TaekLink"
         />
 
+        {/* Minimalist Floating Jump Icon Button */}
+        {!pendingOffer && !paused && (
+          <V7JumpControl
+            highlighted={showTutorial && tutStep === 'JUMP'}
+            onHoldChange={handleJumpHoldChange}
+            onCancel={handleCancelJump}
+          />
+        )}
+
         {/* Boss Gate Prompt Banner */}
         {hud?.atBossGate && !pendingOffer && !paused && (
-          <div className="absolute inset-x-3 bottom-3 z-20 rounded-2xl border border-amber-400 bg-slate-950/95 p-3 text-center shadow-2xl">
+          <div className="absolute inset-x-3 bottom-20 z-20 rounded-2xl border border-amber-400 bg-slate-950/95 p-3 text-center shadow-2xl">
             <div className="text-xs font-extrabold text-amber-300">
               ĐÃ TỚI ĐỈNH THÁP!
             </div>
@@ -242,62 +368,6 @@ export function V7ClimbingScreen() {
             onExitToLobby={v7AbandonRunToLobby}
           />
         )}
-      </div>
-
-      {/* 3 Bottom Controls: Left / Jump / Right */}
-      <div className="v7-climb-controls">
-        <button
-          type="button"
-          data-testid="v7-ctrl-left"
-          aria-label="Di chuyển trái"
-          className={`v7-climb-btn ${heldBtns.left ? 'v7-climb-btn--active' : ''} ${
-            showTutorial && tutStep === 'MOVE' ? 'v7-spotlight-ring' : ''
-          }`}
-          onPointerDown={(e) => handleControlPointer('left', true, e)}
-          onPointerUp={(e) => handleControlPointer('left', false, e)}
-          onPointerCancel={(e) => handleControlPointer('left', false, e)}
-          onLostPointerCapture={(e) => handleControlPointer('left', false, e)}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <span className="text-base">◀</span>
-          <span className="text-[11px]">Trái</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="v7-ctrl-jump"
-          aria-label="Giữ để tích lực và nhả để nhảy"
-          className={`v7-climb-btn v7-climb-btn--jump ${heldBtns.jump ? 'v7-climb-btn--active' : ''} ${
-            showTutorial && tutStep === 'JUMP' ? 'v7-spotlight-ring' : ''
-          }`}
-          onPointerDown={(e) => handleControlPointer('jump', true, e)}
-          onPointerUp={(e) => handleControlPointer('jump', false, e)}
-          onPointerCancel={(e) => handleControlPointer('jump', false, e)}
-          onLostPointerCapture={(e) => handleControlPointer('jump', false, e)}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <span className="text-base">▲</span>
-          <span className="text-[11px]">
-            {heldBtns.jump ? 'Đang tích KI...' : 'Giữ Nhảy'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="v7-ctrl-right"
-          aria-label="Di chuyển phải"
-          className={`v7-climb-btn ${heldBtns.right ? 'v7-climb-btn--active' : ''} ${
-            showTutorial && tutStep === 'MOVE' ? 'v7-spotlight-ring' : ''
-          }`}
-          onPointerDown={(e) => handleControlPointer('right', true, e)}
-          onPointerUp={(e) => handleControlPointer('right', false, e)}
-          onPointerCancel={(e) => handleControlPointer('right', false, e)}
-          onLostPointerCapture={(e) => handleControlPointer('right', false, e)}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <span className="text-base">▶</span>
-          <span className="text-[11px]">Phải</span>
-        </button>
       </div>
     </div>
   );

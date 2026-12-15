@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { detectBrowserCapabilities, type BrowserCapabilities } from './capabilities';
 import { createFullscreenController, type FullscreenController } from './FullscreenController';
 import { createViewportObserver, type ToolbarState, type ViewportSnapshot } from './ViewportObserver';
@@ -57,6 +57,28 @@ export function GameImmersiveProvider({
     html.classList.add('tk-game-immersive');
     body.classList.add('tk-game-immersive');
 
+    // Suppress browser selection/callouts without cancelling the pointer/touch
+    // events used by hold, drag and native vertical scrolling (including portals).
+    const preventSelection = (event: Event) => event.preventDefault();
+    const preventSelectAll = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+      }
+    };
+    const selectionEvents = ['selectstart', 'contextmenu', 'copy', 'cut'] as const;
+    window.getSelection()?.removeAllRanges();
+    selectionEvents.forEach(name => document.addEventListener(name, preventSelection, true));
+    document.addEventListener('keydown', preventSelectAll, true);
+
+    // Home-screen launches are the fullscreen fallback on iPhone Safari.
+    const manifest = document.createElement('link');
+    manifest.rel = 'manifest';
+    manifest.href = '/game.webmanifest';
+    const webAppMeta = document.createElement('meta');
+    webAppMeta.name = 'apple-mobile-web-app-capable';
+    webAppMeta.content = 'yes';
+    document.head.append(manifest, webAppMeta);
+
     // Sync browser chrome theme-color to game obsidian background while inside /game
     let metaTheme = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
     const createdMeta = !metaTheme;
@@ -82,6 +104,10 @@ export function GameImmersiveProvider({
       fs.destroy();
       fsRef.current = null;
       stopViewport();
+      selectionEvents.forEach(name => document.removeEventListener(name, preventSelection, true));
+      document.removeEventListener('keydown', preventSelectAll, true);
+      manifest.remove();
+      webAppMeta.remove();
       html.classList.remove('tk-game-immersive');
       body.classList.remove('tk-game-immersive');
 
@@ -104,6 +130,13 @@ export function GameImmersiveProvider({
     capabilities.strategy !== 'SAFE_VIEWPORT_ONLY' &&
     (capabilities.strategy === 'SCROLL_ASSISTED' || capabilities.isCoarsePointer);
 
+  const toggleFullscreen = useCallback(async () => {
+    const controller = fsRef.current;
+    return capabilities.supportsFullscreen && capabilities.strategy !== 'SAFE_VIEWPORT_ONLY' && controller
+      ? controller.toggle()
+      : false;
+  }, [capabilities]);
+
   const value = useMemo<GameImmersiveContextValue>(
     () => ({
       capabilities,
@@ -112,10 +145,12 @@ export function GameImmersiveProvider({
       toolbarState: viewport.toolbarState,
       keyboardOpen: viewport.keyboardOpen,
       scrollAssistActive,
-      toggleFullscreen: async () => (capabilities.supportsFullscreen && capabilities.strategy !== 'SAFE_VIEWPORT_ONLY' && fsRef.current ? fsRef.current.toggle() : false),
+      toggleFullscreen,
     }),
-    [capabilities, isFullscreen, userExitedFullscreen, viewport.toolbarState, viewport.keyboardOpen, scrollAssistActive]
+    [capabilities, isFullscreen, userExitedFullscreen, viewport.toolbarState, viewport.keyboardOpen, scrollAssistActive, toggleFullscreen]
   );
 
+  // The provider forwards the click callback; the controller ref is only read on a user gesture.
+  // eslint-disable-next-line react-hooks/refs
   return createElement(GameImmersiveContext.Provider, { value }, children);
 }

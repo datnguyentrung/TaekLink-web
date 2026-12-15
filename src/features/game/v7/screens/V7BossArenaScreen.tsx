@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../../state/useGameStore';
+import { GameFullscreenButton } from '../../ui/GameFullscreenButton';
 import { BossEngine } from '../boss/BossEngine';
 import type { BossHudSnapshot, UltimateCastRecord } from '../boss/BossSimulation';
 import { getChapterDefinition } from '../catalog/chapters';
 import { TECHNIQUE_CATALOG } from '../catalog/skills';
 import { getUltimateSpec } from '../catalog/ultimates';
+import { V7CombatSkillHud } from '../components/V7CombatSkillHud';
 import { V7PauseOverlay } from '../components/V7PauseOverlay';
+import { V7UltimateCutIn } from '../components/V7UltimateCutIn';
+import { V7UltimateRadialButton } from '../components/V7UltimateRadialButton';
 import { V7UpgradeModal } from '../components/V7UpgradeModal';
+import { V7VictorySequence } from '../components/V7VictorySequence';
 import type { TechniqueId } from '../contracts/v7.types';
+import { loadCachedImage } from '../runtime/lifecycle';
 
 export function V7BossArenaScreen() {
   const {
+    profile,
     v7Progress,
     v7SelectedChapterId,
     v7BossPracticeReplay,
@@ -37,9 +44,7 @@ export function V7BossArenaScreen() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<BossEngine | null>(null);
-  const cgTimerRef = useRef<number | null>(null);
   const resolvedCastIdRef = useRef<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [hud, setHud] = useState<BossHudSnapshot | null>(null);
   const [paused, setPaused] = useState(false);
@@ -61,32 +66,30 @@ export function V7BossArenaScreen() {
 
   const pendingOffer = activeRun?.pendingOffer ?? null;
 
-  const clearCgTimer = useCallback(() => {
-    if (cgTimerRef.current !== null) {
-      window.clearTimeout(cgTimerRef.current);
-      cgTimerRef.current = null;
+  // Background preload for Victory rewards & next chapter so transitions are instant
+  useEffect(() => {
+    void loadCachedImage('/items/G_COIN.png');
+    void loadCachedImage('/items/XP.png');
+    void loadCachedImage('/game/v7/tbot.webp');
+    if (chapterId === 'ch1_dojo') {
+      void loadCachedImage('/backgrounds/ch02/BG_CH02_FAR.png');
+      void loadCachedImage('/backgrounds/ch02/BG_CH02_MID.png');
+      void loadCachedImage('/backgrounds/ch02/BG_CH02_GROUND.png');
+    } else if (chapterId === 'ch2_bamboo') {
+      void loadCachedImage('/backgrounds/ch03/BG_CH03_FAR.png');
+      void loadCachedImage('/backgrounds/ch03/BG_CH03_MID.png');
+      void loadCachedImage('/backgrounds/ch03/BG_CH03_GROUND.png');
     }
+  }, [chapterId]);
+
+  const resolveCutInIdempotent = useCallback((castId: string) => {
+    if (resolvedCastIdRef.current === castId) return;
+    resolvedCastIdRef.current = castId;
+    setActiveCast(null);
+    engineRef.current?.resolveUltimate(castId);
   }, []);
 
-  const resolveCgIdempotent = useCallback(
-    (castId: string) => {
-      if (resolvedCastIdRef.current === castId) return;
-      resolvedCastIdRef.current = castId;
-      clearCgTimer();
-      if (videoRef.current) {
-        try {
-          videoRef.current.pause();
-        } catch {
-          // Ignore
-        }
-      }
-      setActiveCast(null);
-      engineRef.current?.resolveUltimate(castId);
-    },
-    [clearCgTimer]
-  );
-
-  // Sync pendingOffer pause
+  // Sync pendingOffer / pause / cut-in
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
@@ -169,35 +172,12 @@ export function V7BossArenaScreen() {
     }
 
     return () => {
-      clearCgTimer();
       engine.destroy();
       engineRef.current = null;
     };
     // Only remount when chapter or attemptId changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter.id, activeRun?.bossAttemptId]);
-
-  // Start CG timeout & video playback whenever activeCast becomes non-null
-  useEffect(() => {
-    if (!activeCast) return;
-    const castId = activeCast.castId;
-    clearCgTimer();
-    cgTimerRef.current = window.setTimeout(
-      () => resolveCgIdempotent(castId),
-      Math.max(ultSpec.durationMs + 700, 3000)
-    );
-    const vid = videoRef.current;
-    if (vid) {
-      vid.currentTime = 0;
-      const playPromise = vid.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          // Autoplay blocked or media unavailable; fallback timer will resolve
-        });
-      }
-    }
-    return () => clearCgTimer();
-  }, [activeCast, ultSpec.durationMs, clearCgTimer, resolveCgIdempotent]);
 
   const handleSkipPractice = () => {
     v7CompleteBossPractice();
@@ -222,45 +202,87 @@ export function V7BossArenaScreen() {
     engineRef.current?.setShowRangeNumbers(next);
   };
 
-  const showUltButton = Boolean(
-    hud && hud.mode === 'combat' && hud.ki >= ultSpec.kiCost && !activeCast && !outcome
+  const showArenaHud = Boolean(
+    hud && hud.mode === 'combat' && !activeCast && !outcome && !hud.finishing
   );
+
+  const bossHp = Math.max(0, Math.ceil(hud?.bossHp ?? chapter.boss.maxHp));
+  const bossMaxHp = Math.max(1, Math.round(hud?.bossMaxHp ?? chapter.boss.maxHp));
+  const bossHpPct = Math.max(0, Math.min(100, Math.round((bossHp / bossMaxHp) * 100)));
+
+  const playerHp = Math.max(0, Math.ceil(hud?.playerHp ?? activeRun?.activeBuild.hp ?? 100));
+  const playerMaxHp = Math.max(1, Math.round(hud?.playerMaxHp ?? activeRun?.activeBuild.maxHp ?? 100));
+  const playerHpPct = Math.max(0, Math.min(100, Math.round((playerHp / playerMaxHp) * 100)));
 
   return (
     <div className="v7-stage-wrap" data-testid="v7-boss-arena-screen">
-      {/* Compact Top Arena Bar */}
-      <div className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/90 px-3 py-1.5">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-amber-200">
-            <span className="truncate">{chapter.boss.name}</span>
-            {inPractice && (
-              <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
-                Tập kỹ thuật
+      {/* Row 1 (shrink-0): Unified Top Boss & Player HP Bar */}
+      <div className="z-20 shrink-0 border-b border-slate-800 bg-slate-950/95 px-3 py-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-amber-200">
+              <span className="truncate">{chapter.boss.name}</span>
+              {hud?.bossPhase === 2 && (
+                <span className="shrink-0 rounded bg-rose-500/25 px-1.5 py-0.5 text-[9px] font-black text-rose-300">
+                  P2
+                </span>
+              )}
+              {inPractice && (
+                <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold text-sky-300">
+                  Tập kỹ thuật
+                </span>
+              )}
+            </div>
+            {/* Boss HP Track */}
+            <div className="mt-1 flex items-center gap-2">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-150"
+                  style={{ width: `${bossHpPct}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-[10px] font-bold text-rose-200">
+                {bossHp}/{bossMaxHp}
               </span>
-            )}
+            </div>
+            {/* Compact Player HP Track */}
+            <div className="mt-1 flex items-center gap-2">
+              <span className="shrink-0 text-[9px] font-bold text-emerald-300">HP</span>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-emerald-400 transition-all duration-150"
+                  style={{ width: `${playerHpPct}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-[9px] font-bold text-emerald-200">
+                {playerHp}/{playerMaxHp}
+              </span>
+            </div>
           </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleToggleRanges}
-            className="min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2 text-[10px] font-bold text-slate-300"
-          >
-            {showRanges ? 'Ẩn tầm' : 'Hiện tầm'}
-          </button>
-          <button
-            type="button"
-            aria-label="Tạm dừng"
-            data-testid="v7-boss-pause-btn"
-            onClick={() => setPaused(true)}
-            className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-xs font-extrabold text-slate-100"
-          >
-            Ⅱ
-          </button>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <GameFullscreenButton />
+            <button
+              type="button"
+              onClick={handleToggleRanges}
+              className="min-h-[40px] rounded-xl border border-slate-700 bg-slate-900 px-2.5 text-[11px] font-bold text-slate-200"
+            >
+              {showRanges ? 'Ẩn tầm' : 'Hiện tầm'}
+            </button>
+            <button
+              type="button"
+              aria-label="Tạm dừng"
+              data-testid="v7-boss-pause-btn"
+              onClick={() => setPaused(true)}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-xs font-extrabold text-slate-100"
+            >
+              Ⅱ
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Arena Canvas Container */}
+      {/* Row 2 (flex-1 min-h-0): Arena Canvas Container */}
       <div className="v7-canvas-area flex items-center justify-center bg-slate-950">
         <canvas
           ref={canvasRef}
@@ -287,59 +309,21 @@ export function V7BossArenaScreen() {
               type="button"
               data-testid="v7-boss-practice-skip"
               onClick={handleSkipPractice}
-              className="pointer-events-auto min-h-[34px] shrink-0 rounded-lg bg-slate-800 px-2.5 text-[11px] font-bold text-slate-200"
+              className="pointer-events-auto min-h-[40px] shrink-0 rounded-xl bg-slate-800 px-3 text-xs font-bold text-slate-200"
             >
               Bỏ qua
             </button>
           </div>
         )}
 
-        {/* Ultimate Button (hidden until KI >= 100) */}
-        {showUltButton && (
-          <button
-            type="button"
-            data-testid="v7-ultimate-btn"
-            onClick={() => {
-              if (hud?.ultimateReady) {
-                engineRef.current?.castUltimate();
-              }
-            }}
-            className={`v7-ult-btn ${hud?.ultimateReady ? '' : 'v7-ult-btn--blocked'}`}
-            title={hud?.ultimateReason ?? ultSpec.name}
-          >
-            <span>✦</span>
-            <span>{ultSpec.name}</span>
-            {!hud?.ultimateReady && hud?.ultimateReason && (
-              <span className="mt-0.5 text-[8px] font-semibold text-amber-200">
-                {hud.ultimateReason}
-              </span>
-            )}
-          </button>
-        )}
-
-        {/* Ultimate CG Video Overlay */}
+        {/* 2D In-Engine Ultimate Cut-in */}
         {activeCast && (
-          <div className="v7-cg-overlay" data-testid="v7-cg-overlay">
-            <video
-              ref={videoRef}
-              src={ultSpec.videoUrl}
-              playsInline
-              muted
-              autoPlay
-              preload="auto"
-              onEnded={() => resolveCgIdempotent(activeCast.castId)}
-              onError={() => resolveCgIdempotent(activeCast.castId)}
-              className="h-full w-full object-contain"
-            />
-            <button
-              type="button"
-              data-testid="v7-cg-skip-btn"
-              onClick={() => resolveCgIdempotent(activeCast.castId)}
-              className="absolute right-3 top-3 min-h-[36px] rounded-xl border border-slate-600 bg-slate-900/85 px-3 text-xs font-bold text-amber-200"
-            >
-              Bỏ qua ›
-            </button>
-          </div>
+          <V7UltimateCutIn
+            castId={activeCast.castId}
+            ultimateId={activeCast.ultimateId}
+            ultimateName={ultSpec.name}
+            onComplete={resolveCutInIdempotent}
+          />
         )}
 
         {/* Boss Loot Upgrade Modal */}
@@ -355,7 +339,7 @@ export function V7BossArenaScreen() {
         {paused && !pendingOffer && !outcome && !activeCast && (
           <V7PauseOverlay
             title={chapter.boss.name}
-            subtitle={`HP Boss: ${hud?.bossHp ?? 0}/${hud?.bossMaxHp ?? chapter.boss.maxHp}`}
+            subtitle={`HP Boss: ${bossHp}/${bossMaxHp}`}
             onResume={() => setPaused(false)}
             onReplayTutorial={() => {
               setPaused(false);
@@ -373,89 +357,94 @@ export function V7BossArenaScreen() {
           />
         )}
 
-        {/* Victory / Defeat Result Modal */}
-        {outcome && (
-          <div className="v7-modal-backdrop" role="dialog" aria-modal="true">
-            <div
-              className="v7-modal-panel space-y-3 text-center"
-              data-testid={outcome === 'victory' ? 'v7-victory-modal' : 'v7-defeat-modal'}
-            >
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-                {outcome === 'victory' ? 'HOÀN THÀNH CHƯƠNG' : 'CHƯA VƯỢT QUA'}
-              </div>
-              <h2 className="text-xl font-extrabold text-white">
-                {outcome === 'victory' ? 'CHIẾN THẮNG!' : 'THẤT BẠI'}
-              </h2>
-              <p className="text-xs text-slate-300">
-                {outcome === 'victory'
-                  ? `Bạn đã đánh bại ${chapter.boss.name}!`
-                  : `${chapter.boss.name} vẫn còn ${hud?.bossHp ?? 0} HP. Bộ kỹ năng leo tháp của bạn vẫn được giữ nguyên.`}
-              </p>
-
-              {outcome === 'victory' && v7VictoryInfo && (
-                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/50 p-2.5 text-xs font-bold text-emerald-200">
-                  Phần thưởng: +{v7VictoryInfo.coins} Xu · +{v7VictoryInfo.exp} EXP
-                </div>
-              )}
-
-              <div className="space-y-2 pt-1">
-                {outcome === 'victory' ? (
-                  <>
-                    {v7VictoryInfo?.nextChapterId && (
-                      <button
-                        type="button"
-                        data-testid="v7-next-chapter-btn"
-                        onClick={() => v7StartOrContinueRun(v7VictoryInfo.nextChapterId!, true)}
-                        className="rpg-btn-primary min-h-[44px] w-full text-sm font-extrabold"
-                      >
-                        Tiếp tục Chương kế
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      data-testid="v7-victory-lobby-btn"
-                      onClick={v7AbandonRunToLobby}
-                      className="rpg-btn-secondary min-h-[44px] w-full text-xs font-bold text-slate-100"
-                    >
-                      Về Võ Đường
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      data-testid="v7-retry-boss-btn"
-                      onClick={handleRetry}
-                      className="rpg-btn-primary min-h-[44px] w-full text-sm font-extrabold"
-                    >
-                      Thử lại ngay
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('V7_BOSS_GATE')}
-                      className="rpg-btn-secondary min-h-[44px] w-full text-xs font-bold text-amber-200"
-                    >
-                      Đổi Tuyệt kỹ tại Cổng
-                    </button>
-                    <button
-                      type="button"
-                      onClick={v7AbandonRunToLobby}
-                      className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-900 text-xs font-bold text-slate-300"
-                    >
-                      Về Võ Đường
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Bottom Hint */}
-      <div className="shrink-0 bg-slate-950 py-1 text-center text-[10px] text-slate-400">
+      {/* Row 3 (shrink-0): Dedicated Bottom Combat Skill Strip + Radial Ultimate Button */}
+      {showArenaHud && hud && (
+        <div className="v7-arena-hud-bar">
+          <V7CombatSkillHud
+            skillStates={hud.skillStates}
+            nextSkillId={hud.nextSkillId}
+            className="min-w-0 flex-1"
+          />
+          <div className="shrink-0">
+            <V7UltimateRadialButton
+              ki={hud.ki}
+              status={hud.ultimateStatus}
+              ultimateId={ultSpec.id}
+              ultimateName={ultSpec.name}
+              reason={hud.ultimateReason}
+              onCast={() => {
+                if (hud.ultimateReady) {
+                  engineRef.current?.castUltimate();
+                }
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Hint (desktop keyboard only) */}
+      <div className="hidden sm:block shrink-0 bg-slate-950 py-1 text-center text-[10px] text-slate-400">
         Kéo vùng trống để di chuyển · Thả tay đứng yên tự ra đòn · WASD / Phím mũi tên · Space: Tuyệt kỹ
       </div>
+
+      {/* Victory Sequence (Stages 2-4, unified full-stage backdrop) */}
+      {outcome === 'victory' && (
+        <V7VictorySequence
+          chapterName={chapter.name}
+          bossName={chapter.boss.name}
+          coins={v7VictoryInfo?.coins ?? chapter.victoryCoins}
+          exp={v7VictoryInfo?.exp ?? chapter.victoryExp}
+          accountXp={profile.accountXp}
+          nextChapterId={v7VictoryInfo?.nextChapterId ?? null}
+          onNextChapter={(nextId) => v7StartOrContinueRun(nextId, true)}
+          onExitToLobby={v7AbandonRunToLobby}
+        />
+      )}
+
+      {/* Defeat Result Modal */}
+      {outcome === 'defeat' && (
+        <div className="v7-modal-backdrop" role="dialog" aria-modal="true">
+          <div
+            className="v7-modal-panel space-y-3 text-center"
+            data-testid="v7-defeat-modal"
+          >
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+              CHƯA VƯỢT QUA
+            </div>
+            <h2 className="text-xl font-extrabold text-white">THẤT BẠI</h2>
+            <p className="text-xs text-slate-300">
+              {`${chapter.boss.name} vẫn còn ${bossHp} HP. Bộ kỹ năng leo tháp của bạn vẫn được giữ nguyên.`}
+            </p>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                data-testid="v7-retry-boss-btn"
+                onClick={handleRetry}
+                className="rpg-btn-primary min-h-[44px] w-full text-sm font-extrabold"
+              >
+                Thử lại ngay
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('V7_BOSS_GATE')}
+                className="rpg-btn-secondary min-h-[44px] w-full text-xs font-bold text-amber-200"
+              >
+                Đổi Tuyệt kỹ tại Cổng
+              </button>
+              <button
+                type="button"
+                onClick={v7AbandonRunToLobby}
+                className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-900 text-xs font-bold text-slate-300"
+              >
+                Về Võ Đường
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

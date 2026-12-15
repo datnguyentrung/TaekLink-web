@@ -9,6 +9,7 @@ import { getChapterDefinition, getNextChapterId } from '../v7/catalog/chapters';
 import { applyUpgradeChoice, generateUpgradeOffer } from '../v7/catalog/skills';
 import { createDefaultPhysicalSnapshot, mapPhysicalSnapshotToCombatStats } from '../v7/catalog/student-stat-adapter';
 import { ProgressRepository, type PlayerV7Progress } from '../v7/persistence/progress-repository';
+import { prefersReducedMotion } from '../v7/runtime/lifecycle';
 import type {
   AxisKey,
   AxisScoreDto,
@@ -596,7 +597,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     screenParams: init.restoredBattle ? { stageNumber: Number(init.restoredBattle.encounterId.replace(/^S/, '')) || 1 } : {},
     navHistory: [],
     qualityTier: 'NORMAL',
-    reducedMotion: typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false,
+    reducedMotion: prefersReducedMotion(),
     inlineError: null,
     lastRewardBanner: null,
 

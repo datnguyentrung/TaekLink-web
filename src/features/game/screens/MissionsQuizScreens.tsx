@@ -17,13 +17,13 @@ export function MissionsListScreen() {
   };
 
   return (
-    <div className="space-y-3 pb-2" data-testid="missions-screen">
-      <div className="rpg-topbar flex items-center justify-center px-3 py-2">
+    <div className="space-y-2 pb-24" data-testid="missions-screen">
+      <div className="rpg-topbar flex items-center justify-center px-3 py-1.5">
         <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-100">NHIỆM VỤ VÕ ĐẠO</h2>
       </div>
 
       {/* Daily Progress + Treasure Chest Milestones */}
-      <div className="rpg-hud-bar p-3">
+      <div className="rpg-hud-bar p-2.5">
         <div className="flex items-center justify-between text-xs font-extrabold">
           <span className="text-slate-100">Hoạt động hôm nay</span>
           <span className="text-amber-300">{dailyPoints}/100</span>
@@ -94,18 +94,18 @@ export function MissionsListScreen() {
       <button
         type="button"
         onClick={() => completeJourneyDemo('J03')}
-        className="min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-200"
+        className="min-h-[40px] w-full rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-200"
       >
         Tập thử Quiz mẫu (0 G · J03)
       </button>
 
       {/* Mission List */}
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         {missions.map((m) => {
           const cfg = GAME_CATALOG.missions.groups.find((g) => g.group === m.group)!;
           const done = m.status === 'PASS';
           return (
-            <div key={m.group} className="rpg-hud-bar flex items-center justify-between gap-2.5 p-2.5">
+            <div key={m.group} className="rpg-hud-bar flex items-center justify-between gap-2 p-2">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${

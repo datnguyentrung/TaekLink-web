@@ -1,15 +1,43 @@
-import { useEffect, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, type ReactNode } from 'react';
 import { getSceneConfig, getScreenLayoutMode } from '../assets/scene-registry';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { GameImmersiveProvider, useGameImmersive } from '../immersive/useGameImmersive';
 import { useGameStore } from '../state/useGameStore';
 import { GameDock } from '../ui/GameDock';
 import { PlayerHUD } from '../ui/PlayerHUD';
+import { loadCachedImage } from '../v7/runtime/lifecycle';
+
+const GameLayoutBanners = memo(function GameLayoutBanners() {
+  const inlineError = useGameStore((s) => s.inlineError);
+  const lastRewardBanner = useGameStore((s) => s.lastRewardBanner);
+
+  if (inlineError) {
+    return (
+      <div
+        role="alert"
+        className="z-20 mx-2.5 mt-1.5 shrink-0 rounded-xl border border-rose-500/50 bg-rose-950/90 px-3 py-1.5 text-center text-xs font-medium text-rose-200"
+      >
+        {inlineError}
+      </div>
+    );
+  }
+
+  if (lastRewardBanner) {
+    return (
+      <div className="z-20 mx-2.5 mt-1.5 shrink-0 rounded-xl border border-emerald-500/40 bg-emerald-950/85 px-3 py-1 text-center text-xs font-semibold text-emerald-300">
+        {lastRewardBanner}
+      </div>
+    );
+  }
+
+  return null;
+});
 
 function GameLayoutInner({ children }: { children: ReactNode }) {
-  const { screen, screenParams, lastRewardBanner, inlineError, goBack } = useGameStore();
+  const screen = useGameStore((s) => s.screen);
+  const screenParams = useGameStore((s) => s.screenParams);
+  const replaying = useGameStore((s) => Boolean(s.tutorialReplayBackup));
   const { scrollAssistActive } = useGameImmersive();
-  const replaying = useGameStore(s => Boolean(s.tutorialReplayBackup));
   const mode = getScreenLayoutMode(screen);
   const scene = getSceneConfig(screen, screenParams);
 
@@ -23,6 +51,10 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
     .filter(Boolean)
     .join(' ');
 
+  const unlockAudio = useCallback(() => {
+    gameAudio.unlockOnGesture();
+  }, []);
+
   useEffect(() => {
     const onPopState = () => {
       const state = useGameStore.getState();
@@ -32,14 +64,20 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [goBack]);
+  }, []);
+
+  useEffect(() => {
+    if (mode !== 'BATTLE' && scene.bgUri) {
+      void loadCachedImage(scene.bgUri);
+    }
+  }, [mode, scene.bgUri]);
 
   return (
     <div
       className={`tk-game-root w-full bg-slate-950 text-slate-100 ${rootModeClass}`}
-      onPointerDown={() => gameAudio.unlockOnGesture()}
-      onTouchStart={() => gameAudio.unlockOnGesture()}
-      onClick={() => gameAudio.unlockOnGesture()}
+      onPointerDown={unlockAudio}
+      onTouchStart={unlockAudio}
+      onClick={unlockAudio}
     >
       {/* Portrait-first mobile game shell (320-430px centered on desktop/landscape) */}
       <div
@@ -47,6 +85,7 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
         style={{
           height: 'var(--game-vh, 100dvh)',
           paddingTop: 'max(12px, env(safe-area-inset-top, 0px))',
+          paddingBottom: showDock ? undefined : 'env(safe-area-inset-bottom, 0px)',
         }}
       >
         {/* Layer 1 & 2: Full-bleed Scene Background + Readability Overlay (non-battle) */}
@@ -61,17 +100,8 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
         {/* Layer 6 Top: Compact Player HUD (Lobby & HUD-enabled Primary Scenes) */}
         {showHud && <PlayerHUD showPlaytimePill={mode === 'LOBBY'} />}
 
-        {/* Toast / Error Banners */}
-        {inlineError && (
-          <div role="alert" className="z-20 mx-2.5 mt-1.5 shrink-0 rounded-xl border border-rose-500/50 bg-rose-950/90 px-3 py-1.5 text-center text-xs font-medium text-rose-200">
-            {inlineError}
-          </div>
-        )}
-        {lastRewardBanner && !inlineError && (
-          <div className="z-20 mx-2.5 mt-1.5 shrink-0 rounded-xl border border-emerald-500/40 bg-emerald-950/85 px-3 py-1 text-center text-xs font-semibold text-emerald-300">
-            {lastRewardBanner}
-          </div>
-        )}
+        {/* Toast / Error Banners (isolated subscription to avoid layout re-renders) */}
+        <GameLayoutBanners />
 
         {/* Layer 3-5: Scene / Scrollable Content */}
         {replaying && <button type="button" data-tutorial-control className="tutorial-replay-badge" onClick={() => useGameStore.getState().exitTutorialReplay()}>Đang tập lại · Thoát</button>}

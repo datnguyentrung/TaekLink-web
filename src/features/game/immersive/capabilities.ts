@@ -30,7 +30,7 @@ export function detectBrowserCapabilitiesFromEnv(env: CapabilityEnvironment): Br
   const isInAppWebView =
     /\b(FBAN|FBAV|Instagram|Line|Zalo|MicroMessenger|BytedanceWebview|TikTok)\b/i.test(ua) ||
     (/\bwv\b/i.test(ua) && /Android/i.test(ua));
-  const supportsFullscreen = env.fullscreenEnabled && env.hasRequestFullscreen && !isIOS;
+  const supportsFullscreen = env.fullscreenEnabled && env.hasRequestFullscreen;
 
   let strategy: ImmersiveStrategy = 'SAFE_VIEWPORT_ONLY';
   if (isInAppWebView) {

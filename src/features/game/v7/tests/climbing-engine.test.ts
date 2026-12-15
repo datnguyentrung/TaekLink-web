@@ -260,6 +260,87 @@ describe('V7 Climbing Physics', () => {
     expect(badRes.unreachablePlatformIds).toContain('too_high');
   });
 
+  it('uses 0-based 4x3 spritesheet frame indices across animation FSM states', () => {
+    const level = makeTestLevel({ platforms: [], floorY: 0, spawnX: 180, spawnY: 0 });
+    const world = createInitialClimbState(level);
+    expect(world.player.animFrame).toBe(0); // IDLE
+
+    // WALK: 1 -> 2 -> 1 -> 3
+    const walkFrames = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      stepFixedTick(world, level, { left: false, right: true, jumpHeld: false });
+      walkFrames.add(world.player.animFrame);
+    }
+    expect(walkFrames.has(1)).toBe(true);
+    expect(walkFrames.has(2)).toBe(true);
+    expect(walkFrames.has(3)).toBe(true);
+
+    // CHARGE: 5 -> 6
+    stepFixedTick(world, level, { left: false, right: false, jumpHeld: true });
+    expect(world.player.animFrame).toBe(5);
+    for (let i = 0; i < 20; i++) {
+      stepFixedTick(world, level, { left: false, right: false, jumpHeld: true });
+    }
+    expect(world.player.animFrame).toBe(6);
+
+    // ASCEND: 4
+    stepFixedTick(world, level, NO_INPUT);
+    expect(world.player.animState).toBe('ASCEND');
+    expect(world.player.animFrame).toBe(4);
+
+    // HARD_LAND: 10
+    const highFall = createInitialClimbState(level, { restorePos: { x: 180, y: -500 } });
+    highFall.player.grounded = false;
+    highFall.player.groundedPlatformId = null;
+    highFall.player.fallStartY = -500;
+    let sawHardLandFrame10 = false;
+    for (let i = 0; i < 200; i++) {
+      stepFixedTick(highFall, level, NO_INPUT);
+      if (highFall.player.animState === 'HARD_LAND') {
+        expect(highFall.player.animFrame).toBe(10);
+        sawHardLandFrame10 = true;
+        break;
+      }
+    }
+    expect(sawHardLandFrame10).toBe(true);
+  });
+
+  it('steers and flips facing in mid-air via directional or tiltDir input', () => {
+    const level = makeTestLevel({ platforms: [], floorY: 0, spawnX: 180, spawnY: 0 });
+    const world = createInitialClimbState(level);
+
+    // Straight-up jump (dir = 0, vx = 0)
+    world.player.charging = true;
+    world.player.chargeMs = 600;
+    stepFixedTick(world, level, NO_INPUT);
+    expect(world.player.grounded).toBe(false);
+    expect(world.player.vx).toBe(0);
+
+    // Steer left via tiltDir in mid-air
+    for (let i = 0; i < 24; i++) {
+      stepFixedTick(world, level, { left: false, right: false, jumpHeld: false, tiltDir: -1 });
+    }
+    expect(world.player.vx).toBeLessThan(-50);
+    expect(world.player.vx).toBeGreaterThanOrEqual(-JUMP_CONFIG.walkSpeed * 1.4);
+    expect(world.player.facing).toBe(-1);
+
+    // Steer right via button input in mid-air
+    for (let i = 0; i < 60; i++) {
+      stepFixedTick(world, level, { left: false, right: true, jumpHeld: false });
+    }
+    expect(world.player.vx).toBeGreaterThan(50);
+    expect(world.player.vx).toBeLessThanOrEqual(JUMP_CONFIG.walkSpeed * 1.4);
+    expect(world.player.facing).toBe(1);
+  });
+
+  it('keeps atBossGate true even on 0-tick frames (high-refresh-rate monitors)', () => {
+    const level = makeTestLevel();
+    const world = createInitialClimbState(level, { restorePos: { x: 210, y: -420 } });
+    // First call with small dt (< 1/120s) runs 0 fixed ticks
+    const ev = advanceClimbSimulation(world, level, NO_INPUT, 0.002);
+    expect(ev.atBossGate).toBe(true);
+  });
+
   it('verifies all 3 chapters in catalog/chapters.ts are 100% reachable with physics solver', () => {
     const results = validateAllChapters();
     expect(results).toHaveLength(3);

@@ -30,10 +30,10 @@ afterEach(() => {
   useGameStore.setState({ screen: initialScreen });
 });
 
-describe('Android native browser toolbar controls', () => {
-  it('omits both fullscreen buttons in scroll-assisted mode despite API support', () => {
+describe('Explicit browser fullscreen controls', () => {
+  it('shows the fullscreen button on mobile alongside settings', () => {
     const markup = renderToStaticMarkup(createElement(PlayerHUD));
-    expect(markup).not.toContain('aria-label="Toàn màn hình"');
+    expect(markup).toContain('aria-label="Toàn màn hình"');
     expect(markup).not.toContain('aria-label="Thoát toàn màn hình"');
     expect(markup).toContain('aria-label="Cài đặt"');
   });

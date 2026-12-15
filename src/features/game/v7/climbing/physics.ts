@@ -94,6 +94,7 @@ export interface ClimbInputState {
   left: boolean;
   right: boolean;
   jumpHeld: boolean;
+  tiltDir?: MoveDir;
 }
 
 export interface ClimbPlayerState {
@@ -228,7 +229,8 @@ export function chapterToClimbLevel(chapter: ChapterDefinition): ClimbLevelDef {
 export function resolveMoveDir(input: ClimbInputState): MoveDir {
   if (input.left && !input.right) return -1;
   if (input.right && !input.left) return 1;
-  return 0;
+  if (input.left && input.right) return 0;
+  return input.tiltDir ?? 0;
 }
 
 export function createInitialClimbState(
@@ -259,7 +261,7 @@ export function createInitialClimbState(
     fallDistance: 0,
     animState: 'IDLE',
     animTimerMs: 0,
-    animFrame: 1,
+    animFrame: 0,
     hardLandTimerMs: 0,
     recoverTimerMs: 0,
     softLandTimerMs: 0,
@@ -421,6 +423,18 @@ export function stepFixedTick(
     // Airborne: if jump was somehow charging, cancel it
     p.charging = false;
     p.chargeMs = 0;
+
+    // Mid-air horizontal steering & facing flip
+    if (dir !== 0) {
+      const airAccel = 420;
+      const maxAirSpeed = JUMP_CONFIG.walkSpeed * 1.4;
+      if (dir === 1 && p.vx < maxAirSpeed) {
+        p.vx = Math.min(maxAirSpeed, p.vx + airAccel * dt);
+      } else if (dir === -1 && p.vx > -maxAirSpeed) {
+        p.vx = Math.max(-maxAirSpeed, p.vx - airAccel * dt);
+      }
+      p.facing = dir;
+    }
   }
 
   world.prevJumpHeld = input.jumpHeld;
@@ -687,10 +701,10 @@ function updateClimbAnimation(p: ClimbPlayerState, dtMs: number): void {
     p.animTimerMs += dtMs;
   }
 
-  // Map state + timer to frame ID from GDD Section 4.2
+  // Map state + timer to 0-based frame IDs (4x3 spritesheet, 0..11)
   switch (p.animState) {
     case 'IDLE':
-      p.animFrame = 1;
+      p.animFrame = 0;
       break;
     case 'WALK': {
       // 1 -> 2 -> 1 -> 3 at ~9 FPS (111ms/frame)
@@ -700,15 +714,15 @@ function updateClimbAnimation(p: ClimbPlayerState, dtMs: number): void {
       break;
     }
     case 'CHARGE':
-      // 5 for ~115ms, then hold 6
-      p.animFrame = p.animTimerMs < 115 ? 5 : 6;
+      // 5 for first 120ms, then hold 6
+      p.animFrame = p.animTimerMs < 120 ? 5 : 6;
       break;
     case 'ASCEND':
     case 'FALL_NORMAL':
       p.animFrame = 4;
       break;
     case 'FALL_PANIC': {
-      // 7 -> 8 -> 9 -> 8 loop at ~11 FPS (91ms/frame)
+      // 7 -> 8 -> 9 -> 8 ping-pong loop at ~11 FPS (91ms/frame)
       const seq = [7, 8, 9, 8];
       const idx = Math.floor(p.animTimerMs / 91) % seq.length;
       p.animFrame = seq[idx];
@@ -718,14 +732,14 @@ function updateClimbAnimation(p: ClimbPlayerState, dtMs: number): void {
       p.animFrame = 10;
       break;
     case 'RECOVER': {
-      // 6 -> 5 -> 1 over ~220ms
+      // 6 -> 5 -> 0 over ~220ms
       if (p.animTimerMs < 75) p.animFrame = 6;
       else if (p.animTimerMs < 150) p.animFrame = 5;
-      else p.animFrame = 1;
+      else p.animFrame = 0;
       break;
     }
     case 'SOFT_LAND':
-      p.animFrame = p.animTimerMs < 45 ? 5 : 1;
+      p.animFrame = p.animTimerMs < 45 ? 5 : 0;
       break;
   }
 }
@@ -814,6 +828,14 @@ export function advanceClimbSimulation(
   if (ticks >= SIM_LIMITS.maxTicksPerFrame) {
     world.accumulator = 0;
   }
+
+  // Always compute gate proximity from current player state so 0-tick frames (e.g. 144Hz+) never flicker false
+  const p = world.player;
+  aggregated.atBossGate =
+    p.grounded &&
+    p.hardLandTimerMs === 0 &&
+    p.recoverTimerMs === 0 &&
+    isPlayerAtGate(p, level.gate);
 
   return aggregated;
 }

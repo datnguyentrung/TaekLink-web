@@ -167,8 +167,31 @@ export interface BossSimulationEvents {
   hitSkill: TechniqueId | null;
   hitDamage: number;
   ultimateCast: UltimateCastRecord | null;
+  telegraphStarted: boolean;
+  phaseTransition: boolean;
   outcome: 'victory' | 'defeat' | null;
 }
+
+export type SkillHudStatus =
+  | 'READY'
+  | 'COOLDOWN'
+  | 'TOO_CLOSE'
+  | 'TOO_FAR'
+  | 'BLOCKED';
+
+export interface SkillHudEntry {
+  id: TechniqueId;
+  status: SkillHudStatus;
+  cooldownRemaining: number;
+  cooldownTotal: number;
+  active: boolean;
+}
+
+export type UltimateHudStatus =
+  | 'CHARGING'
+  | 'OUT_OF_RANGE'
+  | 'BLOCKED'
+  | 'READY';
 
 export interface BossHudSnapshot {
   mode: BossArenaMode;
@@ -184,9 +207,12 @@ export interface BossHudSnapshot {
   activeSkillId: TechniqueId | null;
   nextSkillId: TechniqueId | null;
   skills: TechniqueId[];
+  skillStates: SkillHudEntry[];
   cooldowns: Partial<Record<TechniqueId, number>>;
   ultimateReady: boolean;
+  ultimateStatus: UltimateHudStatus;
   ultimateReason: string | null;
+  finishing: boolean;
   clockSec: number;
   damageDone: number;
   practiceSkill: TechniqueId | null;
@@ -200,6 +226,7 @@ export interface BossSimulationOptions {
   ultimateId?: string;
   seed?: number;
   claimedLootThresholds?: number[];
+  finisherDurationSec?: number;
 }
 
 const clamp = (v: number, min: number, max: number): number =>
@@ -240,6 +267,11 @@ export class BossSimulation {
   noticeTime = 0;
   lastHit: TechniqueId | null = null;
   hitFlash = 0;
+  bossHitFlash = 0;
+  finishing = false;
+  finisherTimer = 0;
+  readonly finisherDurationSec: number;
+  private phase2Triggered = false;
 
   practice = false;
   guideTarget: TechniqueId | null = null;
@@ -265,6 +297,7 @@ export class BossSimulation {
     this.statsDamageMult = options.stats?.damageMult ?? 1;
     this.statsSpeedMult = options.stats?.speedMult ?? 1;
     this.statsCadenceMult = options.stats?.cadenceMult ?? 1;
+    this.finisherDurationSec = options.finisherDurationSec ?? 0.85;
 
     this.player = this.createPlayerState(options.build);
     this.boss = this.createBossState(options.boss);
@@ -359,6 +392,10 @@ export class BossSimulation {
     this.noticeTime = 0;
     this.lastHit = null;
     this.hitFlash = 0;
+    this.bossHitFlash = 0;
+    this.finishing = false;
+    this.finisherTimer = 0;
+    this.phase2Triggered = false;
     this.practice = false;
     this.guideTarget = null;
     this.practiceDoneTimer = 0;
@@ -393,6 +430,10 @@ export class BossSimulation {
     this.noticeTime = 2.5;
     this.lastHit = null;
     this.hitFlash = 0;
+    this.bossHitFlash = 0;
+    this.finishing = false;
+    this.finisherTimer = 0;
+    this.phase2Triggered = false;
   }
 
   beginCombat(): void {
@@ -411,6 +452,10 @@ export class BossSimulation {
     this.activeTech = null;
     this.lastHit = null;
     this.hitFlash = 0;
+    this.bossHitFlash = 0;
+    this.finishing = false;
+    this.finisherTimer = 0;
+    this.phase2Triggered = false;
     this.nextShot = 0.35;
     this.nextAttack = 1.7;
     this.telegraph = null;
@@ -649,10 +694,24 @@ export class BossSimulation {
       hitSkill: null,
       hitDamage: 0,
       ultimateCast: null,
+      telegraphStarted: false,
+      phaseTransition: false,
       outcome: null,
     };
 
     if (this.mode !== 'combat' && this.mode !== 'practice') {
+      return events;
+    }
+
+    if (this.finishing) {
+      this.finisherTimer = Math.max(0, this.finisherTimer - dt);
+      this.bossHitFlash = Math.max(0, this.bossHitFlash - dt);
+      this.tickFx(dt);
+      if (this.finisherTimer <= 0) {
+        this.finishing = false;
+        this.mode = 'victory';
+        events.outcome = 'victory';
+      }
       return events;
     }
 
@@ -672,6 +731,7 @@ export class BossSimulation {
 
     this.noticeTime -= dt;
     this.hitFlash = Math.max(0, this.hitFlash - dt);
+    this.bossHitFlash = Math.max(0, this.bossHitFlash - dt);
     this.player.invuln = Math.max(0, this.player.invuln - dt);
     this.player.anim = Math.max(0, this.player.anim - dt);
     for (const id of Object.keys(this.player.cooldowns) as TechniqueId[]) {
@@ -708,7 +768,7 @@ export class BossSimulation {
       return events;
     }
 
-    this.updateBossFsm(dt);
+    this.updateBossFsm(dt, events);
     this.updateEnemyProjectiles(dt, events);
     if (this.mode !== 'combat') {
       return events;
@@ -891,9 +951,22 @@ export class BossSimulation {
     this.shots = this.shots.filter((s) => s.t > 0);
   }
 
-  private updateBossFsm(dt: number): void {
+  private updateBossFsm(dt: number, events: BossSimulationEvents): void {
     const cfg = this.bossConfig;
     const phase: 1 | 2 = this.boss.hp / this.boss.maxHp < cfg.phase2HpRatio ? 2 : 1;
+    if (phase === 2 && !this.phase2Triggered) {
+      this.phase2Triggered = true;
+      events.phaseTransition = true;
+      this.fx.push({
+        x: this.boss.x,
+        y: this.boss.y,
+        t: 0.7,
+        maxT: 0.7,
+        ring: true,
+      });
+      this.notice = `${this.boss.name}: CUỒNG NỘ GIAI ĐOẠN 2!`;
+      this.noticeTime = 2;
+    }
     this.boss.phase = phase;
 
     switch (this.boss.fsm) {
@@ -943,6 +1016,7 @@ export class BossSimulation {
             phase,
           };
           this.boss.fsm = 'TELEGRAPH';
+          events.telegraphStarted = true;
         }
         break;
       }
@@ -1076,6 +1150,7 @@ export class BossSimulation {
     const dealt = Math.min(this.boss.hp, rawDamage);
     this.boss.hp -= dealt;
     this.damageDone += dealt;
+    this.bossHitFlash = 0.14;
 
     if (baseEnergy > 0) {
       this.player.ki = Math.min(100, this.player.ki + baseEnergy * this.player.kiGain);
@@ -1112,8 +1187,23 @@ export class BossSimulation {
       this.boss.hp = 0;
       this.action = null;
       this.activeTech = null;
-      this.mode = 'victory';
-      if (events) events.outcome = 'victory';
+      this.telegraph = null;
+      this.enemyShots = [];
+      this.shots = [];
+      if (this.finisherDurationSec > 0) {
+        this.finishing = true;
+        this.finisherTimer = this.finisherDurationSec;
+        this.fx.push({
+          x: this.boss.x,
+          y: this.boss.y,
+          t: this.finisherDurationSec,
+          maxT: this.finisherDurationSec,
+          ring: true,
+        });
+      } else {
+        this.mode = 'victory';
+        if (events) events.outcome = 'victory';
+      }
     }
   }
 
@@ -1145,7 +1235,46 @@ export class BossSimulation {
   }
 
   getHudSnapshot(): BossHudSnapshot {
+    const d = this.gap();
     const ult = this.canCastUltimate();
+    const ultimateStatus: UltimateHudStatus =
+      this.player.ki < this.ultimateSpec.kiCost
+        ? 'CHARGING'
+        : ult.ok
+          ? 'READY'
+          : ult.reason === 'Bị vật cản chắn đường'
+            ? 'BLOCKED'
+            : 'OUT_OF_RANGE';
+
+    const skillStates: SkillHudEntry[] = this.player.skills.map((id) => {
+      const spec = TECHNIQUE_CATALOG[id];
+      const cd = this.player.cooldowns[id] ?? 0;
+      const maxR = this.maxRange(id);
+      const pad = id === 'shot' ? 3 : 12;
+      const isBlocked =
+        Boolean(this.blocked(this.player, this.boss, pad)) &&
+        !(id === 'shot' && (this.player.pierce || (this.player.homing && this.route(this.player, this.boss) !== null)));
+
+      let status: SkillHudStatus = 'READY';
+      if (cd > 0) {
+        status = 'COOLDOWN';
+      } else if (isBlocked) {
+        status = 'BLOCKED';
+      } else if (d < spec.activationMin) {
+        status = 'TOO_CLOSE';
+      } else if (d > maxR) {
+        status = 'TOO_FAR';
+      }
+
+      return {
+        id,
+        status,
+        cooldownRemaining: cd,
+        cooldownTotal: spec.cooldown,
+        active: this.activeTech === id,
+      };
+    });
+
     return {
       mode: this.mode,
       bossName: this.boss.name,
@@ -1156,13 +1285,16 @@ export class BossSimulation {
       playerHp: this.player.hp,
       playerMaxHp: this.player.maxHp,
       ki: this.player.ki,
-      gap: this.gap(),
+      gap: d,
       activeSkillId: this.activeTech,
-      nextSkillId: this.selectSkill(),
+      nextSkillId: this.selectSkill(d),
       skills: [...this.player.skills],
+      skillStates,
       cooldowns: { ...this.player.cooldowns },
       ultimateReady: ult.ok,
+      ultimateStatus,
       ultimateReason: ult.reason,
+      finishing: this.finishing,
       clockSec: this.clock,
       damageDone: this.damageDone,
       practiceSkill: this.practice ? this.guideTarget : null,

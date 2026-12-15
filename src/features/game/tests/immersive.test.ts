@@ -3,6 +3,17 @@ import { detectBrowserCapabilitiesFromEnv } from '../immersive/capabilities';
 import { classifyViewportMetrics } from '../immersive/ViewportObserver';
 
 describe('Immersive Mobile Web Capabilities & Viewport Classification', () => {
+  it('allows fullscreen on iPad when the browser exposes a working API', () => {
+    const caps = detectBrowserCapabilitiesFromEnv({
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+      platform: 'MacIntel', maxTouchPoints: 5, fullscreenEnabled: true,
+      hasRequestFullscreen: true, hasVisualViewport: true, isCoarsePointer: true,
+    });
+    expect(caps.isIOSWebKit).toBe(true);
+    expect(caps.supportsFullscreen).toBe(true);
+    expect(caps.strategy).toBe('SCROLL_ASSISTED');
+  });
+
   it('selects SCROLL_ASSISTED for iPhone Safari (no standard Fullscreen API)', () => {
     const caps = detectBrowserCapabilitiesFromEnv({
       userAgent:

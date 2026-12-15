@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPTER_CATALOG } from '../catalog/chapters.ts';
-import { createInitialRunBuild } from '../catalog/skills.ts';
+import {
+  createInitialRunBuild,
+  TECHNIQUE_CATALOG,
+} from '../catalog/skills.ts';
+import type { TechniqueId } from '../contracts/v7.types.ts';
+import {
+  COMBAT_ANIMATION_PROFILES,
+  getAnimationProfile,
+  resolveCombatAnimationState,
+  type CombatAnimationState,
+} from '../boss/animation-pipeline.ts';
 import { BossSimulation } from '../boss/BossSimulation.ts';
 
 const NO_INPUT = { moveX: 0, moveY: 0 };
@@ -247,5 +257,166 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     expect(sim.resolveUltimate(cast!.castId)).toBe(false);
     expect(sim.boss.hp).toBe(hpBefore - 156);
     expect(sim.mode).toBe('combat');
+  });
+
+  it('executes all 6 catalog techniques with exact damage/KI, safe slide gap, and lower ranged DPS', () => {
+    const allIds: TechniqueId[] = ['tolo', 'combo', 'spin', 'side', 'slide', 'shot'];
+
+    for (const id of allIds) {
+      const spec = TECHNIQUE_CATALOG[id];
+      const sim = createSim('ch1_dojo', id === 'tolo' || id === 'shot' ? ['tolo', 'shot'] : ['tolo', id, 'shot']);
+      // Place player right in the middle of the technique's activation band
+      const midGap = Math.round((spec.activationMin + spec.activationMax) / 2);
+      setGap(sim, midGap);
+      sim.nextShot = 0;
+
+      // Step enough frames for melee windup or projectile travel
+      for (let i = 0; i < 45; i += 1) {
+        sim.step(0.02, NO_INPUT);
+        if (sim.boss.hp < sim.boss.maxHp) break;
+      }
+
+      expect(sim.boss.hp).toBe(sim.boss.maxHp - spec.damage);
+      expect(sim.player.ki).toBe(spec.kiGain);
+
+      if (id === 'slide') {
+        expect(sim.gap()).toBeGreaterThanOrEqual(37.9);
+      }
+    }
+
+    // Verify ranged 'shot' has strictly lower DPS and KI gain than 'tolo' and all specials
+    const shotSpec = TECHNIQUE_CATALOG.shot;
+    const shotDps = shotSpec.damage / shotSpec.rate;
+    for (const meleeId of ['tolo', 'combo', 'spin', 'side', 'slide'] as const) {
+      const m = TECHNIQUE_CATALOG[meleeId];
+      expect(shotDps).toBeLessThan(m.damage / m.rate);
+      expect(shotSpec.kiGain).toBeLessThan(m.kiGain);
+    }
+  });
+
+  it('exposes skillStates, ultimateStatus, and Stage 1 Boss Finisher before victory', () => {
+    const build = createInitialRunBuild(100);
+    build.techniques = ['tolo', 'slide', 'shot'];
+    const sim = new BossSimulation({
+      boss: CHAPTER_CATALOG.ch1_dojo.boss,
+      build,
+      seed: 7,
+      finisherDurationSec: 0.85,
+    });
+
+    // At gap 50: tolo=READY, slide=TOO_CLOSE (min 92), shot=TOO_CLOSE (min 88), ultimate=CHARGING
+    setGap(sim, 50);
+    let snap = sim.getHudSnapshot();
+    expect(snap.ultimateStatus).toBe('CHARGING');
+    expect(snap.finishing).toBe(false);
+    expect(snap.skillStates.find((s) => s.id === 'tolo')?.status).toBe('READY');
+    expect(snap.skillStates.find((s) => s.id === 'slide')?.status).toBe('TOO_CLOSE');
+    expect(snap.skillStates.find((s) => s.id === 'shot')?.status).toBe('TOO_CLOSE');
+
+    // KI = 100 at gap 150 -> OUT_OF_RANGE; at gap 50 -> READY
+    sim.player.ki = 100;
+    setGap(sim, 150);
+    expect(sim.getHudSnapshot().ultimateStatus).toBe('OUT_OF_RANGE');
+    setGap(sim, 50);
+    expect(sim.getHudSnapshot().ultimateStatus).toBe('READY');
+
+    // Finish boss -> enters Stage 1 Boss Finisher (~0.85s), clears enemy shots/telegraph, then emits victory
+    sim.boss.hp = 100;
+    sim.enemyShots.push({ x: 180, y: 300, vx: 0, vy: 100, t: 2, damage: 10 });
+    const cast = sim.castUltimate();
+    expect(cast).not.toBeNull();
+    sim.resolveUltimate(cast!.castId);
+
+    snap = sim.getHudSnapshot();
+    expect(snap.bossHp).toBe(0);
+    expect(snap.finishing).toBe(true);
+    expect(snap.mode).toBe('combat');
+    expect(sim.enemyShots.length).toBe(0);
+
+    let outcome: string | null = null;
+    for (let i = 0; i < 20; i += 1) {
+      const ev = sim.step(0.05, NO_INPUT);
+      if (ev.outcome) {
+        outcome = ev.outcome;
+        break;
+      }
+    }
+    expect(outcome).toBe('victory');
+    expect(sim.mode).toBe('victory');
+    expect(sim.getHudSnapshot().finishing).toBe(false);
+  });
+
+  it('resolves CombatAnimationState and exposes complete AnimationProfiles for Phase 3.3B', () => {
+    const expectedStates: CombatAnimationState[] = [
+      'IDLE',
+      'WALK',
+      'ATTACK_TOLO',
+      'ATTACK_COMBO',
+      'ATTACK_SPIN',
+      'ATTACK_SIDE',
+      'ATTACK_SLIDE',
+      'ATTACK_SHOT',
+      'HIT',
+      'ULTIMATE',
+      'VICTORY',
+    ];
+
+    for (const s of expectedStates) {
+      const profile = getAnimationProfile(s);
+      expect(profile).toBe(COMBAT_ANIMATION_PROFILES[s]);
+      expect(profile.frameCount).toBeGreaterThanOrEqual(1);
+      expect(profile.frameSequence.length).toBeGreaterThanOrEqual(1);
+      expect(profile.frameDurationMs).toBeGreaterThan(0);
+    }
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'cinematic',
+        activeSkill: 'tolo',
+        isMoving: true,
+        playerInvuln: 0.8,
+        finishing: true,
+      })
+    ).toBe('ULTIMATE');
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'combat',
+        activeSkill: 'tolo',
+        isMoving: true,
+        playerInvuln: 0.8,
+        finishing: true,
+      })
+    ).toBe('VICTORY');
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'combat',
+        activeSkill: 'slide',
+        isMoving: false,
+        playerInvuln: 0,
+        finishing: false,
+      })
+    ).toBe('ATTACK_SLIDE');
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'combat',
+        activeSkill: null,
+        isMoving: true,
+        playerInvuln: 0,
+        finishing: false,
+      })
+    ).toBe('WALK');
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'combat',
+        activeSkill: null,
+        isMoving: false,
+        playerInvuln: 0,
+        finishing: false,
+      })
+    ).toBe('IDLE');
   });
 });

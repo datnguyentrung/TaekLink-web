@@ -212,6 +212,12 @@ test.describe('TaekLink Game V7 E2E', () => {
     await page.getByTestId('v7-play-cta').click();
 
     await expect(page.getByTestId('v7-climbing-screen')).toBeVisible();
+    await expect(page.getByTestId('v7-ctrl-left')).toHaveCount(0);
+    await expect(page.getByTestId('v7-ctrl-right')).toHaveCount(0);
+    await expect(page.getByTestId('v7-ctrl-jump')).toBeVisible();
+    await expect(page.getByTestId('v7-climb-music-btn')).toBeVisible();
+    await page.getByTestId('v7-climb-music-btn').click();
+    await page.getByTestId('v7-climb-music-btn').click();
     await expect(page.getByTestId('v7-climb-tutorial')).toBeVisible();
     await expect(page.getByTestId('v7-climb-tutorial')).toContainText('Bước 1/3');
     await assertNoHorizontalOverflow(page, '375x812 climbing-tutorial-step1');
@@ -342,16 +348,17 @@ test.describe('TaekLink Game V7 E2E', () => {
     await page.waitForTimeout(1100);
     await page.keyboard.up('KeyW');
 
-    // Stand still to auto-attack until Ultimate button appears (KI >= 100)
-    const ultBtn = page.getByTestId('v7-ultimate-btn');
-    await expect(ultBtn).toBeVisible({ timeout: 15000 });
+    // Stand still to auto-attack until Ultimate button is enabled (KI >= 100)
+    const ultBtn = page.getByTestId('v7-boss-ult-btn');
+    await expect(ultBtn).toBeVisible({ timeout: 10000 });
+    await expect(ultBtn).toBeEnabled({ timeout: 15000 });
 
-    // Move slightly if Ultimate says blocked/too far, or click when ready
+    // Move slightly if Ultimate is amber (OUT_OF_RANGE / BLOCKED), then click when READY
     for (let i = 0; i < 6; i++) {
-      const hasClassBlocked = await ultBtn
-        .evaluate((el) => el.classList.contains('v7-ult-btn--blocked'))
+      const isAmber = await ultBtn
+        .evaluate((el) => el.className.includes('border-amber-400'))
         .catch(() => true);
-      if (!hasClassBlocked) break;
+      if (!isAmber) break;
       await page.keyboard.down('KeyW');
       await page.waitForTimeout(250);
       await page.keyboard.up('KeyW');
@@ -360,10 +367,7 @@ test.describe('TaekLink Game V7 E2E', () => {
 
     await ultBtn.click();
     await expect(page.getByTestId('v7-cg-overlay')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('[data-testid="v7-cg-overlay"] video')).toHaveAttribute(
-      'src',
-      '/game/v7/cuon360.mp4'
-    );
+    await expect(page.locator('[data-testid="v7-cg-overlay"] img[src="/cards/C31_phuong_vu.png"]')).toBeVisible();
     await assertNoHorizontalOverflow(page, '375x812 boss-cg');
 
     // Skip CG -> idempotent resolve

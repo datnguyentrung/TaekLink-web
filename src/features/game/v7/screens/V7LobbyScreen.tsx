@@ -49,25 +49,25 @@ export function V7LobbyScreen() {
       data-testid="v7-lobby"
     >
       {/* Top Dojo Title & Mascot Stage */}
-      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-between py-1">
+      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-between gap-1 overflow-hidden py-0.5">
         <div className="relative z-20 flex w-full shrink-0 items-center justify-between gap-2">
-          <div className="rpg-pill px-3 py-1 text-[11px] font-extrabold tracking-wider text-amber-200">
+          <div className="rpg-pill whitespace-nowrap px-3 py-1 text-[11px] font-extrabold tracking-wider text-amber-200">
             VÕ ĐẠO THÁP
           </div>
           <button
             type="button"
             data-testid="v7-lobby-collection-btn"
             onClick={() => navigate('V7_COLLECTION')}
-            className="rpg-pill min-h-[36px] border-sky-400/50 bg-sky-950/75 px-3 py-1 text-[11px] font-bold text-sky-200"
+            className="rpg-pill min-h-[40px] max-w-[60%] truncate border-sky-400/50 bg-sky-950/75 px-3 py-1 text-[11px] font-bold text-sky-200"
           >
             Tuyệt kỹ: {equippedUlt.name}
           </button>
         </div>
 
         {/* Mascot TBot */}
-        <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-end overflow-hidden pb-1">
+        <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden">
           {speechLine && (
-            <div className="rpg-hero-bubble pointer-events-none z-20 mb-1 shrink-0" role="status">
+            <div className="rpg-hero-bubble pointer-events-none z-20 mb-0.5 shrink-0" role="status">
               {speechLine}
             </div>
           )}
@@ -75,7 +75,7 @@ export function V7LobbyScreen() {
             type="button"
             onClick={handleMascotTap}
             aria-label="Chạm TBot để tương tác"
-            className="relative z-10 flex min-h-0 w-full flex-1 items-end justify-center bg-transparent"
+            className="relative z-10 flex min-h-0 w-full flex-1 items-center justify-center bg-transparent"
           >
             <img
               src="/game/v7/tbot.webp"
@@ -85,14 +85,14 @@ export function V7LobbyScreen() {
               }}
               className="object-contain"
               style={{
-                height: 'clamp(72px, 18dvh, 165px)',
-                maxHeight: '100%',
+                height: 'clamp(48px, 13dvh, 150px)',
+                maxHeight: 'calc(100% - 22px)',
                 width: 'auto',
-                filter: `${activeSkin.filter === 'none' ? '' : `${activeSkin.filter} `}drop-shadow(0 10px 18px rgba(2, 6, 23, 0.75))`,
+                filter: `${activeSkin.filter === 'none' ? '' : `${activeSkin.filter} `}drop-shadow(0 8px 14px rgba(2, 6, 23, 0.75))`,
               }}
             />
           </button>
-          <div className="rpg-pill mt-1 shrink-0 px-3 py-0.5 text-[11px] font-bold text-amber-200">
+          <div className="rpg-pill shrink-0 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
             {activeSkin.name}
           </div>
         </div>
@@ -146,11 +146,11 @@ export function V7LobbyScreen() {
             type="button"
             data-testid="v7-lobby-missions-btn"
             onClick={() => navigate('U05_MISSIONS')}
-            className="rpg-hud-bar flex min-h-[54px] flex-col justify-center px-3 py-1.5 text-left"
+            className="rpg-hud-bar flex min-h-[54px] min-w-0 flex-col justify-center px-2.5 py-1.5 text-left"
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-extrabold text-emerald-300">Nhiệm vụ ngày</span>
-              <span className="text-xs font-extrabold text-white">{dailyPoints}/100</span>
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-[11px] font-extrabold text-emerald-300">Nhiệm vụ</span>
+              <span className="shrink-0 whitespace-nowrap text-xs font-extrabold text-white">{dailyPoints}/100</span>
             </div>
             <span className="mt-0.5 truncate text-[10px] text-slate-300">
               Vận động &amp; Quiz võ đạo
@@ -161,11 +161,11 @@ export function V7LobbyScreen() {
             type="button"
             data-testid="v7-lobby-profile-btn"
             onClick={() => navigate('U12_COMMANDER')}
-            className="rpg-hud-bar flex min-h-[54px] flex-col justify-center px-3 py-1.5 text-left"
+            className="rpg-hud-bar flex min-h-[54px] min-w-0 flex-col justify-center px-2.5 py-1.5 text-left"
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-extrabold text-amber-300">Hồ sơ thể chất</span>
-              <span className="text-xs font-extrabold text-white">Chỉ số</span>
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-[11px] font-extrabold text-amber-300">Hồ sơ</span>
+              <span className="shrink-0 whitespace-nowrap text-xs font-extrabold text-white">Thể chất</span>
             </div>
             <span className="mt-0.5 truncate text-[10px] text-slate-300">
               Đồng bộ sức mạnh thực tế

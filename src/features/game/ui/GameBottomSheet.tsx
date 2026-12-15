@@ -11,10 +11,11 @@ interface GameBottomSheetProps {
   suspended?: boolean;
   guided?: boolean;
   tutorialControl?: boolean;
+  preserveBackground?: boolean;
   children: ReactNode;
 }
 
-export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, variant = 'sheet', suspended = false, guided = false, tutorialControl = false, children }: GameBottomSheetProps) {
+export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, variant = 'sheet', suspended = false, guided = false, tutorialControl = false, preserveBackground = false, children }: GameBottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -24,10 +25,12 @@ export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, 
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const focusTimer = window.setTimeout(() => {
-      closeBtnRef.current?.focus();
+      closeBtnRef.current?.focus({ preventScroll: preserveBackground });
     }, 0);
 
     const onKeyDown = (e: KeyboardEvent) => {
+      // Keep game controls on window from receiving keys intended for this dialog.
+      if (preserveBackground) e.stopPropagation();
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -54,16 +57,16 @@ export function GameBottomSheet({ open, onClose, title, footer, sheetClassName, 
     return () => {
       window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', onKeyDown);
-      previousFocusRef.current?.focus?.();
+      previousFocusRef.current?.focus?.({ preventScroll: preserveBackground });
     };
-  }, [open, suspended, guided, onClose]);
+  }, [open, suspended, guided, onClose, preserveBackground]);
 
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="tk-game-root" data-tutorial-control={tutorialControl || undefined} inert={suspended} aria-hidden={suspended || undefined}>
+    <div className="tk-game-root" style={preserveBackground ? { position: 'fixed', inset: 0, zIndex: 10000, background: 'transparent' } : undefined} data-tutorial-control={tutorialControl || undefined} inert={suspended} aria-hidden={suspended || undefined}>
       <div
-        className={`rpg-sheet-backdrop ${variant === 'dialog' ? 'rpg-sheet-backdrop--centered' : ''}`}
+        className={`rpg-sheet-backdrop ${variant === 'dialog' ? 'rpg-sheet-backdrop--centered' : ''} ${preserveBackground ? 'rpg-sheet-backdrop--preserve-background' : ''}`}
         style={{ zIndex: tutorialControl ? 14000 : variant === 'dialog' ? 10000 : 9999 }}
         role="dialog"
         aria-modal={guided ? undefined : true}

@@ -4,6 +4,13 @@ import type {
   RunBuild,
   TechniqueId,
 } from '../contracts/v7.types.ts';
+import { gameAudio } from '../../audio/GameAudioDirector.ts';
+import { SPECIAL_TECHNIQUE_IDS } from '../catalog/skills.ts';
+import {
+  createPerfSampler,
+  prefersReducedMotion,
+  type PerfSampler,
+} from '../runtime/lifecycle.ts';
 import {
   BossRenderer,
   type JoystickVisualState,
@@ -56,7 +63,9 @@ export class BossEngine {
   private rafId: number | null = null;
   private lastTime = 0;
   private hudAccumulator = 0;
+  private hitStopTimer = 0;
   private destroyed = false;
+  private readonly perfSampler: PerfSampler;
 
   private joy: ActivePointerJoy | null = null;
   private keys = new Set<string>();
@@ -82,9 +91,11 @@ export class BossEngine {
       ultimateId: options.ultimateId,
       seed: options.seed,
       claimedLootThresholds: options.claimedLootThresholds,
+      finisherDurationSec: prefersReducedMotion() ? 0 : 0.85,
     });
     this.renderer = new BossRenderer(ctx, options.spriteUrl);
     this.callbacks = options.callbacks ?? {};
+    this.perfSampler = createPerfSampler('boss');
 
     this.bindEvents();
     this.emitHud();
@@ -157,8 +168,15 @@ export class BossEngine {
     const resolved = this.sim.resolveUltimate(castId);
     if (resolved) {
       this.lastTime = performance.now();
+      gameAudio.playCue('CRITICAL');
+      if (!prefersReducedMotion()) {
+        this.hitStopTimer = 0.04;
+      }
       this.emitHud();
-      if (this.sim.mode === 'victory' || this.sim.mode === 'defeat') {
+      if (this.sim.finishing) {
+        gameAudio.playCue('WIN');
+      } else if (this.sim.mode === 'victory' || this.sim.mode === 'defeat') {
+        gameAudio.playCue(this.sim.mode === 'victory' ? 'WIN' : 'DEFEAT');
         this.callbacks.onOutcome?.(this.sim.mode, this.sim.getHudSnapshot());
       }
     }
@@ -176,6 +194,7 @@ export class BossEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.perfSampler.destroy();
     this.unbindEvents();
     this.clearInput();
   }
@@ -192,29 +211,59 @@ export class BossEngine {
       const dt = Math.min(0.035, Math.max(0, (now - this.lastTime) / 1000));
       this.lastTime = now;
 
-      if (this.sim.mode === 'combat' || this.sim.mode === 'practice') {
+      if (this.hitStopTimer > 0) {
+        this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      } else if (this.sim.mode === 'combat' || this.sim.mode === 'practice') {
+        const wasFinishing = this.sim.finishing;
         const input = this.readInputVector();
         const events = this.sim.step(dt, input);
+
+        if (!wasFinishing && this.sim.finishing) {
+          gameAudio.playCue('WIN');
+          if (!prefersReducedMotion()) {
+            this.hitStopTimer = 0.04;
+          }
+        }
+
+        if (events.telegraphStarted) {
+          gameAudio.playCue('BOSS_WARNING');
+        }
+        if (events.phaseTransition) {
+          gameAudio.playCue('SHIELD_BREAK');
+        }
+        if (events.hitSkill) {
+          const isSpecial = (SPECIAL_TECHNIQUE_IDS as readonly string[]).includes(
+            events.hitSkill
+          );
+          gameAudio.playCue(isSpecial ? 'CRITICAL' : 'HIT');
+          if (isSpecial && !prefersReducedMotion()) {
+            this.hitStopTimer = 0.04;
+          }
+        }
 
         if (events.practiceCompletedSkill) {
           this.clearInput();
           this.emitHud();
           this.callbacks.onPracticeSkillComplete?.(events.practiceCompletedSkill);
         } else if (events.lootPickedThreshold !== null) {
+          gameAudio.playCue('BUFF');
           this.pause();
           this.callbacks.onLootPicked?.(events.lootPickedThreshold);
         } else if (events.outcome) {
+          gameAudio.playCue(events.outcome === 'victory' ? 'WIN' : 'DEFEAT');
           this.clearInput();
           this.emitHud();
           this.callbacks.onOutcome?.(events.outcome, this.sim.getHudSnapshot());
         }
       }
 
+      const currentInput = this.readInputVector();
       this.renderer.render(this.sim, {
         joystick: this.joy,
         showRangeNumbers: this.showRangeNumbers,
         practiceIndex: this.practiceIndex,
         practiceTotal: this.practiceTotal,
+        isMoving: Math.hypot(currentInput.moveX, currentInput.moveY) > 0.12,
       });
 
       this.hudAccumulator += dt;
@@ -257,6 +306,7 @@ export class BossEngine {
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
+    gameAudio.unlockOnGesture();
     if (
       (this.sim.mode !== 'combat' && this.sim.mode !== 'practice') ||
       this.joy
@@ -292,6 +342,7 @@ export class BossEngine {
   };
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
+    gameAudio.unlockOnGesture();
     if (this.sim.mode !== 'combat' && this.sim.mode !== 'practice') return;
     const k = e.key.toLowerCase();
     if (
