@@ -96,8 +96,10 @@ export interface ViewCharacterState {
    */
   x: number;
   y: number;
+  z: number; // Isometric vertical height above floor (>= 0)
   vx: number;
   vy: number;
+  vz: number; // Isometric vertical jump velocity
   grounded: boolean;
   facingLeft: boolean;
   directionKey: ActionDirectionKey;
@@ -134,7 +136,7 @@ export interface ViewSimulationInput {
   keyboard?: ViewKeyboardInput;
   /** World-space click destination: Platformer { x, y: 0 } or Isometric { x: ix, y: iy } */
   setTarget?: { x: number; y: number } | null;
-  /** Trigger a jump on this frame (Platformer only, when grounded) */
+  /** Trigger a jump on this frame (when grounded) */
   triggerJump?: boolean;
   /** Trigger a one-shot action by AnimationSequence id */
   triggerActionId?: string | null;
@@ -172,8 +174,10 @@ export function createInitialViewCharacterState(): ViewCharacterState {
   return {
     x: 0,
     y: 0,
+    z: 0,
     vx: 0,
     vy: 0,
+    vz: 0,
     grounded: true,
     facingLeft: false,
     directionKey: 'DEFAULT',
@@ -478,7 +482,6 @@ export function stepViewSimulation(
     state.directionKey = 'DEFAULT';
   } else {
     // ISOMETRIC 2D plane movement
-    state.grounded = true;
     const screenKbX = (kb?.right ? 1 : 0) - (kb?.left ? 1 : 0);
     const screenKbY = (kb?.down ? 1 : 0) - (kb?.up ? 1 : 0);
 
@@ -556,6 +559,22 @@ export function stepViewSimulation(
       state.vx = 0;
       state.vy = 0;
     }
+
+    // Isometric vertical jump above the floor plane
+    if ((input.triggerJump || kb?.jump) && state.grounded) {
+      state.vz = config.jumpVelocity;
+      state.grounded = false;
+    }
+
+    if (!state.grounded) {
+      state.vz -= config.gravity * dt;
+      state.z += state.vz * dt;
+      if (state.z <= 0) {
+        state.z = 0;
+        state.vz = 0;
+        state.grounded = true;
+      }
+    }
   }
 
   // 5. Resolve one-shot playback first
@@ -609,12 +628,12 @@ export function stepViewSimulation(
     state.isMovingToTarget ||
     Math.abs(state.vx) > 0.5 ||
     (config.viewType === 'ISOMETRIC' && Math.abs(state.vy) > 0.5);
-  const isAirborne = config.viewType === 'PLATFORMER' && !state.grounded;
+  const isAirborne = !state.grounded;
 
   const activeSeq = resolveActiveAction(sequences, {
     oneShotActionId: null,
     isAirborne,
-    vy: state.vy,
+    vy: config.viewType === 'PLATFORMER' ? state.vy : state.vz,
     isMoving,
     preferredMoveRole,
     directionKey: state.directionKey,

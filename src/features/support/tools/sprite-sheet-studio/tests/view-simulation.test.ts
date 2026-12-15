@@ -364,4 +364,40 @@ describe('SpriteStudioStore View Mode & Duplicate Frame Insertion', () => {
     expect(created.easing).toBe('LINEAR');
     expect(created.direction).toBe('DEFAULT');
   });
+
+  it('supports vertical jumping (z/vz) in Isometric mode and lands back on floor', () => {
+    const config: ViewEnvironmentConfig = {
+      ...DEFAULT_VIEW_CONFIG,
+      viewType: 'ISOMETRIC',
+      gravity: 1000,
+      jumpVelocity: 400,
+    };
+    const idleSeq = makeSequence('idle', { name: 'Idle', actionRole: 'IDLE' });
+    const jumpSeq = makeSequence('jump', { name: 'Jump', actionRole: 'JUMP' });
+
+    let state = createInitialViewCharacterState();
+    let res = stepViewSimulation(state, {
+      dtSec: 0.05,
+      config,
+      sequences: [idleSeq, jumpSeq],
+      triggerJump: true,
+    });
+    state = res.state;
+    expect(state.grounded).toBe(false);
+    expect(state.z).toBeGreaterThan(0);
+    expect(res.resolved.sequence?.id).toBe('jump');
+
+    for (let i = 0; i < 30; i++) {
+      res = stepViewSimulation(state, {
+        dtSec: 0.05,
+        config,
+        sequences: [idleSeq, jumpSeq],
+      });
+      state = res.state;
+    }
+
+    expect(state.grounded).toBe(true);
+    expect(state.z).toBe(0);
+    expect(res.resolved.sequence?.id).toBe('idle');
+  });
 });

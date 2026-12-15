@@ -3,6 +3,8 @@ import {
   Box,
   Compass,
   Footprints,
+  Maximize2,
+  Minimize2,
   Mountain,
   RotateCcw,
   ZoomIn,
@@ -30,7 +32,15 @@ interface HudReadout {
   grounded: boolean;
 }
 
-export function ViewCanvasStage() {
+interface ViewCanvasStageProps {
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+}
+
+export function ViewCanvasStage({
+  isFullscreen = false,
+  onToggleFullscreen,
+}: ViewCanvasStageProps) {
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderedCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
@@ -86,8 +96,7 @@ export function ViewCanvasStage() {
   }, [viewConfig.viewType, resetPosition]);
 
   const triggerQuickAction = useCallback((seq: AnimationSequence) => {
-    const mode = useSpriteStudioStore.getState().viewConfig.viewType;
-    if (seq.actionRole === 'JUMP' && mode === 'PLATFORMER') {
+    if (seq.actionRole === 'JUMP') {
       pendingJumpRef.current = true;
       return;
     }
@@ -506,7 +515,7 @@ export function ViewCanvasStage() {
 
               const charScreen = isoPointToScreen(state.x, state.y);
               charSx = charScreen.sx;
-              charSy = charScreen.sy;
+              charSy = charScreen.sy - state.z * zoom;
 
               // Path A -> B and target diamond marker
               if (
@@ -521,7 +530,7 @@ export function ViewCanvasStage() {
                 ctx.lineWidth = 2;
                 ctx.setLineDash([6, 5]);
                 ctx.beginPath();
-                ctx.moveTo(charSx, charSy);
+                ctx.moveTo(charScreen.sx, charScreen.sy);
                 ctx.lineTo(targetScreen.sx, targetScreen.sy);
                 ctx.stroke();
                 ctx.setLineDash([]);
@@ -544,12 +553,21 @@ export function ViewCanvasStage() {
                 ctx.restore();
               }
 
-              // Drop shadow
+              // Drop shadow on floor below character (shrinks with jump height z)
               if (cfg.showShadow) {
+                const shadowFactor = Math.max(0.35, 1 - state.z / 260);
                 ctx.save();
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+                ctx.fillStyle = `rgba(0, 0, 0, ${(0.42 * shadowFactor).toFixed(3)})`;
                 ctx.beginPath();
-                ctx.ellipse(charSx, charSy + 2, 22 * zoom, 10 * zoom, 0, 0, Math.PI * 2);
+                ctx.ellipse(
+                  charScreen.sx,
+                  charScreen.sy + 2,
+                  22 * zoom * shadowFactor,
+                  10 * zoom * shadowFactor,
+                  0,
+                  0,
+                  Math.PI * 2,
+                );
                 ctx.fill();
                 ctx.restore();
               }
@@ -772,6 +790,19 @@ export function ViewCanvasStage() {
             <RotateCcw size={12} />
             Đặt lại vị trí
           </button>
+
+          {onToggleFullscreen ? (
+            <button
+              type="button"
+              className={`${styles.viewActionBtn} ${isFullscreen ? styles.active : ''}`}
+              onClick={onToggleFullscreen}
+              title={isFullscreen ? 'Thoát toàn màn hình (Esc)' : 'Mở toàn màn hình'}
+              data-testid="view-fullscreen-btn"
+            >
+              {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+              {isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -845,7 +876,7 @@ export function ViewCanvasStage() {
             </span>
           ) : null}
           <span style={{ opacity: 0.78 }}>
-            Click: A→B • {viewConfig.viewType === 'PLATFORMER' ? 'A/D + Space: Nhảy' : 'WASD/Mũi tên'} • 1-9: Action
+            Click: A→B • {viewConfig.viewType === 'PLATFORMER' ? 'A/D + Space: Nhảy' : 'WASD/Mũi tên + Space: Nhảy'} • 1-9: Action
           </span>
         </div>
       </div>

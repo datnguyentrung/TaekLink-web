@@ -541,8 +541,11 @@ export function PreviewCanvasPanel() {
             size="sm"
             onClick={toggleFullscreen}
             aria-label="Toggle preview fullscreen"
+            title={isFullscreen ? 'Thoát toàn màn hình (Esc)' : 'Mở toàn màn hình'}
+            leftIcon={isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            data-testid="preview-fullscreen-btn"
           >
-            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            {isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}
           </Button>
         </div>
       </div>
@@ -564,7 +567,10 @@ export function PreviewCanvasPanel() {
         }}
       >
         {canvasMode === 'VIEW' ? (
-          <ViewCanvasStage />
+          <ViewCanvasStage
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={toggleFullscreen}
+          />
         ) : !sourceImage ? (
           <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)' }}>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
