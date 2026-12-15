@@ -1,6 +1,15 @@
 import { create } from 'zustand';
 import { formationStep, isStarterDeck, isTutorialFormation, newTutorialCheckpoint, tutorialAllows, type FormationSlot, type TutorialAction, type TutorialCheckpoint } from '../guide/TutorialEngine';
 import type {
+  ChapterDefinition,
+  RunContext,
+  StudentPhysicalSnapshot,
+} from '../v7/contracts/v7.types';
+import { getChapterDefinition, getNextChapterId } from '../v7/catalog/chapters';
+import { applyUpgradeChoice, generateUpgradeOffer } from '../v7/catalog/skills';
+import { createDefaultPhysicalSnapshot, mapPhysicalSnapshotToCombatStats } from '../v7/catalog/student-stat-adapter';
+import { ProgressRepository, type PlayerV7Progress } from '../v7/persistence/progress-repository';
+import type {
   AxisKey,
   AxisScoreDto,
   BattleEventRecord,
@@ -42,7 +51,46 @@ export type GameScreenId =
   | 'U35_SHOP' | 'U36_PURCHASE_CONFIRM' | 'U37_REWARD_CHEST' | 'U38_MONTHLY_BOSS'
   | 'U39_ACHIEVEMENTS' | 'U40_LEADERBOARD' | 'U41_TOWER' | 'U42_WEEKLY'
   | 'U43_SETTINGS' | 'U44_PLAYTIME_LIMIT' | 'U45_INBOX' | 'U46_PARENT_DASHBOARD'
-  | 'U47_REPORTS' | 'U48_ADMIN';
+  | 'U47_REPORTS' | 'U48_ADMIN'
+  | 'V7_CLIMBING' | 'V7_BOSS_GATE' | 'V7_BOSS_ARENA' | 'V7_COLLECTION';
+
+export const V7_SKINS = [
+  { id: 'tbot_classic', name: 'TBot Võ Đường', desc: 'Trang phục võ sinh tiêu chuẩn (Mặc định)', costG: 0, badge: 'Mặc định', filter: 'none' },
+  { id: 'tbot_gold', name: 'TBot Kim Đai', desc: 'Phiên bản ánh kim kỷ niệm (Chỉ ngoại hình)', costG: 120, badge: 'Kim Đai', filter: 'sepia(0.6) saturate(1.8) brightness(1.08)' },
+  { id: 'tbot_shadow', name: 'TBot Ảnh Vệ', desc: 'Phiên bản tím huyền bí (Chỉ ngoại hình)', costG: 180, badge: 'Ảnh Vệ', filter: 'hue-rotate(220deg) saturate(1.3)' },
+] as const;
+
+const v7Repo = new ProgressRepository();
+
+function getTenantAndPlayer(profile: GameProfileDto): { tenantId: string; playerId: string } {
+  return {
+    tenantId: 'default',
+    playerId: profile.studentId || profile.id || 'guest',
+  };
+}
+
+function buildPhysicalSnapshotFromRadar(
+  playerId: string,
+  radarScores: Record<AxisKey, AxisScoreDto>
+): StudentPhysicalSnapshot {
+  const s = radarScores.STRENGTH?.confirmedScoreB ?? radarScores.STRENGTH?.provisionalScoreA;
+  const e = radarScores.ENDURANCE?.confirmedScoreB ?? radarScores.ENDURANCE?.provisionalScoreA;
+  const sp = radarScores.SPEED?.confirmedScoreB ?? radarScores.SPEED?.provisionalScoreA;
+  const f = radarScores.FLEXIBILITY?.confirmedScoreB ?? radarScores.FLEXIBILITY?.provisionalScoreA;
+  if (s == null && e == null && sp == null && f == null) {
+    return createDefaultPhysicalSnapshot(playerId);
+  }
+  return {
+    studentId: playerId,
+    version: 1,
+    source: 'assessment',
+    updatedAt: new Date().toISOString(),
+    strength: s ?? 50,
+    endurance: e ?? 50,
+    speed: sp ?? 50,
+    agility: f ?? 50,
+  };
+}
 
 export interface OwnedEquipState {
   equipmentId: string;
@@ -228,6 +276,35 @@ export interface GameStoreState {
   claimInboxItem: (id: string) => void;
   claimFragmentAchievement: (id: string) => void;
 
+  // V7 Tower Climbing & Boss Arena State
+  v7Progress: PlayerV7Progress;
+  v7SelectedChapterId: ChapterDefinition['id'];
+  v7ActiveSkinId: string;
+  v7OwnedSkinIds: string[];
+  v7ClimbTutorialReplay: boolean;
+  v7BossPracticeReplay: boolean;
+  v7VictoryInfo: { chapterId: ChapterDefinition['id']; nextChapterId: ChapterDefinition['id'] | null; coins: number; exp: number } | null;
+
+  // V7 Actions
+  v7SelectChapter: (chapterId: ChapterDefinition['id']) => void;
+  v7StartOrContinueRun: (chapterId?: ChapterDefinition['id'], forceNew?: boolean) => void;
+  v7CompleteClimbTutorial: () => void;
+  v7ReplayClimbTutorial: () => void;
+  v7RecordClimbCoins: (newlyVisitedPlatformIds: string[], lastSafePos: { x: number; y: number; height: number; platformId: string }) => void;
+  v7TriggerClimbSeal: (sealId: string) => void;
+  v7SelectUpgradeOption: (selectedId: string) => void;
+  v7EnterBossGate: () => void;
+  v7EquipUltimate: (ultimateId: string) => void;
+  v7StartBossAttempt: (options?: { practice?: boolean }) => void;
+  v7CompleteBossPractice: () => void;
+  v7ReplayBossPractice: () => void;
+  v7TriggerBossLoot: (threshold: number) => void;
+  v7ResolveBossDefeat: () => void;
+  v7ResolveBossVictory: () => void;
+  v7AbandonRunToLobby: () => void;
+  v7EquipSkin: (skinId: string) => void;
+  v7UnlockSkin: (skinId: string) => boolean;
+
   // Battle & Training Lab
   startLabBattle: (labId: 'LAB-SHIELD' | 'LAB-HEAL' | 'LAB-BUFF' | 'LAB-TAUNT' | 'LAB-INTENT' | 'LAB-UPGRADE') => boolean;
   startBattle: (mode: BattleSnapshot['mode'], targetId: string, difficulty?: string) => boolean;
@@ -334,7 +411,6 @@ function buildInitialState(persisted: Record<string, unknown>) {
   const restoredBattle = (persisted.authoritativeBattle as BattleSnapshot | null) ?? null;
   if (!FTUE_STEPS_BY_ID.has(guide.coreStepId) || (guide.checkpoint && guide.checkpoint.version !== 1)) guide.coreState = 'PAUSED';
   const receipt = (persisted.lastBattleReceipt as BattleReceipt | null) ?? null;
-  const hasActiveBattle = restoredBattle && (restoredBattle.phase !== 'TERMINAL' || !receipt);
   if (guide.coreState === 'ACTIVE') {
     if (['F62.03', 'F62.04', 'F62.05'].includes(guide.coreStepId)) {
       guide.coreStepId = formationStep(guide.checkpoint?.formationDraft ?? formation);
@@ -346,14 +422,23 @@ function buildInitialState(persisted: Record<string, unknown>) {
     if ((restoredBattle?.round ?? 1) > 1 && guide.checkpoint) guide.checkpoint.firstTurnCompleted = true;
   }
 
+  const { tenantId, playerId } = getTenantAndPlayer(profile);
+  const v7Progress = v7Repo.loadProgress(tenantId, playerId);
+  const v7SelectedChapterId =
+    (persisted.v7SelectedChapterId as ChapterDefinition['id']) &&
+    v7Progress.unlockedChapterIds.includes(persisted.v7SelectedChapterId as ChapterDefinition['id'])
+      ? (persisted.v7SelectedChapterId as ChapterDefinition['id'])
+      : v7Progress.unlockedChapterIds[v7Progress.unlockedChapterIds.length - 1] ?? 'ch1_dojo';
+
   let initialScreen: GameScreenId = 'U04_HUB';
-  if (hasActiveBattle) {
-    initialScreen = 'U28_BATTLE';
-  } else if (receipt && restoredBattle?.phase === 'TERMINAL' && (persisted.screen === 'U33_VICTORY' || persisted.screen === 'U34_DEFEAT' || (guide.coreState === 'ACTIVE' && ['F62.11','F62.12'].includes(guide.coreStepId)))) {
-    initialScreen = receipt.outcome === 'WIN' ? 'U33_VICTORY' : 'U34_DEFEAT';
-  } else if (guide.coreState === 'ACTIVE') {
-    const step = FTUE_STEPS_BY_ID.get(guide.coreStepId);
-    initialScreen = (step?.screenId as GameScreenId) ?? 'U01_WELCOME';
+  if (
+    persisted.screen === 'V7_CLIMBING' ||
+    persisted.screen === 'V7_BOSS_GATE' ||
+    persisted.screen === 'V7_BOSS_ARENA'
+  ) {
+    initialScreen = v7Progress.activeRun ? (persisted.screen as GameScreenId) : 'U04_HUB';
+  } else if (persisted.screen === 'V7_COLLECTION') {
+    initialScreen = 'V7_COLLECTION';
   }
 
   return {
@@ -402,6 +487,12 @@ function buildInitialState(persisted: Record<string, unknown>) {
     settledBattleId: (persisted.settledBattleId as string | null) ?? receipt?.battleId ?? null,
     activeBattleTarget: (persisted.activeBattleTarget as string | null) ?? null,
     initialScreen,
+    v7Progress,
+    v7SelectedChapterId,
+    v7ActiveSkinId: (persisted.v7ActiveSkinId as string) || 'tbot_classic',
+    v7OwnedSkinIds: Array.isArray(persisted.v7OwnedSkinIds) && persisted.v7OwnedSkinIds.length > 0
+      ? (persisted.v7OwnedSkinIds as string[])
+      : ['tbot_classic'],
   };
 }
 
@@ -509,11 +600,340 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     inlineError: null,
     lastRewardBanner: null,
 
+    v7Progress: init.v7Progress,
+    v7SelectedChapterId: init.v7SelectedChapterId,
+    v7ActiveSkinId: init.v7ActiveSkinId,
+    v7OwnedSkinIds: init.v7OwnedSkinIds,
+    v7ClimbTutorialReplay: false,
+    v7BossPracticeReplay: false,
+    v7VictoryInfo: null,
+
+    v7SelectChapter: (chapterId) =>
+      set((s) => {
+        if (!s.v7Progress.unlockedChapterIds.includes(chapterId)) return s;
+        return { v7SelectedChapterId: chapterId };
+      }),
+
+    v7StartOrContinueRun: (chapterId, forceNew = false) => {
+      const s = get();
+      const { tenantId, playerId } = getTenantAndPlayer(s.profile);
+      const targetChapter = chapterId ?? s.v7SelectedChapterId;
+      const existing = s.v7Progress.activeRun;
+      if (!forceNew && existing && existing.chapterId === targetChapter) {
+        const nextScene =
+          existing.scene === 'BOSS_GATE' || existing.scene === 'ULTIMATE_EQUIP'
+            ? 'V7_BOSS_GATE'
+            : existing.scene === 'BOSS_COMBAT' || existing.scene === 'BOSS_PRACTICE' || existing.scene === 'BOSS_UPGRADE_SELECT'
+              ? 'V7_BOSS_ARENA'
+              : 'V7_CLIMBING';
+        set({ v7SelectedChapterId: targetChapter, v7VictoryInfo: null, screen: nextScene, navHistory: [] });
+        return;
+      }
+      const phys = buildPhysicalSnapshotFromRadar(playerId, s.radarScores);
+      const statSnapshot = mapPhysicalSnapshotToCombatStats(phys);
+      v7Repo.createNewRun({
+        tenantId,
+        playerId,
+        chapterId: targetChapter,
+        statSnapshot,
+      });
+      const updatedProgress = v7Repo.loadProgress(tenantId, playerId);
+      set({
+        v7Progress: updatedProgress,
+        v7SelectedChapterId: targetChapter,
+        v7ClimbTutorialReplay: false,
+        v7BossPracticeReplay: false,
+        v7VictoryInfo: null,
+        screen: 'V7_CLIMBING',
+        navHistory: [],
+      });
+    },
+
+    v7CompleteClimbTutorial: () => {
+      const s = get();
+      const { tenantId, playerId } = getTenantAndPlayer(s.profile);
+      const run = s.v7Progress.activeRun;
+      if (run) {
+        const nextRun: RunContext = {
+          ...run,
+          scene: 'CLIMBING',
+          tutorialFlags: { ...run.tutorialFlags, climbDone: true },
+        };
+        const res = v7Repo.saveRunSnapshot(nextRun);
+        if (res.ok) {
+          set({ v7Progress: res.progress, v7ClimbTutorialReplay: false });
+          return;
+        }
+      }
+      const prog = v7Repo.loadProgress(tenantId, playerId);
+      set({
+        v7Progress: { ...prog, tutorialFlags: { ...prog.tutorialFlags, climbDone: true } },
+        v7ClimbTutorialReplay: false,
+      });
+    },
+
+    v7ReplayClimbTutorial: () => {
+      set({ v7ClimbTutorialReplay: true, screen: 'V7_CLIMBING' });
+    },
+
+    v7RecordClimbCoins: (newlyVisitedPlatformIds, lastSafePos) => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run) return;
+      const { tenantId, playerId } = getTenantAndPlayer(s.profile);
+      const chapter = getChapterDefinition(run.chapterId);
+      let gainedCoins = 0;
+      for (const pid of newlyVisitedPlatformIds) {
+        const plat = chapter.platforms.find((p) => p.id === pid);
+        const coinReward = plat?.coinReward ?? 0;
+        if (coinReward > 0) {
+          const claimRes = v7Repo.claimReward({
+            tenantId,
+            playerId,
+            sourceType: 'platform_coin',
+            sourceId: `${run.chapterId}:${pid}`,
+            coins: coinReward,
+            exp: 0,
+          });
+          if (claimRes.claimed) {
+            gainedCoins += coinReward;
+          }
+        }
+      }
+      const updatedRun = v7Repo.saveSafePlatformCheckpoint(run, lastSafePos);
+      const updatedProgress = v7Repo.loadProgress(tenantId, playerId);
+      set((prev) => ({
+        v7Progress: { ...updatedProgress, activeRun: updatedRun },
+        wallet: gainedCoins > 0 ? { ...prev.wallet, goldG: prev.wallet.goldG + gainedCoins } : prev.wallet,
+      }));
+    },
+
+    v7TriggerClimbSeal: (sealId) => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run) return;
+      if (run.checkpoint.collectedSealIds.includes(sealId)) return;
+      // Preserve pending offer for this seal across refresh (no reroll)
+      if (run.pendingOffer && run.pendingOffer.sourceId === sealId && !run.pendingOffer.selectedId) {
+        return;
+      }
+      const existing = run.offerHistory.find((o) => o.sourceId === sealId);
+      if (existing && !existing.selectedId) {
+        const updated = v7Repo.recordOffer({ ...run, scene: 'UPGRADE_SELECT' }, existing);
+        set((prev) => ({ v7Progress: { ...prev.v7Progress, activeRun: updated } }));
+        return;
+      }
+      const sealIndex = run.checkpoint.collectedSealIds.length;
+      const offer = generateUpgradeOffer({
+        offerId: `offer_${run.runId}_${sealId}`,
+        source: 'climb_seal',
+        sourceId: sealId,
+        seed: run.seed + sealIndex * 997 + sealId.length * 31,
+        build: run.activeBuild,
+        sealIndex,
+      });
+      const updatedRun = v7Repo.recordOffer(
+        {
+          ...run,
+          scene: 'UPGRADE_SELECT',
+          checkpoint: {
+            ...run.checkpoint,
+            collectedSealIds: [...run.checkpoint.collectedSealIds, sealId],
+          },
+        },
+        offer
+      );
+      set((prev) => ({ v7Progress: { ...prev.v7Progress, activeRun: updatedRun } }));
+    },
+
+    v7SelectUpgradeOption: (selectedId) => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run || !run.pendingOffer) return;
+      const { build: nextBuild, offer: resolvedOffer } = applyUpgradeChoice(
+        run.activeBuild,
+        run.pendingOffer,
+        selectedId
+      );
+      const returnScene = resolvedOffer.source === 'boss_loot' ? 'BOSS_COMBAT' : 'CLIMBING';
+      const nextHistory = run.offerHistory.map((o) =>
+        o.offerId === resolvedOffer.offerId ? resolvedOffer : o
+      );
+      const nextRun: RunContext = {
+        ...run,
+        scene: returnScene,
+        activeBuild: nextBuild,
+        offerHistory: nextHistory,
+        pendingOffer: null,
+      };
+      const res = v7Repo.saveRunSnapshot(nextRun);
+      set((prev) => ({
+        v7Progress: res.ok ? res.progress : { ...prev.v7Progress, activeRun: nextRun },
+      }));
+    },
+
+    v7EnterBossGate: () => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run) return;
+      const updatedRun = v7Repo.enterBossGate(run);
+      set((prev) => ({
+        v7Progress: { ...prev.v7Progress, activeRun: updatedRun },
+        screen: 'V7_BOSS_GATE',
+      }));
+    },
+
+    v7EquipUltimate: (ultimateId) => {
+      const s = get();
+      const { tenantId, playerId } = getTenantAndPlayer(s.profile);
+      const updated = v7Repo.equipUltimate(tenantId, playerId, ultimateId);
+      set({ v7Progress: updated });
+    },
+
+    v7StartBossAttempt: (options) => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run) return;
+      const attemptId = `att_${run.runId}_${Date.now()}`;
+      const updatedRun = v7Repo.startBossAttempt(run, attemptId);
+      set((prev) => ({
+        v7Progress: { ...prev.v7Progress, activeRun: updatedRun },
+        v7BossPracticeReplay: Boolean(options?.practice),
+        v7VictoryInfo: null,
+        screen: 'V7_BOSS_ARENA',
+      }));
+    },
+
+    v7CompleteBossPractice: () => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (run) {
+        const nextRun: RunContext = {
+          ...run,
+          tutorialFlags: { ...run.tutorialFlags, bossPracticeDone: true },
+        };
+        const res = v7Repo.saveRunSnapshot(nextRun);
+        if (res.ok) {
+          set({ v7Progress: res.progress, v7BossPracticeReplay: false });
+          return;
+        }
+      }
+      set((prev) => ({
+        v7Progress: {
+          ...prev.v7Progress,
+          tutorialFlags: { ...prev.v7Progress.tutorialFlags, bossPracticeDone: true },
+        },
+        v7BossPracticeReplay: false,
+      }));
+    },
+
+    v7ReplayBossPractice: () => {
+      set({ v7BossPracticeReplay: true, screen: 'V7_BOSS_ARENA' });
+    },
+
+    v7TriggerBossLoot: (threshold) => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run) return;
+      if (run.bossLootClaimedThresholds.includes(threshold)) return;
+      const offer = generateUpgradeOffer({
+        offerId: `offer_${run.bossAttemptId ?? run.runId}_loot_${threshold}`,
+        source: 'boss_loot',
+        sourceId: `threshold_${threshold}`,
+        seed: run.seed + Math.round(threshold * 1000) + run.offerHistory.length * 131,
+        build: run.activeBuild,
+        prioritizeTechniques: false,
+      });
+      const updatedRun = v7Repo.recordOffer(
+        {
+          ...run,
+          scene: 'BOSS_UPGRADE_SELECT',
+          bossLootClaimedThresholds: [...run.bossLootClaimedThresholds, threshold],
+        },
+        offer
+      );
+      set((prev) => ({ v7Progress: { ...prev.v7Progress, activeRun: updatedRun } }));
+    },
+
+    v7ResolveBossDefeat: () => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run) return;
+      const updatedRun = v7Repo.resetOnBossDefeat(run);
+      set((prev) => ({
+        v7Progress: { ...prev.v7Progress, activeRun: updatedRun },
+      }));
+    },
+
+    v7ResolveBossVictory: () => {
+      const s = get();
+      const run = s.v7Progress.activeRun;
+      if (!run) return;
+      const { tenantId, playerId } = getTenantAndPlayer(s.profile);
+      const chapter = getChapterDefinition(run.chapterId);
+      const res = v7Repo.completeChapterVictory({
+        tenantId,
+        playerId,
+        chapterId: run.chapterId,
+        coins: chapter.victoryCoins,
+        exp: chapter.victoryExp,
+      });
+      const nextChapterId = res.nextChapterId ?? getNextChapterId(run.chapterId);
+      set((prev) => ({
+        v7Progress: res.progress,
+        v7SelectedChapterId: nextChapterId ?? run.chapterId,
+        v7VictoryInfo: {
+          chapterId: run.chapterId,
+          nextChapterId,
+          coins: res.claimed ? chapter.victoryCoins : 0,
+          exp: res.claimed ? chapter.victoryExp : 0,
+        },
+        wallet: res.claimed
+          ? { ...prev.wallet, goldG: prev.wallet.goldG + chapter.victoryCoins }
+          : prev.wallet,
+        profile: res.claimed
+          ? {
+              ...prev.profile,
+              accountXp: prev.profile.accountXp + chapter.victoryExp,
+              accountLevel: resolveAccountProgression(prev.profile.accountXp + chapter.victoryExp).level,
+            }
+          : prev.profile,
+      }));
+    },
+
+    v7AbandonRunToLobby: () => {
+      set({ screen: 'U04_HUB', navHistory: [], v7VictoryInfo: null });
+    },
+
+    v7EquipSkin: (skinId) =>
+      set((s) => (s.v7OwnedSkinIds.includes(skinId) ? { v7ActiveSkinId: skinId } : s)),
+
+    v7UnlockSkin: (skinId) => {
+      const s = get();
+      if (s.v7OwnedSkinIds.includes(skinId)) {
+        set({ v7ActiveSkinId: skinId });
+        return true;
+      }
+      const skin = V7_SKINS.find((sk) => sk.id === skinId);
+      if (!skin || s.wallet.goldG < skin.costG) {
+        set({ inlineError: 'Chưa đủ xu để mở khóa ngoại hình này.' });
+        return false;
+      }
+      set({
+        wallet: { ...s.wallet, goldG: s.wallet.goldG - skin.costG },
+        v7OwnedSkinIds: [...s.v7OwnedSkinIds, skinId],
+        v7ActiveSkinId: skinId,
+        lastRewardBanner: `Đã mở khóa ${skin.name}!`,
+      });
+      return true;
+    },
+
     navigate: (screen, params = {}) => {
-      if (!allow('navigate', { screen })) return;
+      const isLegacyFtueScreen = ['U01_WELCOME', 'U14_FORMATION', 'U20_DECK_BUILDER'].includes(get().screen);
+      if (isLegacyFtueScreen && !screen.startsWith('V7_') && screen !== 'U04_HUB' && !allow('navigate', { screen })) return;
       refreshDailyProgress();
       gameAudio.playCue('UI_TAP');
-      const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', 'U14_FORMATION', 'U25_CHAPTER_MAP'];
+      const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', 'V7_COLLECTION'];
       set((s) => {
         if (TOP_TABS.includes(screen)) {
           return { screen, screenParams: params, navHistory: [], inlineError: null, lastRewardBanner: null };
@@ -562,7 +982,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...backup, tutorialReplayBackup: backup })); }
         catch { set({ inlineError: 'Chưa lưu được tiến trình gốc. Hãy giải phóng bộ nhớ rồi thử lại.' }); return; }
       }
-      set({ ...progressFromSave({}), policy: s.policy, tutorialReplayBackup: backup });
+      set({ ...progressFromSave({}), policy: s.policy, tutorialReplayBackup: backup, screen: 'U01_WELCOME' });
     },
 
     exitTutorialReplay: () => {
@@ -581,7 +1001,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const s = get();
       // Keep parental restrictions and today's timers; resetting is not a time-limit bypass.
       set({ ...progressFromSave({}), policy: s.policy, tutorialReplayBackup: null,
-        radarScores: structuredClone(INITIAL_RADAR), assessmentHistory: [] });
+        radarScores: structuredClone(INITIAL_RADAR), assessmentHistory: [], screen: 'U01_WELCOME' });
     },
 
     completeTutorial: () => {
@@ -1680,6 +2100,9 @@ function gameSave(state: GameStoreState) {
         activeBattleTarget: state.activeBattleTarget,
         screenParams: state.screenParams,
         screen: state.screen,
+        v7SelectedChapterId: state.v7SelectedChapterId,
+        v7ActiveSkinId: state.v7ActiveSkinId,
+        v7OwnedSkinIds: state.v7OwnedSkinIds,
         authoritativeBattle:
           state.authoritativeBattle && state.authoritativeBattle.mode !== 'LAB'
             ? state.authoritativeBattle

@@ -13,10 +13,9 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
   const mode = getScreenLayoutMode(screen);
   const scene = getSceneConfig(screen, screenParams);
 
-  const showHud = mode === 'LOBBY' || screen === 'U05_MISSIONS' || screen === 'U12_COMMANDER';
+  const showHud = mode === 'LOBBY' || screen === 'U05_MISSIONS' || screen === 'U12_COMMANDER' || screen === 'V7_COLLECTION';
   const showDock = mode === 'LOBBY' || mode === 'PRIMARY_SCENE';
-  const isSceneNoScroll =
-    mode === 'LOBBY' || mode === 'BATTLE' || screen === 'U14_FORMATION' || screen === 'U25_CHAPTER_MAP';
+  const isSceneNoScroll = mode === 'LOBBY' || mode === 'BATTLE';
   const rootModeClass = [
     scrollAssistActive ? 'tk-game-root--scroll-assist' : '',
     mode === 'BATTLE' ? 'tk-game-root--battle' : '',

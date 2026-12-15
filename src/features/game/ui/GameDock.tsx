@@ -1,13 +1,13 @@
 import type { ComponentType } from 'react';
 import { useGameStore, type GameScreenId } from '../state/useGameStore';
-import { IconDobok, IconDojo, IconMap, IconScroll, IconSwords } from './GameIcons';
+import { IconDobok, IconDojo, IconScroll, IconSpark, IconTrophy } from './GameIcons';
 
 const DOCK_TABS: Array<{ id: GameScreenId; label: string; Icon: ComponentType<{ size?: number }> }> = [
   { id: 'U04_HUB', label: 'Võ đường', Icon: IconDojo },
   { id: 'U05_MISSIONS', label: 'Nhiệm vụ', Icon: IconScroll },
-  { id: 'U12_COMMANDER', label: 'Chỉ huy', Icon: IconDobok },
-  { id: 'U14_FORMATION', label: 'Đội hình', Icon: IconSwords },
-  { id: 'U25_CHAPTER_MAP', label: 'Chiến dịch', Icon: IconMap },
+  { id: 'U12_COMMANDER', label: 'Thể chất', Icon: IconDobok },
+  { id: 'V7_COLLECTION', label: 'Tuyệt kỹ', Icon: IconSpark },
+  { id: 'U39_ACHIEVEMENTS', label: 'Thành tựu', Icon: IconTrophy },
 ];
 
 export function GameDock() {
