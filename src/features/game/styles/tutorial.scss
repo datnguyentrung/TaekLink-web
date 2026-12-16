@@ -1,0 +1,64 @@
+.tk-game-root {
+  --guide-panel: #102631;
+  --guide-gold: #f4d178;
+  --guide-cream: #fff2cc;
+}
+.tk-game-root.tutorial-layer { position: fixed; inset: 0; z-index: 12000; width: 100%; height: auto; pointer-events: none; background: transparent; color: #eff4f2; }
+.tutorial-mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tutorial-focus-ring { position: fixed; border: 2px solid #ffe0a0; border-radius: 14px; box-shadow: 0 0 0 4px #e7bc4d40,0 0 18px #e7bc4d50; pointer-events: none; }
+.tutorial-dialogue { position: fixed; min-width: 0; display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--guide-gold); border-radius: 15px; background: linear-gradient(140deg,#153644,#0c222d); box-shadow: 0 10px 28px #0007; pointer-events: auto; }
+.tutorial-dialogue::before { content: ''; position: absolute; left: var(--guide-arrow-x,50%); top: -7px; width: 12px; height: 12px; transform: rotate(45deg); background: #153644; border-top: 1px solid var(--guide-gold); border-left: 1px solid var(--guide-gold); }
+.tutorial-dialogue.is-above::before { top: auto; bottom: -7px; transform: rotate(225deg); }
+.tutorial-dialogue-body { min-height: 0; display: flex; align-items: flex-start; gap: 8px; overflow-y: auto; }
+.tutorial-dialogue-body > img { width: 48px; height: 58px; flex-shrink: 0; object-fit: contain; }
+.tutorial-dialogue-body > div { min-width: 0; }
+.tutorial-dialogue-body strong { color: var(--guide-gold); font-size: .8125rem; }
+.tutorial-dialogue-body p { margin: 3px 0 0; font-size: .875rem; line-height: 1.45; overflow-wrap: anywhere; }
+.tutorial-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; min-width: 0; flex-shrink: 0; margin-top: 5px; }
+.tutorial-controls button, .tutorial-dialogue > button { min-height: 44px; padding: 6px 4px; background: transparent; color: #c6d2d0; font-size: .75rem; overflow-wrap: anywhere; }
+.tutorial-hand { position: fixed; width: 37px; height: 43px; pointer-events: none; filter: drop-shadow(0 2px 2px #0008); animation: tutorial-tap 1.2s ease-in-out infinite; }
+.tutorial-replay-badge { position: absolute; top: 3px; right: 6px; z-index: 11900; max-width: calc(100% - 12px); min-height: 44px; padding: 5px 9px; border: 1px solid #547a80; border-radius: 9px; background: #0d2731f5; color: #c2e2e2; font-size: .6875rem; }
+.tutorial-reward { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; color: #eff4f2; }
+.tutorial-reward-body { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; padding: 12px 4px; }
+.tutorial-eyebrow { text-align: center; color: var(--guide-gold); font-size: .6875rem; letter-spacing: .14em; text-transform: uppercase; }
+.tutorial-reward h1 { font-size: clamp(1.5rem,6vw,2rem); font-weight: 850; text-align: center; color: var(--guide-cream); line-height: 1.12; margin-top: 6px; }
+.tutorial-mascot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.tutorial-mascot > img { width: 54px; height: 64px; flex-shrink: 0; object-fit: contain; }
+.tutorial-mascot p { min-width: 0; font-size: .8125rem; line-height: 1.45; overflow-wrap: anywhere; }
+.tutorial-chest { width: 100%; min-height: 180px; display: grid; place-items: center; background: radial-gradient(ellipse,#e8ba4d44,transparent 65%); }
+.tutorial-chest img { width: 170px; height: 150px; object-fit: contain; animation: tutorial-chest 2s ease-in-out infinite; }
+.tutorial-reward-heroes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 12px; }
+.tutorial-reward-heroes > article { min-width: 0; border: 1px solid #b2954d; border-radius: 14px; padding: 8px 6px; background: radial-gradient(ellipse at top,#49736860,#122a35 70%); text-align: center; animation: tutorial-reveal .35s both; }
+.tutorial-reward-heroes img { width: 100%; height: clamp(76px,15dvh,125px); object-fit: contain; filter: drop-shadow(0 6px 12px #0008); }
+.tutorial-reward-heroes h2 { font-size: .875rem; font-weight: 800; color: var(--guide-cream); overflow-wrap: anywhere; }
+.tutorial-reward-heroes p { font-size: .6875rem; color: #bbd9d0; margin-top: 3px; }
+.tutorial-reward-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; margin-top: 10px; }
+.tutorial-reward-cards article { min-width: 0; border: 1px solid #536b66; border-radius: 10px; background: #10252f; padding: 7px 3px; text-align: center; animation: tutorial-reveal .45s both; }
+.tutorial-reward-cards img { width: 65px; height: 65px; max-width: 100%; object-fit: contain; }
+.tutorial-reward-cards span { display: block; font-size: .6875rem; color: var(--guide-cream); overflow-wrap: anywhere; }
+.tutorial-resources { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-top: 14px; }
+.tutorial-resources > div { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; font-size: .875rem; }
+.tutorial-resources img { width: 30px; height: 30px; object-fit: contain; }
+.tutorial-reward-note { text-align: center; font-size: .6875rem; color: #9cb4b6; margin-top: 12px; }
+.tutorial-reward-footer { flex-shrink: 0; border-top: 1px solid #bfa05524; padding: 10px 0 0; }
+.tutorial-reward-footer > button { min-height: 48px; width: 100%; font-size: 1rem; }
+.tutorial-reward-footer .tutorial-controls { justify-content: center; }
+.tutorial-quick-card { display: grid; grid-template-columns: 64px minmax(0,1fr); align-items: center; gap: 10px; margin-top: 12px; }
+.tutorial-quick-card img { width: 64px; height: 64px; object-fit: contain; }
+@keyframes tutorial-tap { 0%,45%,100% { transform: translateY(0) rotate(-10deg); } 60% { transform: translateY(5px) rotate(-10deg); } }
+@keyframes tutorial-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes tutorial-chest { 50% { transform: translateY(-5px); } }
+@media (max-height: 600px) { .tutorial-dialogue { padding: 9px; } .tutorial-dialogue-body > img { width: 38px; height: 46px; } .tutorial-reward-cards img { width: 44px; height: 44px; } .tutorial-mascot > img { width: 42px; height: 48px; } }
+@media (prefers-reduced-motion: reduce) { .tutorial-hand,.tutorial-chest img,.tutorial-reward-heroes > article,.tutorial-reward-cards article { animation: none; } }
+
+.tutorial-skip-button{min-height:44px;min-width:0;padding:6px;overflow-wrap:anywhere}
+
+.tutorial-reward{background:radial-gradient(ellipse at 50% 25%,#edbc5d20,transparent 65%),linear-gradient(#07151dc9,#07151df2),url('/backgrounds/dojo/BG_MAIN_DOJO.png') center/cover;border-radius:16px;padding:8px}
+.tutorial-reward--victory .tutorial-reward-heroes > article:only-child{grid-column:1/-1;justify-self:center;width:100%;max-width:230px}
+.tutorial-reward--victory .tutorial-reward-heroes img{height:clamp(90px,20dvh,165px)}
+.tutorial-reward--victory .tutorial-reward-cards > article:only-child{grid-column:1/-1;justify-self:center;width:100%;max-width:150px}
+
+[data-reduced-motion="true"] .tutorial-hand,
+[data-reduced-motion="true"] .tutorial-chest img,
+[data-reduced-motion="true"] .tutorial-reward-heroes > article,
+[data-reduced-motion="true"] .tutorial-reward-cards article { animation: none; }

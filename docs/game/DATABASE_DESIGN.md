@@ -1,0 +1,5 @@
+# TaekLink Game — Database Design
+
+- **Migration**: `D:\TKD_Van_Quan\ai-receptionist-web-be-java\src\main\resources\db\migration\V71__taeklink_game_foundation.sql`
+- **Conventions**: PostgreSQL, all tables tenant-scoped (`tenant_id UUID NOT NULL`), immutable `game_wallet_ledger`, optimistic locking (`version`), unique idempotency keys (`(battle_id, action_id)`, `(tenant_id, student_id, reason, ref_id)`), no `ddl-auto=update`.
+- **Tables**: `game_profile`, `game_parent_policy`, `game_gameplay_lease`, `game_wallet`, `game_wallet_ledger`, `game_stamina_state`, `game_assessment_protocol`, `game_assessment_evidence`, `game_commander_axis_score`, `game_mission_assignment`, `game_mission_attempt`, `game_quiz_attempt`, `game_attendance_entitlement`, `game_owned_hero`, `game_owned_card`, `game_owned_equipment`, `game_inventory_item`, `game_inbox_item`, `game_deck`, `game_formation`, `game_battle`, `game_battle_event`, `game_battle_command_receipt`, `game_stage_first_clear`, `game_boss_event`, `game_boss_reward`, `game_achievement_unlock`, `game_tower_progress`, `game_weekly_progress`, `game_catalog_version`, `game_admin_audit_log`.

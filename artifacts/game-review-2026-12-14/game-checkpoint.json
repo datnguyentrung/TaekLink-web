@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 62,
+  "startVersion": "V62",
+  "profile": {
+    "id": "local-profile-1",
+    "studentId": "student-1",
+    "visualId": "P01",
+    "accountXp": 180,
+    "accountLevel": 2,
+    "highestStageCleared": 15,
+    "leaderboardOptIn": false,
+    "tutorialCompleted": true
+  },
+  "wallet": {
+    "goldG": 2470,
+    "attendanceJ": 0,
+    "cardFragments": 7
+  },
+  "stamina": 20,
+  "policy": {
+    "gameEnabled": true,
+    "cameraConsentGranted": false,
+    "cameraConsentVersion": 0,
+    "cameraProfile": "P0",
+    "leaderboardAllowed": false,
+    "dailyGameplayLimitSec": 1200,
+    "dailyScreenLimitSec": 1800
+  },
+  "ownedHeroes": {
+    "H01": {
+      "level": 1
+    },
+    "H02": {
+      "level": 1
+    },
+    "H03": {
+      "level": 1
+    },
+    "H04": {
+      "level": 2
+    }
+  },
+  "ownedCards": {
+    "C01": {
+      "level": 3
+    },
+    "C04": {
+      "level": 1
+    },
+    "C05": {
+      "level": 1
+    },
+    "C02": {
+      "level": 1
+    },
+    "C09": {
+      "level": 1
+    },
+    "C10": {
+      "level": 1
+    },
+    "C11": {
+      "level": 1
+    },
+    "C07": {
+      "level": 1
+    },
+    "C06": {
+      "level": 1
+    },
+    "C08": {
+      "level": 1
+    },
+    "C03": {
+      "level": 1
+    },
+    "C12": {
+      "level": 1
+    },
+    "C13": {
+      "level": 1
+    }
+  },
+  "ownedEquipment": {},
+  "decks": [
+    {
+      "presetIndex": 1,
+      "name": "Tân thủ",
+      "cardIds": [
+        "C01",
+        "C02",
+        "C03",
+        "C07",
+        "C04",
+        "C05",
+        "C09",
+        "C10",
+        "C11",
+        "C12",
+        "C13"
+      ]
+    },
+    {
+      "presetIndex": 2,
+      "name": "Bộ bài 2",
+      "cardIds": []
+    },
+    {
+      "presetIndex": 3,
+      "name": "Bộ bài 3",
+      "cardIds": []
+    }
+  ],
+  "activeDeckIndex": 1,
+  "formation": [
+    {
+      "slot": 0,
+      "row": "FRONT",
+      "unitId": "H02"
+    },
+    {
+      "slot": 1,
+      "row": "FRONT",
+      "unitId": "H04"
+    },
+    {
+      "slot": 2,
+      "row": "BACK",
+      "unitId": "CH"
+    },
+    {
+      "slot": 3,
+      "unitId": "H03",
+      "row": "BACK"
+    }
+  ],
+  "stageStars": {
+    "1": 3,
+    "2": 3,
+    "3": 3,
+    "4": 3,
+    "5": 3,
+    "6": 3,
+    "7": 3,
+    "8": 3,
+    "9": 3,
+    "10": 3,
+    "11": 3,
+    "12": 3,
+    "13": 3,
+    "14": 3,
+    "15": 2
+  },
+  "missions": [
+    {
+      "group": "LOGIN",
+      "status": "PASS",
+      "templateId": "LOGIN",
+      "quizAttemptsUsed": 0,
+      "moveAttemptsUsed": 0
+    },
+    {
+      "group": "MOVE_L",
+      "status": "AVAILABLE",
+      "templateId": "V01",
+      "quizAttemptsUsed": 0,
+      "moveAttemptsUsed": 0
+    },
+    {
+      "group": "MOVE_M",
+      "status": "AVAILABLE",
+      "templateId": "V09",
+      "quizAttemptsUsed": 0,
+      "moveAttemptsUsed": 0
+    },
+    {
+      "group": "MOVE_H",
+      "status": "AVAILABLE",
+      "templateId": "V17",
+      "quizAttemptsUsed": 0,
+      "moveAttemptsUsed": 0
+    },
+    {
+      "group": "QUIZ_BASIC",
+      "status": "PASS",
+      "templateId": "QUIZ_BASIC",
+      "quizAttemptsUsed": 0,
+      "moveAttemptsUsed": 0
+    },
+    {
+      "group": "QUIZ_ADV",
+      "status": "AVAILABLE",
+      "templateId": "QUIZ_ADV",
+      "quizAttemptsUsed": 0,
+      "moveAttemptsUsed": 0
+    }
+  ],
+  "dailyPoints": 20,
+  "claimedMilestones": [
+    20
+  ],
+  "missionDay": "2026-12-14",
+  "unlockedAchievements": [],
+  "inboxItems": [],
+  "towerFloorCleared": 0,
+  "weeklyChallengeCleared": false,
+  "rewardClaimIds": [
+    "stars:15",
+    "stars:30",
+    "stage-card:10",
+    "boss:2026-12:B12:D1"
+  ],
+  "winningCardIds": [
+    "C01",
+    "C04",
+    "C02",
+    "C03",
+    "C05",
+    "C13"
+  ],
+  "guide": {
+    "coreState": "DONE",
+    "coreStepId": "F62.13",
+    "giftOpened": true,
+    "journeyModules": {
+      "J01": "DONE",
+      "J02": "DONE",
+      "J03": "DONE",
+      "J04": "NOT_STARTED",
+      "J05": "DONE",
+      "J06": "DONE"
+    },
+    "mastery": {
+      "S02": "PRACTICED",
+      "LAB-SHIELD": "PRACTICED",
+      "S03": "PRACTICED",
+      "LAB-HEAL": "PRACTICED",
+      "B12": "PRACTICED",
+      "S12": "PRACTICED",
+      "S15": "PRACTICED"
+    },
+    "pendingUnlockNotices": [],
+    "autoHintsEnabled": true,
+    "activeLabId": null,
+    "dismissedBattleHintKey": null
+  },
+  "authoritativeBattle": null
+}

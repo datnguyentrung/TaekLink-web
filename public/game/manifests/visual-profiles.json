@@ -1,0 +1,362 @@
+[
+  {
+    "profileId": "VP_C01",
+    "cardId": "C01",
+    "actionKind": "ATTACK",
+    "alias": "H_FRONT_KICK",
+    "vfxId": "IMPACT",
+    "sfxId": "HIT_LIGHT",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C02",
+    "cardId": "C02",
+    "actionKind": "ATTACK",
+    "alias": "H_ROUND_KICK",
+    "vfxId": "SLASH",
+    "sfxId": "HIT_LIGHT",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C03",
+    "cardId": "C03",
+    "actionKind": "ATTACK",
+    "alias": "H_STRAIGHT_PUNCH",
+    "vfxId": "IMPACT",
+    "sfxId": "HIT_LIGHT",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C04",
+    "cardId": "C04",
+    "actionKind": "REPLACE",
+    "alias": "H_GUARD",
+    "vfxId": "SHIELD",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C05",
+    "cardId": "C05",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_HEAL",
+    "vfxId": "HEAL",
+    "sfxId": "HEAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C06",
+    "cardId": "C06",
+    "actionKind": "TACTICAL",
+    "alias": "H_DASH",
+    "vfxId": "AURA",
+    "sfxId": "BUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C07",
+    "cardId": "C07",
+    "actionKind": "ATTACK",
+    "alias": "H_SIDE_KICK",
+    "vfxId": "IMPACT",
+    "sfxId": "HIT_HEAVY",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C08",
+    "cardId": "C08",
+    "actionKind": "REPLACE",
+    "alias": "H_GUARD",
+    "vfxId": "COUNTER",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C09",
+    "cardId": "C09",
+    "actionKind": "TACTICAL",
+    "alias": "H_CAST_BUFF",
+    "vfxId": "AURA",
+    "sfxId": "BUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C10",
+    "cardId": "C10",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_HEAL",
+    "vfxId": "HEAL",
+    "sfxId": "HEAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C11",
+    "cardId": "C11",
+    "actionKind": "REPLACE",
+    "alias": "H_GUARD",
+    "vfxId": "TAUNT",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C12",
+    "cardId": "C12",
+    "actionKind": "TACTICAL",
+    "alias": "H_CAST_BUFF",
+    "vfxId": "AURA",
+    "sfxId": "BUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C13",
+    "cardId": "C13",
+    "actionKind": "ATTACK",
+    "alias": "H_DOUBLE_KICK",
+    "vfxId": "SLASH",
+    "sfxId": "HIT_LIGHT",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C14",
+    "cardId": "C14",
+    "actionKind": "ATTACK",
+    "alias": "H_PIERCE_KICK",
+    "vfxId": "PIERCE",
+    "sfxId": "HIT_HEAVY",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C15",
+    "cardId": "C15",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_SHIELD",
+    "vfxId": "SHIELD",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C16",
+    "cardId": "C16",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_HEAL",
+    "vfxId": "CLEANSE",
+    "sfxId": "HEAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C17",
+    "cardId": "C17",
+    "actionKind": "TACTICAL",
+    "alias": "H_CAST_DEBUFF",
+    "vfxId": "DEBUFF",
+    "sfxId": "DEBUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C18",
+    "cardId": "C18",
+    "actionKind": "TACTICAL",
+    "alias": "H_DASH",
+    "vfxId": "AURA",
+    "sfxId": "BUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C19",
+    "cardId": "C19",
+    "actionKind": "ATTACK",
+    "alias": "H_LIGHTNING_KICK",
+    "vfxId": "LIGHTNING",
+    "sfxId": "HIT_HEAVY",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C20",
+    "cardId": "C20",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_SHIELD",
+    "vfxId": "SHIELD",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C21",
+    "cardId": "C21",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_HEAL",
+    "vfxId": "HEAL",
+    "sfxId": "HEAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C22",
+    "cardId": "C22",
+    "actionKind": "TACTICAL",
+    "alias": "H_CAST_BUFF",
+    "vfxId": "AURA",
+    "sfxId": "BUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C23",
+    "cardId": "C23",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_DEBUFF",
+    "vfxId": "STUN",
+    "sfxId": "DEBUFF",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C24",
+    "cardId": "C24",
+    "actionKind": "ATTACK",
+    "alias": "H_BREAK_STRIKE",
+    "vfxId": "BREAK",
+    "sfxId": "SHIELD_BREAK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C25",
+    "cardId": "C25",
+    "actionKind": "ATTACK",
+    "alias": "H_TRIPLE_KICK",
+    "vfxId": "FIRE",
+    "sfxId": "HIT_HEAVY",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C26",
+    "cardId": "C26",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_SHIELD",
+    "vfxId": "SHIELD",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C27",
+    "cardId": "C27",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_HEAL",
+    "vfxId": "HEAL",
+    "sfxId": "HEAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C28",
+    "cardId": "C28",
+    "actionKind": "ATTACK",
+    "alias": "H_POWER_CAST",
+    "vfxId": "LIGHTNING",
+    "sfxId": "HIT_HEAVY",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C29",
+    "cardId": "C29",
+    "actionKind": "TACTICAL",
+    "alias": "H_CAST_BUFF",
+    "vfxId": "AURA",
+    "sfxId": "BUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C30",
+    "cardId": "C30",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_SHIELD",
+    "vfxId": "DR",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C31",
+    "cardId": "C31",
+    "actionKind": "ATTACK",
+    "alias": "H_PHOENIX_KICK",
+    "vfxId": "FIRE",
+    "sfxId": "CRITICAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C32",
+    "cardId": "C32",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_HEAL",
+    "vfxId": "CLEANSE",
+    "sfxId": "HEAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C33",
+    "cardId": "C33",
+    "actionKind": "ATTACK",
+    "alias": "H_DRAGON_PUNCH",
+    "vfxId": "PIERCE",
+    "sfxId": "CRITICAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A08"
+  },
+  {
+    "profileId": "VP_C34",
+    "cardId": "C34",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_SHIELD",
+    "vfxId": "SHIELD",
+    "sfxId": "BLOCK",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C35",
+    "cardId": "C35",
+    "actionKind": "TACTICAL",
+    "alias": "H_CAST_BUFF",
+    "vfxId": "AURA",
+    "sfxId": "BUFF",
+    "maxDurationMs": 280,
+    "lowMotionId": "A21"
+  },
+  {
+    "profileId": "VP_C36",
+    "cardId": "C36",
+    "actionKind": "REPLACE",
+    "alias": "H_CAST_HEAL",
+    "vfxId": "HEAL",
+    "sfxId": "HEAL",
+    "maxDurationMs": 650,
+    "lowMotionId": "A21"
+  }
+]

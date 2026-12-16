@@ -1,0 +1,12 @@
+{
+  "id": "/game",
+  "name": "TaekLink Game",
+  "short_name": "TaekLink",
+  "lang": "vi",
+  "start_url": "/game",
+  "scope": "/game",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [{ "src": "/images/chibi/avatar-chatbot.png", "type": "image/png" }]
+}

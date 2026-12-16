@@ -1,0 +1,1629 @@
+{
+  "version": "6.2.0",
+  "encounterVersion": 62,
+  "stages": [
+    {
+      "stage": 1,
+      "id": "S01",
+      "name": "Mầm Gió",
+      "hp": 350,
+      "atk": 35,
+      "def": 15,
+      "critBp": 0,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "BREAK",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S01",
+        "title": "Đòn đầu tiên",
+        "tbot": "Chọn Đá trước cho Chỉ huy. Đồng hành vẫn đánh thường.",
+        "loss": "Không cần phòng thủ nếu có thể kết liễu."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.0,
+              "target": "F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "id": "S02",
+      "name": "Chim Sẻ Gió",
+      "hp": 500,
+      "atk": 100,
+      "def": 18,
+      "critBp": 0,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S02",
+        "title": "Khiên trước đòn mạnh",
+        "tbot": "Đòn mạnh nhắm {target}. Dùng Thủ thế cho chính võ sĩ ấy.",
+        "loss": "Nếu khiên không có, tấn công kết liễu hoặc giữ HP cho mục tiêu."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 2.2,
+              "target": "F"
+            },
+            {
+              "op": "H",
+              "mult": 0.65,
+              "target": "A"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "id": "S03",
+      "name": "Hộ Vệ Tre",
+      "hp": 680,
+      "atk": 110,
+      "def": 24,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "HEAL",
+        "TACTICAL"
+      ],
+      "lesson": {
+        "key": "S03",
+        "title": "Hồi phục và buff",
+        "tbot": "Võ sĩ bị thương? Hồi sức cho chính họ; dùng Tập trung cho người đánh chính.",
+        "loss": "Hồi đúng người; tận dụng lượt đối thủ hồi thế."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 2.0,
+              "target": "F"
+            },
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "F"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "id": "S04",
+      "name": "Sói Đồng",
+      "hp": 850,
+      "atk": 112,
+      "def": 28,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "TACTICAL"
+      ],
+      "lesson": {
+        "key": "S04",
+        "title": "Đọc trước đòn tích lực",
+        "tbot": "Đòn mạnh ở vòng sau, đừng dùng khiên quá sớm.",
+        "loss": "Dùng C04/C11 đúng vòng, hoặc kết liễu trước đòn."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 2.6,
+                "target": "F"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 5,
+      "id": "S05",
+      "name": "Kỵ Sĩ Lá",
+      "hp": 1050,
+      "atk": 145,
+      "def": 30,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "isMiniBoss": true,
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "HEAL"
+      ],
+      "lesson": {
+        "key": "S05",
+        "title": "Đổi mục tiêu, bảo vệ CH",
+        "tbot": "Kỵ Sĩ Lá sắp tập kích {target} ở vòng tới. Có thể kéo đòn về hộ vệ hoặc kết liễu trước khi đòn đến.",
+        "loss": "Kiểm tra dấu tập kích và bảo vệ Chỉ huy."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Phase 1 · Dấu Lá",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 3.2,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            },
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "F"
+            }
+          ]
+        },
+        {
+          "thresholdBp": 5000,
+          "label": "Phase 2 · Đột Kích",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 3.4,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            },
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "A"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 6,
+      "id": "S06",
+      "name": "Đá Lăn",
+      "hp": 950,
+      "atk": 95,
+      "def": 32,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "BREAK",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S06",
+        "title": "Xuyên giáp, khoảng nghỉ",
+        "tbot": "Giáp đang dày hơn. Đấm thẳng xuyên một phần DEF; chờ sơ hở cũng hiệu quả.",
+        "loss": "C03 quà bù S05 hoặc C14 nếu mua; không cần C24."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "ARMOR",
+              "ratio": 0.2
+            },
+            {
+              "op": "H",
+              "mult": 1.3,
+              "target": "F"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 7,
+      "id": "S07",
+      "name": "Cú Đêm",
+      "hp": 1120,
+      "atk": 108,
+      "def": 34,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "TACTICAL",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S07",
+        "title": "NL, cooldown, thời điểm",
+        "tbot": "Địch né cao trong vòng này; hồi hoặc buff thay vì dùng hết NL vào một đòn.",
+        "loss": "Reroll nếu đủ pool; đợi sơ hở, không cố đánh trúng bằng RNG."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "AIR",
+              "ratio": 0.15
+            },
+            {
+              "op": "H",
+              "mult": 1.6,
+              "target": "B"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 8,
+      "id": "S08",
+      "name": "Vệ Binh Gió",
+      "hp": 1200,
+      "atk": 120,
+      "def": 36,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "CLEANSE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S08",
+        "title": "Suy yếu và đổi người đánh",
+        "tbot": "Võ sĩ mạnh nhất đang bị giảm ATK. Chọn người khác hoặc giải hiệu ứng nếu có.",
+        "loss": "C16 tùy chọn; không có thì chờ hết debuff."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "WEAK",
+              "ratio": 0.2,
+              "target": "TOP"
+            },
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "A"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 9,
+      "id": "S09",
+      "name": "Phong Ảnh",
+      "hp": 1300,
+      "atk": 130,
+      "def": 38,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "DEFEND_TEAM",
+        "TACTICAL"
+      ],
+      "lesson": {
+        "key": "S09",
+        "title": "Tổng hợp chuẩn bị và phối hợp",
+        "tbot": "Đọc intent, phối hợp buff với thẻ đánh, giữ phòng thủ cho đòn rộng.",
+        "loss": "C09/C12 nếu đã sở hữu (C12 chỉ sau S09); C04, C10, C11."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.3,
+              "target": "F"
+            },
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 1.8,
+                "target": "A"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 10,
+      "id": "S10",
+      "name": "Phong Long",
+      "hp": 1350,
+      "atk": 120,
+      "def": 30,
+      "critBp": 500,
+      "maxRounds": 20,
+      "isBoss": true,
+      "counterTags": [
+        "DEFEND_TEAM",
+        "INTERRUPT"
+      ],
+      "lesson": {
+        "key": "S10",
+        "title": "Tích lực và sơ hở",
+        "tbot": "Phong Long tích lực. Đòn tới đánh cả đội. Có thể ngắt bằng đủ sát thương HP hoặc bảo vệ Chỉ huy.",
+        "loss": "Dùng khiên đúng vòng; dồn sát thương khi Phong Tán."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Phase 1 · Tụ Phong",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "F"
+            },
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 2.4,
+                "target": "A"
+              },
+              "interruptRatio": 0.23
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        },
+        {
+          "thresholdBp": 5000,
+          "label": "Phase 2 · Long Trảo",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.7,
+                "target": "L"
+              },
+              "interruptRatio": 0.23
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            },
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 2.4,
+                "target": "A"
+              },
+              "interruptRatio": 0.23
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 11,
+      "id": "S11",
+      "name": "Mầm Đá",
+      "hp": 1250,
+      "atk": 110,
+      "def": 40,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "BREAK",
+        "TACTICAL"
+      ],
+      "lesson": {
+        "key": "S11",
+        "title": "Đổi chương, thử quà C13",
+        "tbot": "Thử Liên hoàn cước khi đối thủ lộ sơ hở.",
+        "loss": "Thẻ mới không bắt buộc; thử preset khác."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.0,
+              "target": "F"
+            },
+            {
+              "op": "ARMOR",
+              "ratio": 0.15
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 12,
+      "id": "S12",
+      "name": "Bọ Giáp",
+      "hp": 1450,
+      "atk": 120,
+      "def": 44,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "BREAK",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S12",
+        "title": "Phá lớp giáp",
+        "tbot": "Khiên có thể bị phá bằng sát thương. Phá khiên nếu đã sở hữu.",
+        "loss": "C24 tùy chọn, C14 xuyên DEF không xóa khiên."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "SHELL",
+              "ratio": 0.08
+            },
+            {
+              "op": "H",
+              "mult": 1.5,
+              "target": "F"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 13,
+      "id": "S13",
+      "name": "Gấu Đá",
+      "hp": 1550,
+      "atk": 138,
+      "def": 46,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "HEAL"
+      ],
+      "lesson": {
+        "key": "S13",
+        "title": "Taunt và hồi đúng người",
+        "tbot": "Dấu chân báo mục tiêu tập kích. Đỡ thấp có thể chuyển hướng.",
+        "loss": "Khiên/hồi mục tiêu hoặc taunt; không bắt đổi đội giữa trận."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.5,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 1.0,
+              "target": "F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 14,
+      "id": "S14",
+      "name": "Vệ Binh Rêu",
+      "hp": 1650,
+      "atk": 145,
+      "def": 48,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "CLEANSE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S14",
+        "title": "Giải hiệu ứng",
+        "tbot": "Đọc thứ tự giải hiệu ứng trước khi gán Thanh tâm.",
+        "loss": "C16 nếu có; đổi actor hoặc đợi debuff hết."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "WEAK",
+              "ratio": 0.2,
+              "target": "TOP"
+            },
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "A"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 15,
+      "id": "S15",
+      "name": "Thạch Ưng",
+      "hp": 1880,
+      "atk": 160,
+      "def": 50,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "isMiniBoss": true,
+      "counterTags": [
+        "TACTICAL",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S15",
+        "title": "Phản công khi hạ cánh",
+        "tbot": "Khi Thạch Ưng bay cao, hãy hồi hoặc buff. Lúc hạ cánh, dồn đòn mạnh.",
+        "loss": "Đọc đòn lao xuống; đừng dùng thẻ mạnh trong vòng né cao nếu có thể chờ."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Phase 1 · Không Chiến",
+          "cycle": [
+            {
+              "op": "AIR",
+              "ratio": 0.2
+            },
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.5,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.3
+            }
+          ]
+        },
+        {
+          "thresholdBp": 5000,
+          "label": "Phase 2 · Lao Xuống",
+          "cycle": [
+            {
+              "op": "AIR",
+              "ratio": 0.15
+            },
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 1.6,
+                "target": "A"
+              },
+              "interruptRatio": 0.08
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.3
+            },
+            {
+              "op": "H",
+              "mult": 1.4,
+              "target": "F"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 16,
+      "id": "S16",
+      "name": "Tượng Đá",
+      "hp": 1650,
+      "atk": 137,
+      "def": 48,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "BREAK",
+        "INTERRUPT"
+      ],
+      "lesson": {
+        "key": "S16",
+        "title": "Ngắt hồi có điều kiện",
+        "tbot": "Đánh đủ ngưỡng để làm gián đoạn hồi phục; không cần chỉ số quá cao.",
+        "loss": "Đòn thường + thẻ đánh; heal bị giới hạn một lần/cycle."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "ARM",
+              "next": {
+                "op": "HEAL",
+                "ratio": 0.06
+              },
+              "interruptRatio": 0.08
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 17,
+      "id": "S17",
+      "name": "Sói Thạch",
+      "hp": 1800,
+      "atk": 150,
+      "def": 52,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "CLEANSE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S17",
+        "title": "Thiêu đốt",
+        "tbot": "Thiêu đốt đến hạn cuối vòng kế. Giữ khiên hoặc giải hiệu ứng.",
+        "loss": "C16 nếu có; khiên hấp thụ BURN; không stack."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "F"
+            },
+            {
+              "op": "H",
+              "mult": 0.9,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 18,
+      "id": "S18",
+      "name": "Thiết Giáp",
+      "hp": 1950,
+      "atk": 157,
+      "def": 54,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "BREAK",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S18",
+        "title": "Phá khiên thật",
+        "tbot": "Phá khiên trước khi tung đòn mạnh; không nhầm xuyên giáp với phá khiên.",
+        "loss": "C24 nếu có; đòn đánh làm vỡ lớp khiên cũng được."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "SHELL",
+              "ratio": 0.1
+            },
+            {
+              "op": "H",
+              "mult": 1.8,
+              "target": "F"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 19,
+      "id": "S19",
+      "name": "Thạch Ảnh",
+      "hp": 2100,
+      "atk": 165,
+      "def": 56,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S19",
+        "title": "Chuỗi ý định",
+        "tbot": "Xem mục tiêu đã khóa và năng lượng còn lại mỗi vòng.",
+        "loss": "Khiên/taunt/hồi, hoặc kết liễu."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "F"
+            },
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.3,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "A"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 20,
+      "id": "S20",
+      "name": "Thạch Vương",
+      "hp": 2400,
+      "atk": 175,
+      "def": 50,
+      "critBp": 500,
+      "maxRounds": 20,
+      "isBoss": true,
+      "counterTags": [
+        "BREAK",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S20",
+        "title": "Vỡ giáp và lõi",
+        "tbot": "Hãy phá lớp giáp để lộ lõi. Khi giáp vỡ, các đòn tiếp theo mạnh hơn.",
+        "loss": "Dùng lượt có sơ hở để tấn công; giữ khiên cho Địa Chấn."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Phase 1 · Thạch Giáp",
+          "cycle": [
+            {
+              "op": "SHELL",
+              "ratio": 0.1
+            },
+            {
+              "op": "H",
+              "mult": 2.0,
+              "target": "F"
+            },
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 1.85,
+                "target": "A"
+              },
+              "interruptRatio": 0.1
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        },
+        {
+          "thresholdBp": 5000,
+          "label": "Phase 2 · Cuồng Nham",
+          "cycle": [
+            {
+              "op": "SHELL",
+              "ratio": 0.06
+            },
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.4,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            },
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 1.85,
+                "target": "A"
+              },
+              "interruptRatio": 0.1
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 21,
+      "id": "S21",
+      "name": "Tàn Lửa",
+      "hp": 2050,
+      "atk": 165,
+      "def": 56,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "CLEANSE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S21",
+        "title": "Thử tuyệt kỹ",
+        "tbot": "Có thể thử Hỏa luân nếu đưa vào bộ bài; tuyệt kỹ chỉ Chỉ huy.",
+        "loss": "Giữ C04/C10 để bảo vệ; C25 không bắt buộc."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "F"
+            },
+            {
+              "op": "H",
+              "mult": 0.85,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 22,
+      "id": "S22",
+      "name": "Hỏa Điểu",
+      "hp": 2250,
+      "atk": 175,
+      "def": 60,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "TACTICAL",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S22",
+        "title": "Cửa sổ tấn công",
+        "tbot": "Lúc hạ cánh địch dễ bị đánh hơn; chọn thẻ mạnh khi cửa sổ mở.",
+        "loss": "Hồi/buff lúc né cao."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "AIR",
+              "ratio": 0.15
+            },
+            {
+              "op": "H",
+              "mult": 1.8,
+              "target": "B"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 23,
+      "id": "S23",
+      "name": "Cáo Lửa",
+      "hp": 2450,
+      "atk": 183,
+      "def": 64,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "growth": true,
+      "counterTags": [
+        "BREAK",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S23",
+        "title": "Áp lực tăng dần",
+        "tbot": "Địch tăng ATK sau mỗi 3 vòng, tối đa 20%. Đừng kéo dài vô ích.",
+        "loss": "Dồn damage lúc sơ hở, giảm ATK nếu có."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "F"
+            },
+            {
+              "op": "H",
+              "mult": 1.4,
+              "target": "A"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 24,
+      "id": "S24",
+      "name": "Hộ Vệ Tro",
+      "hp": 2550,
+      "atk": 190,
+      "def": 66,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "CLEANSE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S24",
+        "title": "Nhiều debuff",
+        "tbot": "Thanh tâm xóa một hiệu ứng theo ưu tiên; đừng hứa luôn xóa BURN.",
+        "loss": "C16/C32 nếu đã có; C32 chỉ sau S20 và mua; khiên là lựa chọn khác."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "WEAK",
+              "ratio": 0.25,
+              "target": "TOP"
+            },
+            {
+              "op": "H",
+              "mult": 1.4,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 25,
+      "id": "S25",
+      "name": "Hỏa Lang",
+      "hp": 2775,
+      "atk": 200,
+      "def": 68,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "isMiniBoss": true,
+      "gauge": {
+        "type": "RAGE",
+        "threshold": 90,
+        "cooldownRounds": 2,
+        "ultimate": {
+          "op": "ARM",
+          "next": {
+            "op": "H",
+            "mult": 2.8,
+            "target": "B"
+          },
+          "interruptRatio": 0.1
+        },
+        "recRatio": 0.25
+      },
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "INTERRUPT"
+      ],
+      "lesson": {
+        "key": "S25",
+        "title": "Săn mục tiêu và nộ khí",
+        "tbot": "Nộ khí sắp đầy. Hãy xem dấu cảnh báo, phòng thủ hoặc ngắt đòn.",
+        "loss": "Giữ khiên/taunt cho cú săn; dùng hồi phục trước khi Chỉ huy nguy hiểm."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Phase 1 · Săn Hàng Sau",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.2,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "F"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        },
+        {
+          "thresholdBp": 4500,
+          "label": "Phase 2 · Săn Chủ Lực",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "TOP",
+              "next": {
+                "op": "H",
+                "mult": 2.4,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 0.95,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 26,
+      "id": "S26",
+      "name": "Giáp Nham",
+      "hp": 2500,
+      "atk": 180,
+      "def": 64,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "BREAK",
+        "DEFEND_SINGLE"
+      ],
+      "lesson": {
+        "key": "S26",
+        "title": "Ải nghỉ sau mini",
+        "tbot": "Thử đội hình mới, phá khiên rồi tấn công.",
+        "loss": "Không bắt mua thẻ hoặc tăng radar."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "SHELL",
+              "ratio": 0.1
+            },
+            {
+              "op": "H",
+              "mult": 1.7,
+              "target": "F"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 27,
+      "id": "S27",
+      "name": "Hỏa Ưng",
+      "hp": 2700,
+      "atk": 195,
+      "def": 70,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "INTERRUPT",
+        "CLEANSE"
+      ],
+      "lesson": {
+        "key": "S27",
+        "title": "Ngắt hồi, xử lý burn",
+        "tbot": "Đòn đánh trong vòng hồi có thể ngắt phục hồi; giữ HP khi BURN.",
+        "loss": "Tấn công, stun nếu có, hoặc dùng thời gian hồi thế."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "ARM",
+              "next": {
+                "op": "HEAL",
+                "ratio": 0.06
+              },
+              "interruptRatio": 0.08
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 28,
+      "id": "S28",
+      "name": "Vệ Binh Nham",
+      "hp": 2850,
+      "atk": 205,
+      "def": 72,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "DEFEND_TEAM"
+      ],
+      "lesson": {
+        "key": "S28",
+        "title": "Phòng thủ đúng vòng",
+        "tbot": "Không tạo khiên trước vòng đòn tới. Dùng giảm ATK và khiên nếu cần.",
+        "loss": "Taunt/DR với đơn, khiên TEAM nếu có."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "ARM",
+              "next": {
+                "op": "H",
+                "mult": 2.6,
+                "target": "F"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "A"
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 29,
+      "id": "S29",
+      "name": "Hỏa Ảnh",
+      "hp": 3000,
+      "atk": 210,
+      "def": 74,
+      "critBp": 500,
+      "maxRounds": 15,
+      "isBoss": false,
+      "counterTags": [
+        "DEFEND_SINGLE",
+        "CLEANSE"
+      ],
+      "lesson": {
+        "key": "S29",
+        "title": "Chuẩn bị Boss",
+        "tbot": "Luân phiên tập kích và thiêu đốt; kiểm tra bộ bài trước trận.",
+        "loss": "Đội cân bằng, không bắt dùng tuyệt kỹ."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Cơ bản",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.4,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stage": 30,
+      "id": "S30",
+      "name": "Hỏa Long",
+      "hp": 3700,
+      "atk": 220,
+      "def": 65,
+      "critBp": 500,
+      "maxRounds": 20,
+      "isBoss": true,
+      "gauge": {
+        "type": "HEAT",
+        "threshold": 90,
+        "cooldownRounds": 2,
+        "ultimate": {
+          "op": "ARM",
+          "next": {
+            "op": "H",
+            "mult": 2.2,
+            "target": "A",
+            "effects": [
+              "BURN"
+            ]
+          },
+          "interruptRatio": 0.09
+        },
+        "recRatio": 0.3
+      },
+      "counterTags": [
+        "DEFEND_TEAM",
+        "CLEANSE"
+      ],
+      "lesson": {
+        "key": "S30",
+        "title": "Nhiệt lượng, phase, phối hợp",
+        "tbot": "Đọc thanh nhiệt, chuẩn bị Hỏa Diệt và phản công lúc kiệt nhiệt.",
+        "loss": "Giảm ATK, khiên, hồi/cleanse nếu có, kết liễu đúng thời điểm."
+      },
+      "phases": [
+        {
+          "thresholdBp": 10000,
+          "label": "Phase 1 · Nhiệt Khởi",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "F"
+            },
+            {
+              "op": "H",
+              "mult": 0.75,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.2
+            }
+          ]
+        },
+        {
+          "thresholdBp": 6500,
+          "label": "Phase 2 · Viêm Tập Kích",
+          "cycle": [
+            {
+              "op": "MARK",
+              "target": "B",
+              "next": {
+                "op": "H",
+                "mult": 2.0,
+                "target": "L"
+              }
+            },
+            {
+              "op": "RELEASE"
+            },
+            {
+              "op": "H",
+              "mult": 1.1,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        },
+        {
+          "thresholdBp": 3500,
+          "label": "Phase 3 · Hỏa Ngục",
+          "cycle": [
+            {
+              "op": "H",
+              "mult": 1.45,
+              "target": "F"
+            },
+            {
+              "op": "H",
+              "mult": 1.2,
+              "target": "A",
+              "effects": [
+                "BURN"
+              ]
+            },
+            {
+              "op": "REC",
+              "ratio": 0.25
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

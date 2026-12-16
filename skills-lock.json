@@ -1,33 +1,124 @@
 {
-  "version": 2,
   "skills": {
+    "banner-design": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "4b22f6f48afc6fcd72e6f3ae106a4dca11b33b88221efded1f5c62d8f9afb50d",
+      "skillPath": ".claude/skills/banner-design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "brand": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "0bb282ea89391e8709f5d637d733d4b831178a08cddc31325f0500306cd6ae51",
+      "skillPath": ".claude/skills/brand/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
     "codebase-design": {
-      "source": "mattpocock/skills",
       "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
-      "sourceType": "github",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
-      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "design": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "9ae95b3297d9fb2ab5149e46d4819183072f9c977fa9db3df1d87686c57850c3",
+      "skillPath": ".claude/skills/design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "design-system": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "e18c068a2f22c82aac10cd2ea946720acc54c26a6c1cb93031106fe163766730",
+      "skillPath": ".claude/skills/design-system/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
     },
     "find-skills": {
-      "source": "vercel-labs/skills",
       "commit": "e7fd0e9e52f029fe87729d8185cb8caf7049f678",
-      "sourceType": "github",
+      "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f",
       "skillPath": "skills/find-skills/SKILL.md",
-      "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f"
+      "source": "vercel-labs/skills",
+      "sourceType": "github"
     },
     "frontend-design": {
-      "source": "anthropics/skills",
-      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
-      "sourceType": "github",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c"
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "gemini-frontend-design": {
+      "commit": "482f4ef68d6faf4daca4443aca7a63d073f8f21d",
+      "computedHash": "9a0cfd9094b4e4c762c4a218b0da34178453004bbf350baef81f3f31800dfd36",
+      "skillPath": "skills/gemini-frontend-design/SKILL.md",
+      "source": "google-gemini/demolab",
+      "sourceType": "github"
+    },
+    "nano-banana": {
+      "commit": "3b136993b1218c3f3bb5d1489b3c1ecb441dc842",
+      "computedHash": "4571f946145a59fefc7d61000c18085b82ccdd7e505efdfc3ca64ddb75ce6f6f",
+      "skillPath": "SKILL.md",
+      "source": "kkoppenhaver/cc-nano-banana",
+      "sourceType": "github"
+    },
+    "nano-banana-parallax": {
+      "commit": "482f4ef68d6faf4daca4443aca7a63d073f8f21d",
+      "computedHash": "006937c4cb11b3a6686b127de61e22c282eea0a41fcbec45b6afbda5cb0e32d8",
+      "skillPath": "skills/nano-banana-parallax/SKILL.md",
+      "source": "google-gemini/demolab",
+      "sourceType": "github"
+    },
+    "nano-banana-pro-prompts-recommend-skill": {
+      "commit": "6ec1d8181755365d99cb759a4f93d597b9effd8e",
+      "computedHash": "c3f3ef294ae90e499cad0d768f46cc0c6cee8a81a25a42fadeb88d613ad3c9bd",
+      "skillPath": "SKILL.md",
+      "source": "YouMind-OpenLab/nano-banana-pro-prompts-recommend-skill",
+      "sourceType": "github"
     },
     "senior-frontend": {
-      "source": "alirezarezvani/claude-skills",
       "commit": "d3cc4c620288c571a95efc898edc91f522acaa7f",
-      "sourceType": "github",
+      "computedHash": "7b1091cd95c928d8ef70b6b008eb7950e4e2f420734700d806735ffb8951a936",
       "skillPath": "engineering-team/skills/senior-frontend/SKILL.md",
-      "computedHash": "7b1091cd95c928d8ef70b6b008eb7950e4e2f420734700d806735ffb8951a936"
+      "source": "alirezarezvani/claude-skills",
+      "sourceType": "github"
+    },
+    "slides": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "059825b15a508a5f1533ab646f968ffcbcdbb8eadd76c2d122151bfbcf19d287",
+      "skillPath": ".claude/skills/slides/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "ui-styling": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "350af38fe20aa46c8730831aade285b7e8061c949747bc1b9ee64d6e2162e611",
+      "skillPath": ".claude/skills/ui-styling/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "ui-ux-pro-max": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "587e5d39a5acee5fa6405752bf4defa79c277e6a56b7e3febc64c700b8d606f1",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "webapp-testing": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d",
+      "skillPath": "skills/webapp-testing/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -1,0 +1,152 @@
+{
+  "capturedAt": "2026-12-15T01:38:59.614542+07:00",
+  "scope": "Implemented core FTUE F62.01–13 in local React/Zustand/Pixi game; no backend adapter added.",
+  "build": {
+    "command": "npm run build",
+    "status": "PASS",
+    "warning": "Existing large-chunk warning remains."
+  },
+  "unit": {
+    "command": "npm run test:unit -- src/features/game --testTimeout=30000",
+    "files": 10,
+    "passed": 116,
+    "failed": 0
+  },
+  "e2e": {
+    "uniqueCasesPassed": 30,
+    "failed": 0,
+    "channel": "Chrome headless",
+    "realDevices": false,
+    "runs": [
+      {
+        "scope": "Full game regression and tutorial matrix",
+        "passed": 29,
+        "duration": "3.8m"
+      },
+      {
+        "scope": "Final copy, audio and draft guards: full 375 plus text/recovery cases",
+        "passed": 4
+      },
+      {
+        "scope": "Finite CSS motion alignment and full 375 plus text/recovery cases",
+        "passed": 4
+      },
+      {
+        "scope": "Game reduced-motion preference without OS media preference",
+        "passed": 1
+      }
+    ],
+    "viewports": [
+      {
+        "width": 320,
+        "height": 500,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 375,
+        "height": 812,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 430,
+        "height": 800,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 320,
+        "height": 568,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 360,
+        "height": 640,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 360,
+        "height": 800,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 375,
+        "height": 667,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 412,
+        "height": 915,
+        "coreFlow": "PASS"
+      },
+      {
+        "width": 430,
+        "height": 932,
+        "coreFlow": "PASS"
+      }
+    ],
+    "largeText": [
+      {
+        "width": 320,
+        "height": 500,
+        "scales": [
+          1.5,
+          2
+        ]
+      },
+      {
+        "width": 375,
+        "height": 812,
+        "scales": [
+          1.5,
+          2
+        ]
+      },
+      {
+        "width": 430,
+        "height": 800,
+        "scales": [
+          1.5,
+          2
+        ]
+      }
+    ],
+    "covered": [
+      "real battle commands, 10 ST once",
+      "first-clear 160G/10XP/H03/C02 once",
+      "reload drafts/results/quick setup",
+      "post-completion reload stays at hub",
+      "pause/resume/abandon",
+      "outside-target click/key/domain action guards",
+      "inert/focus scope",
+      "skip confirmation/cancel",
+      "missing target recovery",
+      "finite CSS target motion ≤3 CSS px",
+      "replay backup/restore",
+      "legacy 12-card V6.0 migration",
+      "old S01 save with missing receipt",
+      "unowned cards and upgrade sheet text 100/150/200%",
+      "fullscreen settings and Android-UA scroll-assist regression"
+    ]
+  },
+  "lint": {
+    "scope": "TutorialEngine, target-registry, GuideOverlay, RewardCeremony, TutorialControls",
+    "status": "PASS"
+  },
+  "pending": [
+    "real Android Chrome and iOS Safari",
+    "native toolbar/keyboard/pinch zoom",
+    "screen reader on real device",
+    "new-player learning/timing playtest",
+    "FPS/decoded texture memory on low-end device",
+    "backend/account-scoped persistence and multi-device receipts"
+  ],
+  "notes": [
+    "No gameplay/catalog/progression/GDD source was modified.",
+    "Full 29-case run preceded final sound/copy/motion/reduced-motion refinements; focused integration checks cover these refinements.",
+    "SSR fixture tests read the seeded client state; production SSR behavior was not changed."
+  ]
+}

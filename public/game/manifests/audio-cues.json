@@ -1,0 +1,245 @@
+{
+  "UI_TAP": {
+    "cueId": "UI_TAP",
+    "bus": "UI",
+    "uris": [
+      "/game/audio/sfx/ui_tap_click_001.ogg",
+      "/game/audio/sfx/ui_tap_click_002.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "UI_SELECT": {
+    "cueId": "UI_SELECT",
+    "bus": "UI",
+    "uris": [
+      "/game/audio/sfx/ui_select_select_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "UI_CANCEL": {
+    "cueId": "UI_CANCEL",
+    "bus": "UI",
+    "uris": [
+      "/game/audio/sfx/ui_cancel_back_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "UI_CONFIRM": {
+    "cueId": "UI_CONFIRM",
+    "bus": "UI",
+    "uris": [
+      "/game/audio/sfx/ui_confirm_confirmation_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "UI_ERROR": {
+    "cueId": "UI_ERROR",
+    "bus": "UI",
+    "uris": [
+      "/game/audio/sfx/ui_error_error_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "CARD_DRAW": {
+    "cueId": "CARD_DRAW",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/card_draw_switch_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "CARD_SELECT": {
+    "cueId": "CARD_SELECT",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/card_select_select_002.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "CARD_ASSIGN": {
+    "cueId": "CARD_ASSIGN",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/card_assign_tick_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "ROUND_START": {
+    "cueId": "ROUND_START",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/round_start_powerUp1.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "DASH": {
+    "cueId": "DASH",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/dash_phaserUp1.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "SWING": {
+    "cueId": "SWING",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/swing_footstep_carpet_000.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "HIT_LIGHT": {
+    "cueId": "HIT_LIGHT",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/hit_light_impactPunch_medium_000.ogg",
+      "/game/audio/sfx/hit_light_impactPunch_medium_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "HIT_HEAVY": {
+    "cueId": "HIT_HEAVY",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/hit_heavy_impactPunch_heavy_000.ogg",
+      "/game/audio/sfx/hit_heavy_impactPunch_heavy_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "CRITICAL": {
+    "cueId": "CRITICAL",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/critical_impactBell_heavy_000.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "MISS": {
+    "cueId": "MISS",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/miss_drop_001.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "BLOCK": {
+    "cueId": "BLOCK",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/block_impactMetal_medium_000.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "SHIELD_BREAK": {
+    "cueId": "SHIELD_BREAK",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/shield_break_impactGlass_heavy_000.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "HEAL": {
+    "cueId": "HEAL",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/heal_powerUp2.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "BUFF": {
+    "cueId": "BUFF",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/buff_highUp.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "DEBUFF": {
+    "cueId": "DEBUFF",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/debuff_highDown.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "BOSS_CHARGE": {
+    "cueId": "BOSS_CHARGE",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/boss_charge_lowThreeTone.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "BOSS_PHASE": {
+    "cueId": "BOSS_PHASE",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/boss_phase_phaserDown1.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "KNOCKOUT": {
+    "cueId": "KNOCKOUT",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/knockout_impactGeneric_light_000.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "WIN": {
+    "cueId": "WIN",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/win_threeTone2.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "LOSS": {
+    "cueId": "LOSS",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/loss_lowDown.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "REWARD": {
+    "cueId": "REWARD",
+    "bus": "REWARD",
+    "uris": [
+      "/game/audio/sfx/reward_twoTone2.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "COIN": {
+    "cueId": "COIN",
+    "bus": "REWARD",
+    "uris": [
+      "/game/audio/sfx/coin_confirmation_002.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "UPGRADE": {
+    "cueId": "UPGRADE",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/upgrade_powerUp3.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "CHEST_OPEN": {
+    "cueId": "CHEST_OPEN",
+    "bus": "COMBAT",
+    "uris": [
+      "/game/audio/sfx/chest_open_powerUp4.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  },
+  "ACHIEVEMENT": {
+    "cueId": "ACHIEVEMENT",
+    "bus": "REWARD",
+    "uris": [
+      "/game/audio/sfx/achievement_threeTone1.ogg"
+    ],
+    "licenseRef": "KENNEY_CC0_1_0"
+  }
+}

@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
 import { MainLayout } from '@/layouts/MainLayout';
 import ChatPage from '@/pages/chat/ChatPage';
+import GamePage from '@/pages/game/GamePage';
 import GenerativeUiPlaygroundPage from '@/pages/chat/GenerativeUiPlaygroundPage';
 import NotFoundPage from '@/pages/errors/NotFoundPage';
 import KnowledgeCatalogPage from '@/pages/knowledge/KnowledgeCatalogPage';
@@ -15,6 +16,14 @@ import { AuthGuard } from './guards/AuthGuard';
 import { TenantPathGate } from './guards/TenantPathGate';
 
 export const privateRoutes: RouteObject[] = [
+  {
+    path: `${ROUTES.GAME}/*`,
+    element: (
+      <AuthGuard requireAuth allowSupabase>
+        <GamePage />
+      </AuthGuard>
+    ),
+  },
   {
     path: '/tkd',
     element: (

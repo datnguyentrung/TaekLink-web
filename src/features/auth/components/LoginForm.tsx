@@ -24,7 +24,6 @@ import { validateLoginInput, type LoginValidationErrors } from '../schemas/auth.
 import { authService } from '../services/auth.service';
 import { supabaseAuthService } from '../services/supabase-auth.service';
 import { useAuthStore } from '../stores/auth.store';
-import { routeAfterAuthResponse } from '../utils/auth.utils';
 import styles from './auth.module.scss';
 
 export function LoginForm() {
@@ -66,21 +65,21 @@ export function LoginForm() {
     }
 
     try {
-      const response = await loginMutation.mutateAsync({
+      await loginMutation.mutateAsync({
         phoneNumber: phoneNumber.trim(),
         password,
       });
       toast.success('Đăng nhập thành công!');
-      navigate(routeAfterAuthResponse(response));
+      navigate(ROUTES.ROOT, { replace: true });
     } catch (error) {
       toast.error(normalizeHttpError(error, 'Đăng nhập thất bại.'));
     }
   };
 
   const handleDevDemoLogin = () => {
-    const response = authService.loginDemoAccount('0900000001');
+    authService.loginDemoAccount('0900000001');
     toast.success('Đã kích hoạt phiên trải nghiệm.');
-    navigate(routeAfterAuthResponse(response));
+    navigate(ROUTES.ROOT, { replace: true });
   };
 
   const handleGoogleLogin = async () => {
@@ -351,7 +350,7 @@ function GoogleLogo() {
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
       <path fill="#4285F4" d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5a4.7 4.7 0 0 1-2 3.1v2.5h3.2c1.9-1.7 3.1-4.3 3.1-7.4Z" />
       <path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.5c-.9.6-2 .9-3.5.9-2.6 0-4.8-1.7-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22Z" />
-      <path fill="#FBBC05" d="M6.4 13.9A6 6 0 0 1 6.1 12c0-.7.1-1.3.3-1.9V7.5H3.1A10 10 0 0 0 2 12c0 1.6.4 3.1 1.1 4.5l3.3-2.6Z" />
+      <path fill="#FBBC05" d="M6.4 13.9A6 6 0 0 1 6.1 12c0-.7.1-1.3.3-1.9.5H3.1A10 10 0 0 0 2 12c0 1.6.4 3.1 1.1 4.5l3.3-2.6Z" />
       <path fill="#EA4335" d="M12 6c1.5 0 2.9.5 3.9 1.5l2.9-2.9C17 2.9 14.7 2 12 2a10 10 0 0 0-8.9 5.5l3.3 2.6C7.2 7.7 9.4 6 12 6Z" />
     </svg>
   );
