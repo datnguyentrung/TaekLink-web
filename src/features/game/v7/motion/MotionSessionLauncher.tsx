@@ -137,7 +137,14 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
     sfxRef.current = new MotionSfxController(muted);
   }
 
+  const flashTimer = useRef<number | undefined>(undefined);
+  const clearFlashSoon = () => {
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setTargetVisualState('IDLE'), 220);
+  };
+
   const stopCameraRuntime = useCallback(() => {
+    window.clearTimeout(flashTimer.current);
     engineRef.current = null;
     try {
       sessionRef.current?.stop();
@@ -237,6 +244,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
   useEffect(() => {
     return () => {
       stopCameraRuntime();
+      sfxRef.current?.dispose();
     };
   }, [stopCameraRuntime]);
 
@@ -286,6 +294,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
   }, [finalizePlaySession, stage]);
 
   const startLiveSession = useCallback(async () => {
+    if (engineRef.current || finishInFlightRef.current) return;
     sfxRef.current?.unlock();
     setCameraBlockedNotice(null);
     setFinishError(null);
@@ -372,7 +381,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
                   const isPerfect = ev.qualityScore >= 0.85;
                   const isCombo = step.snapshot.combo >= 3;
                   setTargetVisualState('HIT_BURST');
-                  window.setTimeout(() => setTargetVisualState('IDLE'), 220);
+                  clearFlashSoon();
                   setPopups((p) => [
                     ...p.slice(-3),
                     createMotionPopup(
@@ -383,7 +392,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
                   sfxRef.current?.play(isPerfect ? 'PERFECT' : isCombo ? 'COMBO' : 'HIT');
                 } else if (step.feedback === 'MISS' || step.feedback === 'FALSE_START') {
                   setTargetVisualState('MISS_FLASH');
-                  window.setTimeout(() => setTargetVisualState('IDLE'), 220);
+                  clearFlashSoon();
                   setPopups((p) => [...p.slice(-3), createMotionPopup('MISS')]);
                   sfxRef.current?.play('MISS');
                 }
@@ -399,6 +408,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
 
       sessionRef.current = handle;
       void handle.finished.catch((err) => {
+        if (sessionRef.current !== handle) return;
         if (engineRef.current !== engine) return;
         const msg =
           err instanceof Error ? err.message : 'Không thể truy cập camera trước.';
@@ -445,6 +455,11 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
     }
   }, [attempt.lease.deviceId, attempt.lease.leaseToken, elapsedMs, onRetry, startLiveSession]);
 
+  const leaveForQuiz = () => {
+    stopCameraRuntime();
+    onFallbackQuiz?.();
+  };
+
   const cameraSlotNode = useMemo(
     () => (
       <div className="relative h-full w-full overflow-hidden bg-slate-950">
@@ -476,7 +491,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
         className="min-w-0 w-full max-w-full space-y-3"
       >
         <p>Camera chưa khả dụng cho nhiệm vụ này.</p>
-        <button type="button" className="w-full min-h-12" onClick={onFallbackQuiz}>Luyện Quiz</button>
+        <button type="button" className="w-full min-h-12" onClick={leaveForQuiz}>Luyện Quiz</button>
         <button type="button" className="w-full min-h-12" onClick={handleCancelSession}>Quay lại</button>
       </div>
     );
@@ -485,6 +500,8 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
   return (
     <div
       data-testid="motion-session-launcher"
+      data-frame-ms={latestUpdate?.frame.t}
+      data-inference-ms={latestUpdate?.frame.latency}
       className="min-w-0 w-full max-w-full overflow-x-clip"
     >
       {cameraBlockedNotice && stage === 'INTRO' && (
@@ -507,7 +524,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
           maxQuota={maxQuota}
           onStart={() => void startLiveSession()}
           onBack={() => void handleCancelSession()}
-          onFallbackQuiz={onFallbackQuiz}
+          onFallbackQuiz={leaveForQuiz}
         />
       )}
 
@@ -521,7 +538,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
           reducedMotion={reducedMotion}
           cameraSlot={cameraSlotNode}
           onCancel={() => void handleCancelSession()}
-          onFallbackQuiz={onFallbackQuiz}
+          onFallbackQuiz={leaveForQuiz}
         />
       )}
 
@@ -579,7 +596,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
               : undefined
           }
           onClose={() => void handleCancelSession()}
-          onFallbackQuiz={onFallbackQuiz}
+          onFallbackQuiz={pendingPayloadRef.current ? undefined : leaveForQuiz}
         />
       )}
     </div>

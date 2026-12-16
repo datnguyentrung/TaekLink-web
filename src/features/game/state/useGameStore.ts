@@ -1461,6 +1461,18 @@ export const useGameStore = create<GameStoreState>((set, get) => {
 
     v7RecoverActiveAttempt: async () => {
       try {
+        const scope = getTenantAndPlayer(get().profile);
+        const key = 'v7.pendingFinish:' + scope.tenantId + ':' + scope.playerId;
+        let pending: { attempt: MissionAttempt; challengeConfig: ChallengeConfig; payload: FinishMissionAttemptRequest } | null = null;
+        try {
+          const saved = typeof window !== 'undefined' ? window.sessionStorage.getItem(key) : null;
+          if (saved) pending = JSON.parse(saved);
+        } catch { /* Storage unavailable or corrupt. Server recovery still applies. */ }
+        if (pending?.attempt?.attemptId && pending.payload?.idempotencyKey && pending.challengeConfig) {
+          set({ v7ActiveAttempt: { attempt: pending.attempt, challengeConfig: pending.challengeConfig } });
+          if (await get().v7FinishMissionAttempt(pending.attempt.attemptId, pending.payload)) return null;
+          return null; // Preserve uncertain submission until a later recovery attempt.
+        }
         const res = await v7MissionClient.getActiveAttempt();
         if (res.attempt && res.challengeConfig) {
           set({ v7ActiveAttempt: { attempt: res.attempt, challengeConfig: res.challengeConfig } });
@@ -1474,6 +1486,16 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     v7StartMissionAttempt: async (slotId, entitlementIndex, difficulty) => {
+      const identity = getTenantAndPlayer(get().profile);
+      try {
+        const saved = typeof window !== 'undefined' && window.sessionStorage.getItem(
+          'v7.pendingFinish:' + identity.tenantId + ':' + identity.playerId);
+        if (saved) {
+          await get().v7RecoverActiveAttempt();
+          set({ inlineError: 'Đã kiểm tra lại kết quả trước đó. Hãy chọn nhiệm vụ sau khi có xác nhận.' });
+          return null;
+        }
+      } catch { /* Server remains authoritative if local storage is unavailable. */ }
       const current = get().v7DailyMissions;
       const slot = current?.assignment.slots.find((s) => s.slotId === slotId);
       if (!current || !slot) {
@@ -1544,7 +1566,31 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     v7FinishMissionAttempt: async (attemptId, payload) => {
       set({ v7MissionLoading: true, v7MissionError: null, inlineError: null });
       try {
-        const res = await v7MissionClient.finishMissionAttempt(attemptId, payload);
+        const identity = getTenantAndPlayer(get().profile);
+        const samePlayer = () => {
+          const current = getTenantAndPlayer(get().profile);
+          return current.tenantId === identity.tenantId && current.playerId === identity.playerId;
+        };
+        const journalKey = 'v7.pendingFinish:' + identity.tenantId + ':' + identity.playerId;
+        const active = get().v7ActiveAttempt;
+        if (active?.attempt.attemptId === attemptId && typeof window !== 'undefined') {
+          try { window.sessionStorage.setItem(journalKey, JSON.stringify({ ...active, payload })); }
+          catch { /* Private browsing may disable storage. In-memory replay remains available. */ }
+        }
+        const submit = () => v7MissionClient.finishMissionAttempt(attemptId, payload);
+        const res = await submit().catch((error: unknown) => {
+          // A lost response can hide a committed reward. Replay the identical request once.
+          if (!isV7ApiError(error) || error.code !== 'NETWORK_ERROR' || !samePlayer() ||
+              get().v7ActiveAttempt?.attempt.attemptId !== attemptId) throw error;
+          return submit();
+        });
+        if (!samePlayer() || get().v7ActiveAttempt?.attempt.attemptId !== attemptId) {
+          set({ v7MissionLoading: false });
+          return null;
+        }
+        if (typeof window !== 'undefined') {
+          try { window.sessionStorage.removeItem(journalKey); } catch { /* optional storage */ }
+        }
         if (res.result.passed) {
           gameAudio.playCue('REWARD');
         }
@@ -1602,11 +1648,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       set({ v7MissionLoading: true });
       try {
         await v7MissionClient.cancelMissionAttempt(attemptId, payload);
+        set((state) => state.v7ActiveAttempt?.attempt.attemptId === attemptId
+          ? { v7ActiveAttempt: null } : {});
       } catch (error) {
         set({ inlineError: 'Chưa xác nhận được việc thoát. Hãy kiểm tra lại lượt tập khi có mạng.' });
         throw error;
       } finally {
-        set({ v7ActiveAttempt: null, v7MissionLoading: false });
+        set({ v7MissionLoading: false });
         await get().v7FetchDailyMissions();
       }
     },

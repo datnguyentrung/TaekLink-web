@@ -69,6 +69,12 @@ export class MotionSfxController {
     this.muted = muted;
   }
 
+  dispose(): void {
+    const ctx = this.audioCtx;
+    this.audioCtx = null;
+    if (ctx && ctx.state !== 'closed') void ctx.close().catch(() => {});
+  }
+
   unlock(): void {
     gameAudio.unlockOnGesture();
     if (typeof window !== 'undefined' && window.AudioContext && !this.audioCtx) {

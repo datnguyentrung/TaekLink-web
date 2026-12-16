@@ -587,3 +587,10 @@ To enable **Workstream A** and **Workstream B** to develop in parallel with zero
 - [ ] `MotionEngine` + `PoseDetector` seam verified to preserve `/support/motion-lab` parity with zero algorithm duplication.
 - [ ] Workstream A and Workstream B mock adapters defined at the `MotionSessionLauncherProps` seam with strict file ownership.
 - [ ] PostgreSQL test plan covers concurrent idempotency (`ON CONFLICT DO NOTHING`), RLS tenant isolation, `Asia/Ho_Chi_Minh` date rollover, and real mobile Safari + `320×500 / 375×812 / 430×800` no-horizontal-scroll verification.
+
+
+## Final closure compatibility note
+
+Contract 5.2.0 carries an additive optional DailyMissionAssignment.revision from the server assignment aggregate. A client sends this value as start expectedRevision. Character-stat and tower-run revisions belong to different aggregates and cannot be substituted. Older responses without assignment.revision fall back to zero and rely on a server conflict plus daily refresh when stale. No reward or algorithm policy changes follow from this field.
+
+A submitted finish is journaled in sessionStorage under tenant and player scope until the server confirms it. Recovery replays the same payload and idempotency key. Raw frames and video are absent from this journal. Storage availability is browser dependent. New attempts are blocked while this journal remains uncertain. Cross-player responses cannot apply progression to the current player.

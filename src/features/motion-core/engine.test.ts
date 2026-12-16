@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createEngine as createLabEngine } from '../motion-assessment/engine'
 import {
   angle,
   createEngine,
@@ -28,6 +29,28 @@ function session(exercise: Exercise = 'raise') {
 }
 
 describe('motion-core engine', () => {
+  it.each(['run','raise','swing','flick'] as const)('replays the same front frames in Lab and V7 for %s', exercise => {
+    const cfg = defaults(exercise, 'front')
+    const lab = createLabEngine(cfg)
+    const game = createV7MotionEngine({
+      exercise: mapExerciseToMotionId(exercise), view: 'front',
+      algorithmVersion: cfg.version, confidence: cfg.confidence,
+    })
+    let index = 0
+    const convert = (rep: Rep) => mapRepToMotionEvent(rep, index++, 0, cfg)
+    for (let i = 0; i < 100; i++) {
+      const h = Math.min(0.6, 0.9 - Math.abs(i % 40 - 20) * 0.15)
+      const input = frame(50 * i, i < 40 ? h : -0.8, i >= 40 ? h : -0.8)
+      if (i >= 82 && i < 90) input.people = []
+      const expected = lab.push(structuredClone(input))
+      const actual = game.push(input)
+      expect(actual.issue).toBe(expected.issue || null)
+      expect(actual.events).toEqual(expected.events.map(convert))
+    }
+    expect(game.finish()).toEqual(lab.finish().map(convert))
+    expect(index).toBeGreaterThan(0)
+  })
+
   it('corrects for aspect ratio before measuring angles', () => {
     expect(angle({ x: 0, y: 0.5 }, { x: 0, y: 0 }, { x: 1, y: 0.5 }, 0.5)).toBeCloseTo(45)
     expect(angle({ x: 0, y: 0.5 }, { x: 0, y: 0 }, { x: 1, y: 0 }, 0.5)).toBeCloseTo(90)

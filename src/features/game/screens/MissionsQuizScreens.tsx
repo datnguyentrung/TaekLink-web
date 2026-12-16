@@ -327,6 +327,12 @@ export function MissionsListScreen() {
         )}
       </div>
 
+      {assignment && slots.length < 8 && (
+        <p role="status" className="min-w-0 break-words rounded-xl bg-slate-900 p-3 text-xs text-amber-200">
+          Chưa đủ nội dung cho hôm nay. Bạn có thể tập các bài đang hiển thị.
+        </p>
+      )}
+
       {/* Active Attempt Resume Banner */}
       {v7ActiveAttempt && (
         <div className="rounded-2xl border border-cyan-500/50 bg-cyan-950/60 p-3 text-xs">

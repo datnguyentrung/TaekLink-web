@@ -311,6 +311,61 @@ describe('V7 Mission Store & MockMotionRunnerAdapter', () => {
     expect(useGameStore.getState().v7ActiveForm?.unifiedForm).toBe(80);
   });
 
+  it('replays a lost finish response with identical payload and assignment revision', async () => {
+    const store = useGameStore.getState();
+    const daily = await store.v7FetchDailyMissions();
+    useGameStore.setState({ v7DailyMissions: {
+      ...daily!, assignment: { ...daily!.assignment, revision: 47 },
+    } });
+    const started = await store.v7StartMissionAttempt('PHY_1', 0, 'EASY');
+    expect(mockApi.startMissionAttempt).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 47 }));
+    const payload = mockMotionRunnerAdapter.buildSubmission(started!, 'PASS');
+    const finish = vi.mocked(mockApi.finishMissionAttempt);
+    finish.mockRejectedValueOnce(new V7ApiError({ code: 'NETWORK_ERROR', status: 0, detail: 'lost' }));
+    expect((await store.v7FinishMissionAttempt('att-1', payload))?.result.passed).toBe(true);
+    expect(finish.mock.calls).toEqual([['att-1', payload], ['att-1', payload]]);
+  });
+
+  it('recovers the exact submitted result after a reload', async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', { sessionStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    } });
+    try {
+      const store = useGameStore.getState();
+      await store.v7FetchDailyMissions();
+      const started = await store.v7StartMissionAttempt('PHY_1', 0, 'EASY');
+      const payload = mockMotionRunnerAdapter.buildSubmission(started!, 'PASS');
+      const finish = vi.mocked(mockApi.finishMissionAttempt);
+      const response = await mockApi.finishMissionAttempt('att-1', payload);
+      finish.mockClear();
+      finish.mockRejectedValueOnce(new Error('offline'));
+      expect(await store.v7FinishMissionAttempt('att-1', payload)).toBeNull();
+      expect(values.size).toBe(1);
+      useGameStore.setState({ v7ActiveAttempt: null });
+      finish.mockResolvedValueOnce(response);
+      await store.v7RecoverActiveAttempt();
+      expect(finish.mock.calls).toEqual([['att-1', payload], ['att-1', payload]]);
+      expect(values.size).toBe(0);
+      expect(useGameStore.getState().v7LastMissionResult?.result.passed).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('retains the active lease when cancellation loses its response', async () => {
+    const store = useGameStore.getState();
+    await store.v7FetchDailyMissions();
+    const started = await store.v7StartMissionAttempt('PHY_1', 0, 'EASY');
+    vi.mocked(mockApi.cancelMissionAttempt).mockRejectedValueOnce(new Error('offline'));
+    await expect(store.v7CancelMissionAttempt('att-1', {
+      leaseToken: started!.attempt.lease.leaseToken,
+      deviceId: started!.attempt.lease.deviceId,
+      clientElapsedMs: 1000, reason: 'USER_EXIT',
+    })).rejects.toThrow('offline');
+    expect(useGameStore.getState().v7ActiveAttempt?.attempt.attemptId).toBe('att-1');
+  });
+
   it('handles 409 ATTEMPT_LEASE_CONFLICT on startMissionAttempt', async () => {
     vi.mocked(mockApi.startMissionAttempt).mockRejectedValueOnce(
       new V7ApiError({
