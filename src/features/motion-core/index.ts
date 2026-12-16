@@ -2,7 +2,7 @@ export {
   angle,
   computeQualityScore,
   createEngine,
-  createV7MotionEngine,
+  createMotionEngine,
   defaults,
   EXERCISE_TO_MOTION_ID,
   mapExerciseToMotionId,

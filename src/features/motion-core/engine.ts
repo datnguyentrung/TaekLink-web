@@ -369,7 +369,7 @@ export function createEngine(config: Config) {
 }
 
 // ============================================================================
-// V7 Contract Adapters (Rep -> MotionEvent, MotionEngineConfig -> Config)
+//  Contract Adapters (Rep -> MotionEvent, MotionEngineConfig -> Config)
 // ============================================================================
 
 export const EXERCISE_TO_MOTION_ID: Record<Exercise, MotionId> = {
@@ -504,7 +504,7 @@ function toMotionPhase(phase: string): MotionPhase {
   return VALID_PHASES.has(phase as MotionPhase) ? (phase as MotionPhase) : 'lost'
 }
 
-export function createV7MotionEngine(config: MotionEngineConfig): MotionEngineHandle {
+export function createMotionEngine(config: MotionEngineConfig): MotionEngineHandle {
   const exercise = mapMotionIdToExercise(config.exercise)
   const base = defaults(exercise, config.view)
   const cfg: Config = {

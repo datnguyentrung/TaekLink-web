@@ -3,7 +3,7 @@ import { createEngine as createLabEngine } from '../motion-assessment/engine'
 import {
   angle,
   createEngine,
-  createV7MotionEngine,
+  createMotionEngine,
   defaults,
   mapExerciseToMotionId,
   mapMotionIdToExercise,
@@ -29,10 +29,10 @@ function session(exercise: Exercise = 'raise') {
 }
 
 describe('motion-core engine', () => {
-  it.each(['run','raise','swing','flick'] as const)('replays the same front frames in Lab and V7 for %s', exercise => {
+  it.each(['run','raise','swing','flick'] as const)('replays the same front frames in Lab and  for %s', exercise => {
     const cfg = defaults(exercise, 'front')
     const lab = createLabEngine(cfg)
-    const game = createV7MotionEngine({
+    const game = createMotionEngine({
       exercise: mapExerciseToMotionId(exercise), view: 'front',
       algorithmVersion: cfg.version, confidence: cfg.confidence,
     })
@@ -92,7 +92,7 @@ describe('motion-core engine', () => {
     expect(() => mapMotionIdToExercise('SQUAT')).toThrow(/Unsupported MotionId/)
   })
 
-  it('maps Rep to MotionEvent matching v7-mission.contracts.ts and summarizes events', () => {
+  it('maps Rep to MotionEvent matching mission.contracts.ts and summarizes events', () => {
     const cfg = defaults('run', 'front')
     const validRep: Rep = {
       start: 1100,
@@ -147,8 +147,8 @@ describe('motion-core engine', () => {
     })
   })
 
-  it('runs createV7MotionEngine end-to-end with MotionEngineConfig -> MotionEngineSample', () => {
-    const handle = createV7MotionEngine({
+  it('runs createMotionEngine end-to-end with MotionEngineConfig -> MotionEngineSample', () => {
+    const handle = createMotionEngine({
       exercise: 'HIGH_KNEE_RAISE',
       view: 'front',
       algorithmVersion: '5.0.1',

@@ -112,6 +112,6 @@ export function GuideOverlay() {
       {!geometry && waiting && <button type="button" onClick={() => { setGeometry(null); setRetry(v => v+1); window.dispatchEvent(new Event('game:retry-arena')); }}>Thử lại</button>}
       <TutorialControls />
     </div>
-    {hole && <svg className="tutorial-hand" style={{ left:Math.min(innerWidth-42,hole.left+hole.width-20),top:Math.min(innerHeight-48,hole.top+hole.height-30) }} viewBox="0 0 42 52" aria-hidden="true"><path d="M14 25V7c0-6 7-6 7 0v15-4c0-5 7-5 7 0v5-2c0-4 7-4 7 0v8c0-4 6-3 6 2v8c0 9-6 12-14 12-7 0-10-3-13-9L6 31c-4-6 2-10 6-6l2 2" fill="#ffe4a1" stroke="#9f6b22" strokeWidth="2" /></svg>}
+    {hole && <svg className="tutorial-hand" style={{ left:Math.min(innerWidth-42,hole.left+hole.width-20),top:Math.min(innerHeight-48,hole.top+hole.height-30) }} viewBox="0 0 42 52" aria-hidden="true"><path d="M14 25c0-6 7-6 7 0v15-4c0-5 7-5 7 0v5-2c0-4 7-4 7 0v8c0-4 6-3 6 2v8c0 9-6 12-14 12-7 0-10-3-13-9L6 31c-4-6 2-10 6-6l2 2" fill="#ffe4a1" stroke="#9f6b22" strokeWidth="2" /></svg>}
   </div>,document.body);
 }

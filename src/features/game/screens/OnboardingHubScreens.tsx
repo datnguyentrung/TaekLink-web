@@ -1,16 +1,16 @@
 import { useGameStore } from '../state/useGameStore';
-import { V7LobbyScreen } from '../v7/screens/V7LobbyScreen';
+import { LobbyScreen } from '../adventure/screens/LobbyScreen';
 
 export function WelcomeScreen() {
-  return <V7LobbyScreen />;
+  return <LobbyScreen />;
 }
 
 export function TutorialScreen() {
-  return <V7LobbyScreen />;
+  return <LobbyScreen />;
 }
 
 export function GameHubScreen() {
-  return <V7LobbyScreen />;
+  return <LobbyScreen />;
 }
 
 export function ConsentScreen() {

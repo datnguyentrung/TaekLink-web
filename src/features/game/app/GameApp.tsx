@@ -1,9 +1,11 @@
 import '../styles/tutorial.scss';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import '../styles/game.scss';
 import { GameLayout } from './GameLayout';
 import { gameAudio } from '../audio/GameAudioDirector';
 import { useGameStore } from '../state/useGameStore';
+import { preloadCriticalAssets } from '../adventure/runtime/asset-preloader';
+import { BootLoadingScreen } from '../adventure/screens/BootLoadingScreen';
 import { ConsentScreen } from '../screens/OnboardingHubScreens';
 import {
   MissionsListScreen,
@@ -17,26 +19,77 @@ import {
   AchievementsScreen,
   SettingsParentAdminScreen,
 } from '../screens/CampaignEconomyAdminScreens';
-import { V7LobbyScreen } from '../v7/screens/V7LobbyScreen';
-import { V7ClimbingScreen } from '../v7/screens/V7ClimbingScreen';
-import { V7BossGateScreen } from '../v7/screens/V7BossGateScreen';
-import { V7BossArenaScreen } from '../v7/screens/V7BossArenaScreen';
-import { V7CollectionScreen } from '../v7/screens/V7CollectionScreen';
-import { V7WalletScreen } from '../v7/screens/V7WalletScreen';
-import { V7CoachAttendanceScreen } from '../v7/screens/V7CoachAttendanceScreen';
+import { LobbyScreen } from '../adventure/screens/LobbyScreen';
+import { ClimbingScreen } from '../adventure/screens/ClimbingScreen';
+import { BossGateScreen } from '../adventure/screens/BossGateScreen';
+import { BossArenaScreen } from '../adventure/screens/BossArenaScreen';
+import { CollectionScreen } from '../adventure/screens/CollectionScreen';
+import { WalletScreen } from '../adventure/screens/WalletScreen';
+import { CoachAttendanceScreen } from '../adventure/screens/CoachAttendanceScreen';
 
 export function GameApp() {
   const screen = useGameStore((s) => s.screen);
-  const v7Victory = useGameStore((s) => Boolean(s.v7VictoryInfo));
-  const v7HydrateProgress = useGameStore((s) => s.v7HydrateProgress);
-  const v7RetryPendingSync = useGameStore((s) => s.v7RetryPendingSync);
+  const adventureVictory = useGameStore((s) => Boolean(s.adventureVictoryInfo));
+  const adventureHydrateProgress = useGameStore((s) => s.adventureHydrateProgress);
+  const adventureRetryPendingSync = useGameStore((s) => s.adventureRetryPendingSync);
+
+  const [bootReady, setBootReady] = useState(false);
+  const [bootPercent, setBootPercent] = useState(0);
+  const [bootStatus, setBootStatus] = useState('Đang khởi tạo trò chơi...');
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
+
+  const handleRetryBoot = useCallback(() => {
+    setBootError(null);
+    setBootPercent(0);
+    setBootStatus('Đang thử tải lại...');
+    setBootAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
-    void gameAudio.init();
-    void v7HydrateProgress();
+    let cancelled = false;
+
+    const runBoot = async () => {
+      try {
+        setBootStatus('Đang đồng bộ tiến trình...');
+        await adventureHydrateProgress();
+        if (cancelled) return;
+
+        const state = useGameStore.getState() as { adventureActiveSkinId?: string };
+        const activeSkinId = state.adventureActiveSkinId ?? 'default';
+
+        await preloadCriticalAssets({
+          activeSkinId,
+          onProgress: (progress) => {
+            if (cancelled) return;
+            setBootPercent(progress.percent);
+            setBootStatus(progress.currentLabel);
+          },
+        });
+
+        if (!cancelled) {
+          setBootReady(true);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setBootError(
+            err instanceof Error ? err.message : 'Không thể tải dữ liệu trò chơi. Vui lòng thử lại.',
+          );
+        }
+      }
+    };
+
+    void runBoot();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [adventureHydrateProgress, bootAttempt]);
+
+  useEffect(() => {
     const handleOnline = () => {
-      if (useGameStore.getState().v7PendingRecoveryCount > 0) {
-        void v7RetryPendingSync();
+      if (useGameStore.getState().adventurePendingRecoveryCount > 0) {
+        void adventureRetryPendingSync();
       }
     };
     window.addEventListener('online', handleOnline);
@@ -44,40 +97,40 @@ export function GameApp() {
       window.removeEventListener('online', handleOnline);
       gameAudio.stopBgm();
     };
-  }, [v7HydrateProgress, v7RetryPendingSync]);
+  }, [adventureRetryPendingSync]);
 
   useEffect(() => {
-    if (v7Victory) {
+    if (adventureVictory) {
       gameAudio.playBgm('BGM_VICTORY');
-    } else if (screen === 'V7_BOSS_ARENA') {
+    } else if (screen === '_BOSS_ARENA') {
       gameAudio.playBgm('BGM_MONTHLY_BOSS');
-    } else if (screen === 'V7_CLIMBING') {
+    } else if (screen === '_CLIMBING') {
       gameAudio.playBgm('BGM_TOWER');
-    } else if (screen === 'V7_BOSS_GATE') {
+    } else if (screen === '_BOSS_GATE') {
       gameAudio.playBgm('BGM_CAMPAIGN_MAP');
     } else {
       gameAudio.playBgm('BGM_DOJO');
     }
-  }, [screen, v7Victory]);
+  }, [screen, adventureVictory]);
 
   const renderScreen = () => {
     switch (screen) {
       case 'U02_CONSENT':
         return <ConsentScreen />;
       case 'U04_HUB':
-        return <V7LobbyScreen />;
-      case 'V7_CLIMBING':
-        return <V7ClimbingScreen />;
-      case 'V7_BOSS_GATE':
-        return <V7BossGateScreen />;
-      case 'V7_BOSS_ARENA':
-        return <V7BossArenaScreen />;
-      case 'V7_COLLECTION':
-        return <V7CollectionScreen />;
-      case 'V7_COACH_ATTENDANCE':
-        return <V7CoachAttendanceScreen />;
+        return <LobbyScreen />;
+      case '_CLIMBING':
+        return <ClimbingScreen />;
+      case '_BOSS_GATE':
+        return <BossGateScreen />;
+      case '_BOSS_ARENA':
+        return <BossArenaScreen />;
+      case '_COLLECTION':
+        return <CollectionScreen />;
+      case '_COACH_ATTENDANCE':
+        return <CoachAttendanceScreen />;
       case 'U35_SHOP':
-        return <V7WalletScreen />;
+        return <WalletScreen />;
       case 'U05_MISSIONS':
         return <MissionsListScreen />;
       case 'U06_MISSION_DETAIL':
@@ -106,9 +159,20 @@ export function GameApp() {
       case 'U48_ADMIN':
         return <SettingsParentAdminScreen mode="ADMIN" />;
       default:
-        return <V7LobbyScreen />;
+        return <LobbyScreen />;
     }
   };
+
+  if (!bootReady) {
+    return (
+      <BootLoadingScreen
+        percent={bootPercent}
+        statusText={bootStatus}
+        error={bootError}
+        onRetry={handleRetryBoot}
+      />
+    );
+  }
 
   return (
     <GameLayout>

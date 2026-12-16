@@ -11,14 +11,14 @@ export interface SceneConfig {
 const PRIMARY_SCREENS = new Set<GameScreenId>([
   'U05_MISSIONS',
   'U12_COMMANDER',
-  'V7_COLLECTION',
+  '_COLLECTION',
   'U39_ACHIEVEMENTS',
 ]);
 
 const BATTLE_SCREENS = new Set<GameScreenId>([
-  'V7_CLIMBING',
-  'V7_BOSS_GATE',
-  'V7_BOSS_ARENA',
+  '_CLIMBING',
+  '_BOSS_GATE',
+  '_BOSS_ARENA',
   'U28_BATTLE',
   'U29_CARD_ASSIGN',
   'U30_RESOLVE',

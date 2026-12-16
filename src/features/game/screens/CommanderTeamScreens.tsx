@@ -6,7 +6,7 @@ import { SubScreenHeader } from '../components/SubScreenHeader';
 import { XP_SOURCES, resolveAccountProgression } from '../progression/account-level';
 import { computeCompanionStatsV62 } from '../progression/curve.v62';
 import { useGameStore } from '../state/useGameStore';
-import type { StatAxis } from '../v7/contracts/v7-mission.contracts';
+import type { StatAxis } from '../adventure/contracts/mission.contracts';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
 import { IconCheck, IconLock } from '../ui/GameIcons';
 
@@ -27,19 +27,19 @@ const STAT_AXES: StatAxis[] = ['STR', 'END', 'SPD', 'REF', 'ACC', 'INT'];
 export function CommanderScreen() {
   const {
     profile,
-    v7CharacterStats,
-    v7ActiveForm,
-    v7RecentClaims,
-    v7FetchCharacterStats,
+    adventureCharacterStats,
+    adventureActiveForm,
+    adventureRecentClaims,
+    adventureFetchCharacterStats,
     navigate,
   } = useGameStore();
 
   useEffect(() => {
-    void v7FetchCharacterStats();
-  }, [v7FetchCharacterStats]);
+    void adventureFetchCharacterStats();
+  }, [adventureFetchCharacterStats]);
 
   const prog = resolveAccountProgression(profile.accountXp);
-  const axes = v7CharacterStats?.axes ?? {
+  const axes = adventureCharacterStats?.axes ?? {
     STR: 0,
     END: 0,
     SPD: 0,
@@ -47,8 +47,8 @@ export function CommanderScreen() {
     ACC: 0,
     INT: 0,
   };
-  const unifiedForm = v7ActiveForm?.unifiedForm ?? 50;
-  const multipliers = v7ActiveForm?.effectiveCombatMultipliers;
+  const unifiedForm = adventureActiveForm?.unifiedForm ?? 50;
+  const multipliers = adventureActiveForm?.effectiveCombatMultipliers;
 
   const data = STAT_AXES.map((axis) => ({
     axis: `${STAT_AXIS_META[axis].short}`,
@@ -66,7 +66,7 @@ export function CommanderScreen() {
           />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="text-base font-extrabold">Hồ sơ Võ sinh V7</h2>
+              <h2 className="text-base font-extrabold">Hồ sơ Võ sinh </h2>
               {prog.activeTitle && (
                 <span className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                   {prog.activeTitle}
@@ -83,10 +83,10 @@ export function CommanderScreen() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-300">
               <span>Tổng tích lũy: {prog.totalXp} XP</span>
-              {v7CharacterStats && (
+              {adventureCharacterStats && (
                 <span className="text-emerald-300">
-                  Điểm hôm nay: {v7CharacterStats.dailyStatPointsUsed}/
-                  {v7CharacterStats.dailyStatPointsCap}
+                  Điểm hôm nay: {adventureCharacterStats.dailyStatPointsUsed}/
+                  {adventureCharacterStats.dailyStatPointsCap}
                 </span>
               )}
             </div>
@@ -116,9 +116,9 @@ export function CommanderScreen() {
           liên tiếp không bị trừ; từ ngày thứ 3 mới giảm dần phần thưởng phong độ (sàn 50/100) và{' '}
           <strong className="text-white">không bao giờ trừ điểm chỉ số tích lũy</strong>.
         </p>
-        {v7ActiveForm && v7ActiveForm.restFreezeDates.length > 0 && (
+        {adventureActiveForm && adventureActiveForm.restFreezeDates.length > 0 && (
           <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-1 text-[11px] text-emerald-200">
-            Đang có ngày nghỉ phép/chấn thương được HLV xác nhận ({v7ActiveForm.restFreezeDates.length}{' '}
+            Đang có ngày nghỉ phép/chấn thương được HLV xác nhận ({adventureActiveForm.restFreezeDates.length}{' '}
             ngày).
           </div>
         )}
@@ -181,13 +181,13 @@ export function CommanderScreen() {
             Xem tất cả →
           </button>
         </div>
-        {v7RecentClaims.length === 0 ? (
+        {adventureRecentClaims.length === 0 ? (
           <div className="text-xs text-slate-400">
-            Chưa có lịch sử nhận thưởng V7. Hoàn thành nhiệm vụ ngày để tích lũy chỉ số!
+            Chưa có lịch sử nhận thưởng . Hoàn thành nhiệm vụ ngày để tích lũy chỉ số!
           </div>
         ) : (
           <div className="space-y-1.5">
-            {v7RecentClaims.slice(0, 5).map((claim) => {
+            {adventureRecentClaims.slice(0, 5).map((claim) => {
               const deltas = Object.entries(claim.statDeltas ?? {})
                 .filter(([, v]) => (v ?? 0) > 0)
                 .map(([k, v]) => `${k} +${v}`)
@@ -251,16 +251,16 @@ export function CommanderScreen() {
 }
 
 export function AssessmentHistoryScreen() {
-  const { v7RecentClaims } = useGameStore();
+  const { adventureRecentClaims } = useGameStore();
   return (
     <div className="min-w-0 space-y-3" data-testid="assessment-history-screen">
       <SubScreenHeader title="Lịch sử tăng trưởng" fallback="U12_COMMANDER" />
-      {v7RecentClaims.length === 0 ? (
+      {adventureRecentClaims.length === 0 ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-center text-xs text-slate-400">
-          Chưa có lịch sử nhận thưởng V7.
+          Chưa có lịch sử nhận thưởng .
         </div>
       ) : (
-        v7RecentClaims.map((claim) => {
+        adventureRecentClaims.map((claim) => {
           const deltas = Object.entries(claim.statDeltas ?? {})
             .filter(([, v]) => (v ?? 0) > 0)
             .map(([k, v]) => `${k} +${v}`)

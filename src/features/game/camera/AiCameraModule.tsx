@@ -15,7 +15,7 @@ import { useGameStore } from '../state/useGameStore';
 import {
   resolveProductionPoseAssets,
   type ProductionPoseAssetConfig,
-} from '../v7/motion/production-pose-assets';
+} from '../adventure/motion/production-pose-assets';
 
 export type CameraRuntimePhase =
   | 'IDLE'

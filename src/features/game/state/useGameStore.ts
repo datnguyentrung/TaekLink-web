@@ -4,20 +4,26 @@ import { formationStep, isStarterDeck, isTutorialFormation, newTutorialCheckpoin
 import type {
   ChapterDefinition,
   RunContext,
-} from '../v7/contracts/v7.types';
+} from '../adventure/contracts/adventure.types';
 import {
-  isV7ApiError,
-  v7GameApi,
-  type V7GameApiClient,
-  type V7UltimateCastEventDto,
-} from '../v7/api/v7-game.api';
+  isApiError,
+  adventureGameApi,
+  type GameApiClient,
+  type GameBootstrapResponse,
+  type GameInventoryItemDto,
+  type GameRewardLedgerEntryDto,
+  type OfferSelectionDto,
+  type PregeneratedOfferDto,
+  type TutorialFlags,
+  type UltimateCastEventDto,
+} from '../adventure/api/game-run.api';
 import {
   createIdempotencyKey,
-  getOrCreateV7DeviceId,
+  getOrCreateDeviceId,
   parseLeaseConflictError,
-  v7MissionApi,
-  type V7MissionApiClient,
-} from '../v7/api/v7-mission.api';
+  adventureMissionApi,
+  type MissionApiClient,
+} from '../adventure/api/game-mission.api';
 import type {
   ActiveForm,
   AttemptLeaseConflictError,
@@ -44,18 +50,17 @@ import type {
   StartQuizSessionRequest,
   SubmitQuizSessionRequest,
   SubmitQuizSessionResponse,
-} from '../v7/contracts/v7-mission.contracts';
+} from '../adventure/contracts/mission.contracts';
 import {
-  LocalV7CacheRepository,
-  RemoteV7ProgressRepository,
+  LocalCacheRepository,
+  RemoteProgressRepository,
   createInitialProgress,
-  mapOfferDtoToUpgradeOffer,
   mapProgressDtoToPlayerProgress,
   mapRunDtoToRunContext,
-  type PlayerV7Progress,
-} from '../v7/persistence/progress-repository';
-import { cloneRunBuild } from '../v7/catalog/skills';
-import { prefersReducedMotion } from '../v7/runtime/lifecycle';
+  type PlayerProgress,
+} from '../adventure/persistence/progress-repository';
+import { applyUpgradeChoice, cloneRunBuild, generateUpgradeOffer } from '../adventure/catalog/skills';
+import { prefersReducedMotion } from '../adventure/runtime/lifecycle';
 import type {
   AxisKey,
   AxisScoreDto,
@@ -99,31 +104,31 @@ export type GameScreenId =
   | 'U39_ACHIEVEMENTS' | 'U40_LEADERBOARD' | 'U41_TOWER' | 'U42_WEEKLY'
   | 'U43_SETTINGS' | 'U44_PLAYTIME_LIMIT' | 'U45_INBOX' | 'U46_PARENT_DASHBOARD'
   | 'U47_REPORTS' | 'U48_ADMIN'
-  | 'V7_CLIMBING' | 'V7_BOSS_GATE' | 'V7_BOSS_ARENA' | 'V7_COLLECTION'
-  | 'V7_COACH_ATTENDANCE';
+  | '_CLIMBING' | '_BOSS_GATE' | '_BOSS_ARENA' | '_COLLECTION'
+  | '_COACH_ATTENDANCE';
 
-export const V7_SKINS = [
+export const _SKINS = [
   { id: 'tbot_classic', name: 'TBot Võ Đường', desc: 'Trang phục võ sinh tiêu chuẩn (Mặc định)', costG: 0, badge: 'Mặc định', filter: 'none' },
   { id: 'tbot_gold', name: 'TBot Kim Đai', desc: 'Phiên bản ánh kim kỷ niệm (Chỉ ngoại hình)', costG: 120, badge: 'Kim Đai', filter: 'sepia(0.6) saturate(1.8) brightness(1.08)' },
   { id: 'tbot_shadow', name: 'TBot Ảnh Vệ', desc: 'Phiên bản tím huyền bí (Chỉ ngoại hình)', costG: 180, badge: 'Ảnh Vệ', filter: 'hue-rotate(220deg) saturate(1.3)' },
 ] as const;
 
-const v7CacheRepo = new LocalV7CacheRepository();
-let v7RemoteRepo = new RemoteV7ProgressRepository(v7GameApi, v7CacheRepo);
-let v7MissionClient: V7MissionApiClient = v7MissionApi;
+const adventureCacheRepo = new LocalCacheRepository();
+let adventureRemoteRepo = new RemoteProgressRepository(adventureGameApi, adventureCacheRepo);
+let adventureMissionClient: MissionApiClient = adventureMissionApi;
 
-export function setV7ApiClientForTesting(api: V7GameApiClient, cache?: LocalV7CacheRepository): void {
-  v7RemoteRepo = new RemoteV7ProgressRepository(api, cache ?? v7CacheRepo);
+export function setApiClientForTesting(api: GameApiClient, cache?: LocalCacheRepository): void {
+  adventureRemoteRepo = new RemoteProgressRepository(api, cache ?? adventureCacheRepo);
 }
 
-export function setV7MissionApiClientForTesting(api: V7MissionApiClient): void {
-  v7MissionClient = api;
+export function setMissionApiClientForTesting(api: MissionApiClient): void {
+  adventureMissionClient = api;
 }
 
-export interface V7BossAttemptTelemetry {
+export interface BossAttemptTelemetry {
   clockSec: number;
   damageDone: number;
-  ultimateCasts?: V7UltimateCastEventDto[];
+  ultimateCasts?: UltimateCastEventDto[];
 }
 
 interface PendingCheckpointBatch {
@@ -134,7 +139,24 @@ interface PendingCheckpointBatch {
 }
 
 let pendingCheckpointBatch: PendingCheckpointBatch | null = null;
-const CHECKPOINT_DEBOUNCE_MS = 350;
+
+function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 function getTenantAndPlayer(profile: GameProfileDto): { tenantId: string; playerId: string } {
   const auth = useAuthStore.getState();
@@ -328,18 +350,23 @@ export interface GameStoreState {
   claimInboxItem: (id: string) => void;
   claimFragmentAchievement: (id: string) => void;
 
-  // V7 Tower Climbing & Boss Arena State
-  v7Progress: PlayerV7Progress;
-  v7SelectedChapterId: ChapterDefinition['id'];
-  v7ActiveSkinId: string;
-  v7OwnedSkinIds: string[];
-  v7ClimbTutorialReplay: boolean;
-  v7BossPracticeReplay: boolean;
-  v7Hydrated: boolean;
-  v7Syncing: boolean;
-  v7SyncNotice: string | null;
-  v7PendingRecoveryCount: number;
-  v7VictoryInfo: {
+  //  Tower Climbing & Boss Arena State
+  adventureProgress: PlayerProgress;
+  adventureSelectedChapterId: ChapterDefinition['id'];
+  adventureActiveSkinId: string;
+  adventureOwnedSkinIds: string[];
+  adventureClimbTutorialReplay: boolean;
+  adventureBossPracticeReplay: boolean;
+  adventureHydrated: boolean;
+  adventureBootstrapLoaded: boolean;
+  adventureInventory: GameInventoryItemDto[];
+  adventureLedger: GameRewardLedgerEntryDto[];
+  adventureSyncing: boolean;
+  adventurePregeneratedOffers: PregeneratedOfferDto[];
+  adventurePendingTutorialFlags: Partial<TutorialFlags> | null;
+  adventureSyncNotice: string | null;
+  adventurePendingRecoveryCount: number;
+  adventureVictoryInfo: {
     chapterId: ChapterDefinition['id'];
     nextChapterId: ChapterDefinition['id'] | null;
     coins: number;
@@ -348,43 +375,46 @@ export interface GameStoreState {
     newLevel?: number;
   } | null;
 
-  // V7 Actions
-  v7HydrateProgress: () => Promise<void>;
-  v7RetryPendingSync: () => Promise<void>;
-  v7DismissSyncNotice: () => void;
-  v7SelectChapter: (chapterId: ChapterDefinition['id']) => void;
-  v7StartOrContinueRun: (chapterId?: ChapterDefinition['id'], forceNew?: boolean) => Promise<void>;
-  v7CompleteClimbTutorial: () => Promise<void>;
-  v7ReplayClimbTutorial: () => void;
-  v7RecordClimbCoins: (newlyVisitedPlatformIds: string[], lastSafePos: { x: number; y: number; height: number; platformId: string }) => void;
-  v7FlushCheckpoint: () => Promise<void>;
-  v7TriggerClimbSeal: (sealId: string) => Promise<void>;
-  v7SelectUpgradeOption: (selectedId: string) => Promise<void>;
-  v7EnterBossGate: () => Promise<void>;
-  v7EquipUltimate: (ultimateId: string) => Promise<void>;
-  v7StartBossAttempt: (options?: { practice?: boolean }) => Promise<void>;
-  v7CompleteBossPractice: () => Promise<void>;
-  v7ReplayBossPractice: () => void;
-  v7TriggerBossLoot: (threshold: number) => Promise<void>;
-  v7ResolveBossDefeat: (telemetry?: V7BossAttemptTelemetry) => Promise<void>;
-  v7ResolveBossVictory: (telemetry?: V7BossAttemptTelemetry) => Promise<void>;
-  v7AbandonRunToLobby: () => Promise<void>;
-  v7EquipSkin: (skinId: string) => Promise<void>;
-  v7UnlockSkin: (skinId: string) => Promise<boolean>;
+  //  Actions
+  adventureHydrateProgress: () => Promise<void>;
+  adventureFetchBootstrap: (visualId?: 'P01' | 'P02') => Promise<GameBootstrapResponse | null>;
+  adventureFetchInventory: (itemType?: 'CARD' | 'HERO' | 'EQUIPMENT') => Promise<GameInventoryItemDto[]>;
+  adventureFetchLedger: (entryType?: 'WALLET_TX' | 'REWARD_CLAIM') => Promise<GameRewardLedgerEntryDto[]>;
+  adventureRetryPendingSync: () => Promise<void>;
+  adventureDismissSyncNotice: () => void;
+  adventureSelectChapter: (chapterId: ChapterDefinition['id']) => void;
+  adventureStartOrContinueRun: (chapterId?: ChapterDefinition['id'], forceNew?: boolean) => Promise<void>;
+  adventureCompleteClimbTutorial: () => Promise<void>;
+  adventureReplayClimbTutorial: () => void;
+  adventureRecordClimbCoins: (newlyVisitedPlatformIds: string[], lastSafePos: { x: number; y: number; height: number; platformId: string }) => void;
+  adventureFlushCheckpoint: () => Promise<void>;
+  adventureTriggerClimbSeal: (sealId: string) => Promise<void>;
+  adventureSelectUpgradeOption: (selectedId: string) => Promise<void>;
+  adventureEnterBossGate: () => Promise<void>;
+  adventureEquipUltimate: (ultimateId: string) => Promise<void>;
+  adventureStartBossAttempt: (options?: { practice?: boolean }) => Promise<void>;
+  adventureCompleteBossPractice: () => Promise<void>;
+  adventureReplayBossPractice: () => void;
+  adventureTriggerBossLoot: (threshold: number) => Promise<void>;
+  adventureResolveBossDefeat: (telemetry?: BossAttemptTelemetry) => Promise<void>;
+  adventureResolveBossVictory: (telemetry?: BossAttemptTelemetry) => Promise<void>;
+  adventureAbandonRunToLobby: () => Promise<void>;
+  adventureEquipSkin: (skinId: string) => Promise<void>;
+  adventureUnlockSkin: (skinId: string) => Promise<boolean>;
 
-  // V7 Phase 5 Mission, Quiz, Stats & Attendance State (Backend Single Source of Truth)
-  v7DailyMissions: GetDailyMissionsResponse | null;
-  v7ActiveAttempt: { attempt: MissionAttempt; challengeConfig: ChallengeConfig } | null;
-  v7LastMissionResult: FinishMissionAttemptResponse | null;
-  v7QuizSession: QuizSession | null;
-  v7QuizResult: SubmitQuizSessionResponse | null;
-  v7CharacterStats: CharacterStatGrowth | null;
-  v7ActiveForm: ActiveForm | null;
-  v7RecentClaims: RewardClaim[];
-  v7MissionLoading: boolean;
-  v7MissionError: string | null;
-  v7LeaseConflict: AttemptLeaseConflictError | null;
-  v7AttendanceHistory: Array<{
+  //  Phase 5 Mission, Quiz, Stats & Attendance State (Backend Single Source of Truth)
+  adventureDailyMissions: GetDailyMissionsResponse | null;
+  adventureActiveAttempt: { attempt: MissionAttempt; challengeConfig: ChallengeConfig } | null;
+  adventureLastMissionResult: FinishMissionAttemptResponse | null;
+  adventureQuizSession: QuizSession | null;
+  adventureQuizResult: SubmitQuizSessionResponse | null;
+  adventureCharacterStats: CharacterStatGrowth | null;
+  adventureActiveForm: ActiveForm | null;
+  adventureRecentClaims: RewardClaim[];
+  adventureMissionLoading: boolean;
+  adventureMissionError: string | null;
+  adventureLeaseConflict: AttemptLeaseConflictError | null;
+  adventureAttendanceHistory: Array<{
     studentId: string;
     classSessionId: string;
     note?: string;
@@ -392,40 +422,40 @@ export interface GameStoreState {
     confirmedAt: string;
   }>;
 
-  // V7 Phase 5 Mission, Quiz, Stats & Attendance Actions
-  v7FetchDailyMissions: () => Promise<GetDailyMissionsResponse | null>;
-  v7SwapDailySlot: (slotId: string) => Promise<boolean>;
-  v7RecoverActiveAttempt: () => Promise<GetActiveAttemptResponse | null>;
-  v7StartMissionAttempt: (
+  //  Phase 5 Mission, Quiz, Stats & Attendance Actions
+  adventureFetchDailyMissions: () => Promise<GetDailyMissionsResponse | null>;
+  adventureSwapDailySlot: (slotId: string) => Promise<boolean>;
+  adventureRecoverActiveAttempt: () => Promise<GetActiveAttemptResponse | null>;
+  adventureStartMissionAttempt: (
     slotId: string,
     entitlementIndex: EntitlementIndex,
     difficulty: MissionDifficulty
   ) => Promise<StartMissionAttemptResponse | null>;
-  v7HeartbeatMissionAttempt: (
+  adventureHeartbeatMissionAttempt: (
     attemptId: string,
     payload: HeartbeatMissionAttemptRequest
   ) => Promise<HeartbeatMissionAttemptResponse>;
-  v7FinishMissionAttempt: (
+  adventureFinishMissionAttempt: (
     attemptId: string,
     payload: FinishMissionAttemptRequest
   ) => Promise<FinishMissionAttemptResponse | null>;
-  v7RetryMissionAttempt: (
+  adventureRetryMissionAttempt: (
     attemptId: string,
     payload: RetryMissionAttemptRequest
   ) => Promise<RetryMissionAttemptResponse>;
-  v7CancelMissionAttempt: (
+  adventureCancelMissionAttempt: (
     attemptId: string,
     payload: CancelMissionAttemptRequest
   ) => Promise<void>;
-  v7ExpireMissionAttempt: (attemptId: string, clientElapsedMs?: number) => Promise<void>;
-  v7StartQuizSession: (req: StartQuizSessionRequest) => Promise<QuizSession | null>;
-  v7SubmitQuizSession: (
+  adventureExpireMissionAttempt: (attemptId: string, clientElapsedMs?: number) => Promise<void>;
+  adventureStartQuizSession: (req: StartQuizSessionRequest) => Promise<QuizSession | null>;
+  adventureSubmitQuizSession: (
     sessionId: string,
     req: SubmitQuizSessionRequest
   ) => Promise<SubmitQuizSessionResponse | null>;
-  v7FetchCharacterStats: () => Promise<GetCharacterStatsAndFormResponse | null>;
-  v7ConfirmAttendance: (req: ConfirmAttendanceRequest) => Promise<ConfirmAttendanceResponse | null>;
-  v7ClearLeaseConflict: () => void;
+  adventureFetchCharacterStats: () => Promise<GetCharacterStatsAndFormResponse | null>;
+  adventureConfirmAttendance: (req: ConfirmAttendanceRequest) => Promise<ConfirmAttendanceResponse | null>;
+  adventureClearLeaseConflict: () => void;
 
   // Battle & Training Lab
   startLabBattle: (labId: 'LAB-SHIELD' | 'LAB-HEAL' | 'LAB-BUFF' | 'LAB-TAUNT' | 'LAB-INTENT' | 'LAB-UPGRADE') => boolean;
@@ -545,26 +575,26 @@ function buildInitialState(persisted: Record<string, unknown>) {
   }
 
   const { tenantId, playerId } = getTenantAndPlayer(profile);
-  const v7Progress =
-    v7CacheRepo.loadCachedProgress(tenantId, playerId) ?? createInitialProgress(tenantId, playerId);
-  const uiPrefs = v7CacheRepo.loadUiPreferences(tenantId, playerId);
-  const preferredChapter = (uiPrefs.selectedChapterId ?? persisted.v7SelectedChapterId) as
+  const adventureProgress =
+    adventureCacheRepo.loadCachedProgress(tenantId, playerId) ?? createInitialProgress(tenantId, playerId);
+  const uiPrefs = adventureCacheRepo.loadUiPreferences(tenantId, playerId);
+  const preferredChapter = (uiPrefs.selectedChapterId ?? persisted.adventureSelectedChapterId) as
     | ChapterDefinition['id']
     | undefined;
-  const v7SelectedChapterId =
-    preferredChapter && v7Progress.unlockedChapterIds.includes(preferredChapter)
+  const adventureSelectedChapterId =
+    preferredChapter && adventureProgress.unlockedChapterIds.includes(preferredChapter)
       ? preferredChapter
-      : v7Progress.unlockedChapterIds[v7Progress.unlockedChapterIds.length - 1] ?? 'ch1_dojo';
+      : adventureProgress.unlockedChapterIds[adventureProgress.unlockedChapterIds.length - 1] ?? 'ch1_dojo';
 
   let initialScreen: GameScreenId = 'U04_HUB';
   if (
-    persisted.screen === 'V7_CLIMBING' ||
-    persisted.screen === 'V7_BOSS_GATE' ||
-    persisted.screen === 'V7_BOSS_ARENA'
+    persisted.screen === '_CLIMBING' ||
+    persisted.screen === '_BOSS_GATE' ||
+    persisted.screen === '_BOSS_ARENA'
   ) {
-    initialScreen = v7Progress.activeRun ? (persisted.screen as GameScreenId) : 'U04_HUB';
-  } else if (persisted.screen === 'V7_COLLECTION') {
-    initialScreen = 'V7_COLLECTION';
+    initialScreen = adventureProgress.activeRun ? (persisted.screen as GameScreenId) : 'U04_HUB';
+  } else if (persisted.screen === '_COLLECTION') {
+    initialScreen = '_COLLECTION';
   }
 
   return {
@@ -613,11 +643,11 @@ function buildInitialState(persisted: Record<string, unknown>) {
     settledBattleId: (persisted.settledBattleId as string | null) ?? receipt?.battleId ?? null,
     activeBattleTarget: (persisted.activeBattleTarget as string | null) ?? null,
     initialScreen,
-    v7Progress,
-    v7SelectedChapterId,
-    v7ActiveSkinId: (persisted.v7ActiveSkinId as string) || 'tbot_classic',
-    v7OwnedSkinIds: Array.isArray(persisted.v7OwnedSkinIds) && persisted.v7OwnedSkinIds.length > 0
-      ? (persisted.v7OwnedSkinIds as string[])
+    adventureProgress,
+    adventureSelectedChapterId,
+    adventureActiveSkinId: (persisted.adventureActiveSkinId as string) || 'tbot_classic',
+    adventureOwnedSkinIds: Array.isArray(persisted.adventureOwnedSkinIds) && persisted.adventureOwnedSkinIds.length > 0
+      ? (persisted.adventureOwnedSkinIds as string[])
       : ['tbot_classic'],
   };
 }
@@ -726,55 +756,106 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     inlineError: null,
     lastRewardBanner: null,
 
-    v7Progress: init.v7Progress,
-    v7SelectedChapterId: init.v7SelectedChapterId,
-    v7ActiveSkinId: init.v7Progress.activeSkinId || init.v7ActiveSkinId,
-    v7OwnedSkinIds: init.v7Progress.ownedSkinIds.length > 0 ? init.v7Progress.ownedSkinIds : init.v7OwnedSkinIds,
-    v7ClimbTutorialReplay: false,
-    v7BossPracticeReplay: false,
-    v7Hydrated: false,
-    v7Syncing: false,
-    v7SyncNotice: null,
-    v7PendingRecoveryCount: 0,
-    v7VictoryInfo: null,
+    adventureProgress: init.adventureProgress,
+    adventureSelectedChapterId: init.adventureSelectedChapterId,
+    adventureActiveSkinId: init.adventureProgress.activeSkinId || init.adventureActiveSkinId,
+    adventureOwnedSkinIds: init.adventureProgress.ownedSkinIds.length > 0 ? init.adventureProgress.ownedSkinIds : init.adventureOwnedSkinIds,
+    adventureClimbTutorialReplay: false,
+    adventureBossPracticeReplay: false,
+    adventureHydrated: false,
+    adventureBootstrapLoaded: false,
+    adventureInventory: [],
+    adventureLedger: [],
+    adventureSyncing: false,
+    adventurePregeneratedOffers: [],
+    adventurePendingTutorialFlags: null,
+    adventureSyncNotice: null,
+    adventurePendingRecoveryCount: 0,
+    adventureVictoryInfo: null,
 
-    v7DailyMissions: null,
-    v7ActiveAttempt: null,
-    v7LastMissionResult: null,
-    v7QuizSession: null,
-    v7QuizResult: null,
-    v7CharacterStats: null,
-    v7ActiveForm: null,
-    v7RecentClaims: [],
-    v7MissionLoading: false,
-    v7MissionError: null,
-    v7LeaseConflict: null,
-    v7AttendanceHistory: [],
+    adventureDailyMissions: null,
+    adventureActiveAttempt: null,
+    adventureLastMissionResult: null,
+    adventureQuizSession: null,
+    adventureQuizResult: null,
+    adventureCharacterStats: null,
+    adventureActiveForm: null,
+    adventureRecentClaims: [],
+    adventureMissionLoading: false,
+    adventureMissionError: null,
+    adventureLeaseConflict: null,
+    adventureAttendanceHistory: [],
 
-    v7DismissSyncNotice: () => set({ v7SyncNotice: null }),
+    adventureDismissSyncNotice: () => set({ adventureSyncNotice: null }),
 
-    v7HydrateProgress: async () => {
+    adventureFetchBootstrap: async (visualId) => {
+      if (!adventureRemoteRepo.api.getBootstrap) return null;
+      try {
+        const res = await adventureRemoteRepo.api.getBootstrap(visualId);
+        set((prev) => ({
+          adventureBootstrapLoaded: true,
+          stamina: typeof res.stamina === 'number' ? res.stamina : prev.stamina,
+          wallet: {
+            ...prev.wallet,
+            goldG: res.wallet?.goldG ?? prev.wallet.goldG,
+            attendanceJ: res.wallet?.attendanceJ ?? prev.wallet.attendanceJ,
+            cardFragments: res.wallet?.cardFragments ?? prev.wallet.cardFragments,
+          },
+          policy: res.parentPolicy
+            ? { ...prev.policy, ...(res.parentPolicy as Partial<ParentPolicyDto>) }
+            : prev.policy,
+        }));
+        return res;
+      } catch {
+        return null;
+      }
+    },
+
+    adventureFetchInventory: async (itemType) => {
+      if (!adventureRemoteRepo.api.getInventory) return [];
+      try {
+        const items = await adventureRemoteRepo.api.getInventory(itemType);
+        set({ adventureInventory: items });
+        return items;
+      } catch {
+        return get().adventureInventory;
+      }
+    },
+
+    adventureFetchLedger: async (entryType) => {
+      if (!adventureRemoteRepo.api.getLedger) return [];
+      try {
+        const entries = await adventureRemoteRepo.api.getLedger(entryType);
+        set({ adventureLedger: entries });
+        return entries;
+      } catch {
+        return get().adventureLedger;
+      }
+    },
+
+    adventureHydrateProgress: async () => {
       const s = get();
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
-      set({ v7Syncing: true });
+      set({ adventureSyncing: true });
       try {
-        const flushRes = await v7RemoteRepo.flushPendingRecoveryOps(tenantId, playerId);
-        const { progress } = await v7RemoteRepo.hydrateProgress();
+        const flushRes = await adventureRemoteRepo.flushPendingRecoveryOps(tenantId, playerId);
+        const { dto, progress } = await adventureRemoteRepo.hydrateProgress();
         set((prev) => {
-          const nextSelected = progress.unlockedChapterIds.includes(prev.v7SelectedChapterId)
-            ? prev.v7SelectedChapterId
+          const nextSelected = progress.unlockedChapterIds.includes(prev.adventureSelectedChapterId)
+            ? prev.adventureSelectedChapterId
             : progress.unlockedChapterIds[progress.unlockedChapterIds.length - 1] ?? 'ch1_dojo';
           return {
-            v7Progress: progress,
-            v7SelectedChapterId: nextSelected,
-            v7ActiveSkinId: progress.activeSkinId,
-            v7OwnedSkinIds: progress.ownedSkinIds,
-            v7Hydrated: true,
-            v7Syncing: false,
-            v7PendingRecoveryCount: flushRes.remainingCount,
-            v7SyncNotice: flushRes.conflictDetected
+            adventureProgress: progress,
+            adventurePregeneratedOffers: dto.activeRun?.pregeneratedOffers ?? [],
+            adventureSelectedChapterId: nextSelected,
+            adventureActiveSkinId: progress.activeSkinId,
+            adventureOwnedSkinIds: progress.ownedSkinIds,
+            adventureHydrated: true,
+            adventureSyncing: false,
+            adventurePendingRecoveryCount: flushRes.remainingCount,
+            adventureSyncNotice: flushRes.conflictDetected
               ? 'Tiến trình đã được đồng bộ lại từ máy chủ.'
-              : prev.v7SyncNotice,
+              : prev.adventureSyncNotice,
             wallet: { ...prev.wallet, goldG: progress.coins },
             profile: {
               ...prev.profile,
@@ -784,109 +865,121 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           };
         });
       } catch (err) {
-        const pendingCount = v7RemoteRepo.cache.listRecoveryOps(tenantId, playerId).length;
-        const notice = isV7ApiError(err) && err.code === 'CATALOG_VERSION_MISMATCH'
+        const pendingCount = adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length;
+        const notice = isApiError(err) && err.code === 'CATALOG_VERSION_MISMATCH'
           ? 'Phiên bản dữ liệu trò chơi đã thay đổi. Vui lòng tải lại trang.'
-          : 'Không thể kết nối máy chủ V7 — đang hiển thị dữ liệu lưu tạm.';
+          : 'Không thể kết nối máy chủ  — đang hiển thị dữ liệu lưu tạm.';
         set({
-          v7Syncing: false,
-          v7PendingRecoveryCount: pendingCount,
-          v7SyncNotice: notice,
+          adventureSyncing: false,
+          adventurePendingRecoveryCount: pendingCount,
+          adventureSyncNotice: notice,
         });
       }
     },
 
-    v7RetryPendingSync: async () => {
-      await get().v7HydrateProgress();
+    adventureRetryPendingSync: async () => {
+      await get().adventureHydrateProgress();
     },
 
-    v7SelectChapter: (chapterId) =>
+    adventureSelectChapter: (chapterId) =>
       set((s) => {
-        if (!s.v7Progress.unlockedChapterIds.includes(chapterId)) return s;
+        if (!s.adventureProgress.unlockedChapterIds.includes(chapterId)) return s;
         const { tenantId, playerId } = getTenantAndPlayer(s.profile);
-        v7RemoteRepo.cache.saveUiPreferences(tenantId, playerId, { selectedChapterId: chapterId });
-        return { v7SelectedChapterId: chapterId };
+        adventureRemoteRepo.cache.saveUiPreferences(tenantId, playerId, { selectedChapterId: chapterId });
+        return { adventureSelectedChapterId: chapterId };
       }),
 
-    v7StartOrContinueRun: async (chapterId, forceNew = false) => {
+    adventureStartOrContinueRun: async (chapterId, forceNew = false) => {
       const s = get();
-      const targetChapter = chapterId ?? s.v7SelectedChapterId;
-      const existing = s.v7Progress.activeRun;
+      const targetChapter = chapterId ?? s.adventureSelectedChapterId;
+      const existing = s.adventureProgress.activeRun;
       if (!forceNew && existing && existing.chapterId === targetChapter) {
         const nextScene =
           existing.scene === 'BOSS_GATE' || existing.scene === 'ULTIMATE_EQUIP'
-            ? 'V7_BOSS_GATE'
+            ? '_BOSS_GATE'
             : existing.scene === 'BOSS_COMBAT' || existing.scene === 'BOSS_PRACTICE' || existing.scene === 'BOSS_UPGRADE_SELECT'
-              ? 'V7_BOSS_ARENA'
-              : 'V7_CLIMBING';
-        set({ v7SelectedChapterId: targetChapter, v7VictoryInfo: null, screen: nextScene, navHistory: [] });
+              ? '_BOSS_ARENA'
+              : '_CLIMBING';
+        set({ adventureSelectedChapterId: targetChapter, adventureVictoryInfo: null, screen: nextScene, navHistory: [] });
         return;
       }
 
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
-      if (v7RemoteRepo.cache.listRecoveryOps(tenantId, playerId).length > 0) {
-        await get().v7HydrateProgress();
+      if (adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length > 0) {
+        await get().adventureHydrateProgress();
       }
 
-      set({ v7Syncing: true, inlineError: null });
+      set({ adventureSyncing: true, inlineError: null });
       try {
-        const serverRunDto = await v7RemoteRepo.startRun(targetChapter);
+        const serverRunDto = await adventureRemoteRepo.startRun(targetChapter);
         set((prev) => {
           const serverRun = mapRunDtoToRunContext(serverRunDto, {
-            tenantId: prev.v7Progress.tenantId,
-            playerId: prev.v7Progress.playerId,
-            equippedUltimateId: prev.v7Progress.equippedUltimateId,
-            ownedUltimateIds: prev.v7Progress.ownedUltimateIds,
-            tutorialFlags: prev.v7Progress.tutorialFlags,
+            tenantId: prev.adventureProgress.tenantId,
+            playerId: prev.adventureProgress.playerId,
+            equippedUltimateId: prev.adventureProgress.equippedUltimateId,
+            ownedUltimateIds: prev.adventureProgress.ownedUltimateIds,
+            tutorialFlags: prev.adventureProgress.tutorialFlags,
           });
-          const nextProgress: PlayerV7Progress = {
-            ...prev.v7Progress,
+          const nextProgress: PlayerProgress = {
+            ...prev.adventureProgress,
             revision: serverRun.revision,
             activeRun: serverRun,
             updatedAt: serverRun.updatedAt,
           };
-          v7RemoteRepo.cache.cacheProgress(nextProgress);
+          adventureRemoteRepo.cache.cacheProgress(nextProgress);
           return {
-            v7Progress: nextProgress,
-            v7SelectedChapterId: targetChapter,
-            v7ClimbTutorialReplay: false,
-            v7BossPracticeReplay: false,
-            v7VictoryInfo: null,
-            v7Syncing: false,
-            screen: 'V7_CLIMBING',
+            adventureProgress: nextProgress,
+            adventurePregeneratedOffers: serverRunDto.pregeneratedOffers ?? [],
+            adventureSelectedChapterId: targetChapter,
+            adventureClimbTutorialReplay: false,
+            adventureBossPracticeReplay: false,
+            adventureVictoryInfo: null,
+            adventureSyncing: false,
+            screen: '_CLIMBING',
             navHistory: [],
           };
         });
       } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          set({ v7SyncNotice: 'Tiến trình đã thay đổi trên thiết bị khác — đang đồng bộ lại.' });
-          await get().v7HydrateProgress();
+        set({ adventureSyncing: false });
+        if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
+          set({ adventureSyncNotice: 'Tiến trình đã thay đổi trên thiết bị khác — đang đồng bộ lại.' });
+          await get().adventureHydrateProgress();
         } else {
-          set({ inlineError: isV7ApiError(err) ? err.detail : 'Không thể bắt đầu lượt leo tháp.' });
+          set({ inlineError: isApiError(err) ? err.detail : 'Không thể bắt đầu lượt leo tháp.' });
         }
       }
     },
 
-    v7CompleteClimbTutorial: async () => {
-      set({ v7ClimbTutorialReplay: false });
-      try {
-        const updated = await v7RemoteRepo.patchTutorialFlags({ climbDone: true });
-        set({ v7Progress: updated });
-      } catch (err) {
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          await get().v7HydrateProgress();
-        }
-      }
+    adventureCompleteClimbTutorial: async () => {
+      set((prev) => {
+        const nextTutorialFlags = { ...prev.adventureProgress.tutorialFlags, climbDone: true };
+        const nextRun = prev.adventureProgress.activeRun
+          ? { ...prev.adventureProgress.activeRun, tutorialFlags: nextTutorialFlags }
+          : null;
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          tutorialFlags: nextTutorialFlags,
+          activeRun: nextRun,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return {
+          adventureClimbTutorialReplay: false,
+          adventureProgress: nextProgress,
+          adventurePendingTutorialFlags: {
+            ...(prev.adventurePendingTutorialFlags ?? {}),
+            climbDone: true,
+          },
+        };
+      });
     },
 
-    v7ReplayClimbTutorial: () => {
-      set({ v7ClimbTutorialReplay: true, screen: 'V7_CLIMBING' });
+    adventureReplayClimbTutorial: () => {
+      set({ adventureClimbTutorialReplay: true, screen: '_CLIMBING' });
     },
 
-    v7RecordClimbCoins: (newlyVisitedPlatformIds, lastSafePos) => {
+    adventureRecordClimbCoins: (newlyVisitedPlatformIds, lastSafePos) => {
       const s = get();
-      const run = s.v7Progress.activeRun;
+      const run = s.adventureProgress.activeRun;
       if (!run) return;
 
       if (!pendingCheckpointBatch || pendingCheckpointBatch.runId !== run.runId) {
@@ -906,15 +999,40 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         pendingCheckpointBatch.lastSafePos = lastSafePos;
       }
 
-      if (pendingCheckpointBatch.timer) {
-        clearTimeout(pendingCheckpointBatch.timer);
-      }
-      pendingCheckpointBatch.timer = setTimeout(() => {
-        void get().v7FlushCheckpoint();
-      }, CHECKPOINT_DEBOUNCE_MS);
+      set((prev) => {
+        const curRun = prev.adventureProgress.activeRun;
+        if (!curRun || curRun.runId !== run.runId) return {};
+        const existingSet = new Set(curRun.checkpoint.claimedPlatformIds);
+        const mergedPlatformIds = [...curRun.checkpoint.claimedPlatformIds];
+        for (const pid of newlyVisitedPlatformIds) {
+          if (!existingSet.has(pid)) {
+            existingSet.add(pid);
+            mergedPlatformIds.push(pid);
+          }
+        }
+        const nextRun: RunContext = {
+          ...curRun,
+          checkpoint: {
+            ...curRun.checkpoint,
+            claimedPlatformIds: mergedPlatformIds,
+            lastSafePlatformId: lastSafePos.platformId,
+            playerX: lastSafePos.x,
+            playerY: lastSafePos.y,
+            bestHeight: Math.max(curRun.checkpoint.bestHeight, lastSafePos.height),
+          },
+          updatedAt: new Date().toISOString(),
+        };
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          activeRun: nextRun,
+          updatedAt: nextRun.updatedAt,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return { adventureProgress: nextProgress };
+      });
     },
 
-    v7FlushCheckpoint: async () => {
+    adventureFlushCheckpoint: async () => {
       const batch = pendingCheckpointBatch;
       if (!batch) return;
       if (batch.timer) {
@@ -923,13 +1041,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       pendingCheckpointBatch = null;
 
       const s = get();
-      const run = s.v7Progress.activeRun;
+      const run = s.adventureProgress.activeRun;
       if (!run || run.runId !== batch.runId) return;
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
       const platformIds = Array.from(batch.platformIds);
 
       try {
-        const res = await v7RemoteRepo.checkpointRun(tenantId, playerId, run.runId, {
+        const res = await adventureRemoteRepo.checkpointRun(tenantId, playerId, run.runId, {
           expectedRevision: run.revision,
           platformIds,
           lastSafeX: batch.lastSafePos.x,
@@ -945,314 +1063,359 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         });
         set((prev) => {
           const mappedRun = mapRunDtoToRunContext(res.run, {
-            tenantId: prev.v7Progress.tenantId,
-            playerId: prev.v7Progress.playerId,
-            equippedUltimateId: prev.v7Progress.equippedUltimateId,
-            ownedUltimateIds: prev.v7Progress.ownedUltimateIds,
-            tutorialFlags: prev.v7Progress.tutorialFlags,
-            existingRun: prev.v7Progress.activeRun,
+            tenantId: prev.adventureProgress.tenantId,
+            playerId: prev.adventureProgress.playerId,
+            equippedUltimateId: prev.adventureProgress.equippedUltimateId,
+            ownedUltimateIds: prev.adventureProgress.ownedUltimateIds,
+            tutorialFlags: prev.adventureProgress.tutorialFlags,
+            existingRun: prev.adventureProgress.activeRun,
           });
-          const nextProgress: PlayerV7Progress = {
-            ...prev.v7Progress,
+          const nextProgress: PlayerProgress = {
+            ...prev.adventureProgress,
             revision: mappedRun.revision,
             coins: res.totalCoins,
             activeRun: mappedRun,
             updatedAt: mappedRun.updatedAt,
           };
-          v7RemoteRepo.cache.cacheProgress(nextProgress);
+          adventureRemoteRepo.cache.cacheProgress(nextProgress);
           return {
-            v7Progress: nextProgress,
+            adventureProgress: nextProgress,
             wallet: { ...prev.wallet, goldG: res.totalCoins },
           };
         });
       } catch (err) {
-        if (isV7ApiError(err)) {
+        if (isApiError(err)) {
           if (err.code === 'REVISION_CONFLICT') {
-            set({ v7SyncNotice: 'Tiến trình đã được cập nhật từ thiết bị khác — đang đồng bộ lại.' });
-            await get().v7HydrateProgress();
+            set({ adventureSyncNotice: 'Tiến trình đã được cập nhật từ thiết bị khác — đang đồng bộ lại.' });
+            await get().adventureHydrateProgress();
           } else if (err.retryable) {
             set({
-              v7PendingRecoveryCount: v7RemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
-              v7SyncNotice: 'Mất kết nối — điểm dừng đã lưu tạm và sẽ tự đồng bộ khi có mạng.',
+              adventurePendingRecoveryCount: adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
+              adventureSyncNotice: 'Mất kết nối — điểm dừng đã lưu tạm và sẽ tự đồng bộ khi có mạng.',
             });
           }
         }
       }
     },
 
-    v7TriggerClimbSeal: async (sealId) => {
-      await get().v7FlushCheckpoint();
+    adventureTriggerClimbSeal: async (sealId) => {
       const s = get();
-      const run = s.v7Progress.activeRun;
+      const run = s.adventureProgress.activeRun;
       if (!run) return;
       if (run.checkpoint.collectedSealIds.includes(sealId)) return;
       if (run.pendingOffer && run.pendingOffer.sourceId === sealId && !run.pendingOffer.selectedId) {
         return;
       }
 
-      set({ v7Syncing: true });
-      try {
-        const offerDto = await v7RemoteRepo.createOffer(run.runId, {
-          expectedRevision: run.revision,
-          sourceType: 'climb_seal',
-          sourceId: sealId,
-        });
-        const offer = mapOfferDtoToUpgradeOffer(offerDto, run.seed);
-        set((prev) => {
-          const curRun = prev.v7Progress.activeRun;
-          if (!curRun) return { v7Syncing: false };
-          const nextRun: RunContext = {
-            ...curRun,
-            scene: 'UPGRADE_SELECT',
-            revision: offerDto.runRevision,
-            pendingOffer: offer,
-            offerHistory: [...curRun.offerHistory.filter((o) => o.offerId !== offer.offerId), offer],
-            checkpoint: {
-              ...curRun.checkpoint,
-              collectedSealIds: curRun.checkpoint.collectedSealIds.includes(sealId)
-                ? curRun.checkpoint.collectedSealIds
-                : [...curRun.checkpoint.collectedSealIds, sealId],
-            },
-          };
-          const nextProgress: PlayerV7Progress = {
-            ...prev.v7Progress,
-            revision: offerDto.runRevision,
-            activeRun: nextRun,
-          };
-          v7RemoteRepo.cache.cacheProgress(nextProgress);
-          return { v7Progress: nextProgress, v7Syncing: false };
-        });
-      } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          set({ v7SyncNotice: 'Tiến trình đã thay đổi — đang đồng bộ lại từ máy chủ.' });
-          await get().v7HydrateProgress();
-        } else {
-          set({ inlineError: isV7ApiError(err) ? err.detail : 'Không thể tạo lựa chọn kỹ năng.' });
-        }
-      }
+      const pregenerated = s.adventurePregeneratedOffers.find(
+        (o) => o.sourceType === 'climb_seal' && o.sourceId === sealId
+      );
+      const offer = pregenerated
+        ? {
+            offerId: `pregen_climb_seal_${sealId}_${run.runId}`,
+            source: 'climb_seal' as const,
+            sourceId: sealId,
+            options: pregenerated.choices,
+            seed: run.seed,
+            selectedId: null,
+          }
+        : generateUpgradeOffer({
+            offerId: `local_climb_seal_${sealId}_${run.runId}`,
+            source: 'climb_seal',
+            sourceId: sealId,
+            seed: run.seed,
+            build: run.climbingBuild,
+            sealIndex: run.checkpoint.collectedSealIds.length,
+          });
+
+      set((prev) => {
+        const curRun = prev.adventureProgress.activeRun;
+        if (!curRun) return {};
+        const nextRun: RunContext = {
+          ...curRun,
+          scene: 'UPGRADE_SELECT',
+          pendingOffer: offer,
+          offerHistory: [...curRun.offerHistory.filter((o) => o.offerId !== offer.offerId), offer],
+          checkpoint: {
+            ...curRun.checkpoint,
+            collectedSealIds: curRun.checkpoint.collectedSealIds.includes(sealId)
+              ? curRun.checkpoint.collectedSealIds
+              : [...curRun.checkpoint.collectedSealIds, sealId],
+          },
+        };
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          activeRun: nextRun,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return { adventureProgress: nextProgress };
+      });
     },
 
-    v7SelectUpgradeOption: async (selectedId) => {
+    adventureSelectUpgradeOption: async (selectedId) => {
       const s = get();
-      const run = s.v7Progress.activeRun;
+      const run = s.adventureProgress.activeRun;
       if (!run || !run.pendingOffer) return;
 
-      set({ v7Syncing: true });
-      try {
-        const serverRunDto = await v7RemoteRepo.selectOffer(
-          run.runId,
-          run.pendingOffer.offerId,
-          run.revision,
-          selectedId
-        );
-        set((prev) => {
-          const mappedRun = mapRunDtoToRunContext(serverRunDto, {
-            tenantId: prev.v7Progress.tenantId,
-            playerId: prev.v7Progress.playerId,
-            equippedUltimateId: prev.v7Progress.equippedUltimateId,
-            ownedUltimateIds: prev.v7Progress.ownedUltimateIds,
-            tutorialFlags: prev.v7Progress.tutorialFlags,
-            existingRun: prev.v7Progress.activeRun,
-          });
-          mappedRun.pendingOffer = null;
-          const nextProgress: PlayerV7Progress = {
-            ...prev.v7Progress,
-            revision: mappedRun.revision,
-            activeRun: mappedRun,
-            updatedAt: mappedRun.updatedAt,
-          };
-          v7RemoteRepo.cache.cacheProgress(nextProgress);
-          return { v7Progress: nextProgress, v7Syncing: false };
-        });
-      } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err) && (err.code === 'REVISION_CONFLICT' || err.code === 'OFFER_ALREADY_SELECTED')) {
-          set({ v7SyncNotice: 'Lựa chọn đã được đồng bộ lại từ máy chủ.' });
-          await get().v7HydrateProgress();
-        } else {
-          set({ inlineError: isV7ApiError(err) ? err.detail : 'Không thể áp dụng nâng cấp.' });
-        }
-      }
+      const isBossLoot = run.pendingOffer.source === 'boss_loot';
+      const targetBuild = isBossLoot ? run.activeBuild : run.climbingBuild;
+      const { build: updatedBuild, offer: resolvedOffer } = applyUpgradeChoice(
+        targetBuild,
+        run.pendingOffer,
+        selectedId
+      );
+
+      set((prev) => {
+        const curRun = prev.adventureProgress.activeRun;
+        if (!curRun) return {};
+        const nextRun: RunContext = {
+          ...curRun,
+          scene: isBossLoot ? 'BOSS_COMBAT' : 'CLIMBING',
+          climbingBuild: isBossLoot ? curRun.climbingBuild : updatedBuild,
+          activeBuild: isBossLoot ? updatedBuild : cloneRunBuild(updatedBuild),
+          pendingOffer: null,
+          offerHistory: [
+            ...curRun.offerHistory.filter((o) => o.offerId !== resolvedOffer.offerId),
+            resolvedOffer,
+          ],
+          updatedAt: new Date().toISOString(),
+        };
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          activeRun: nextRun,
+          updatedAt: nextRun.updatedAt,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return { adventureProgress: nextProgress };
+      });
     },
 
-    v7EnterBossGate: async () => {
-      await get().v7FlushCheckpoint();
+    adventureEnterBossGate: async () => {
       const s = get();
-      const run = s.v7Progress.activeRun;
+      const run = s.adventureProgress.activeRun;
       if (!run) return;
 
-      set({ v7Syncing: true });
+      let nextRevision = run.revision;
+      if (!run.checkpoint.gateUnlocked) {
+        try {
+          const gatedRun = await adventureRemoteRepo.enterBossGate(run.runId, run.revision);
+          if (typeof gatedRun?.revision === 'number') {
+            nextRevision = gatedRun.revision;
+          }
+        } catch (err) {
+          if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
+            await get().adventureHydrateProgress();
+            return;
+          }
+          // Offline / transient fallback: still open boss gate locally
+        }
+      }
+
+      set((prev) => {
+        const curRun = prev.adventureProgress.activeRun;
+        if (!curRun) return {};
+        const nextRun: RunContext = {
+          ...curRun,
+          scene: 'BOSS_GATE',
+          revision: nextRevision,
+          activeBuild: cloneRunBuild(curRun.climbingBuild),
+          checkpoint: {
+            ...curRun.checkpoint,
+            gateUnlocked: true,
+          },
+          updatedAt: new Date().toISOString(),
+        };
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          activeRun: nextRun,
+          updatedAt: nextRun.updatedAt,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return {
+          adventureProgress: nextProgress,
+          screen: '_BOSS_GATE',
+        };
+      });
+    },
+
+    adventureEquipUltimate: async (ultimateId) => {
+      set({ adventureSyncing: true });
       try {
-        const serverRunDto = await v7RemoteRepo.enterBossGate(run.runId, run.revision);
-        set((prev) => {
-          const serverRun = mapRunDtoToRunContext(serverRunDto, {
-            tenantId: prev.v7Progress.tenantId,
-            playerId: prev.v7Progress.playerId,
-            equippedUltimateId: prev.v7Progress.equippedUltimateId,
-            ownedUltimateIds: prev.v7Progress.ownedUltimateIds,
-            tutorialFlags: prev.v7Progress.tutorialFlags,
-            existingRun: prev.v7Progress.activeRun,
-          });
-          const nextProgress: PlayerV7Progress = {
-            ...prev.v7Progress,
-            revision: serverRun.revision,
-            activeRun: serverRun,
-            updatedAt: serverRun.updatedAt,
-          };
-          v7RemoteRepo.cache.cacheProgress(nextProgress);
-          return {
-            v7Progress: nextProgress,
-            v7Syncing: false,
-            screen: 'V7_BOSS_GATE',
-          };
-        });
+        const updated = await adventureRemoteRepo.equipUltimate(ultimateId);
+        set({ adventureProgress: updated, adventureSyncing: false });
       } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          set({ v7SyncNotice: 'Tiến trình đã thay đổi — đang đồng bộ lại.' });
-          await get().v7HydrateProgress();
+        set({ adventureSyncing: false });
+        if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
+          await get().adventureHydrateProgress();
         } else {
-          set({ inlineError: isV7ApiError(err) ? err.detail : 'Không thể vào Cổng Boss.' });
+          set({ inlineError: isApiError(err) ? err.detail : 'Không thể trang bị Tuyệt kỹ.' });
         }
       }
     },
 
-    v7EquipUltimate: async (ultimateId) => {
-      set({ v7Syncing: true });
-      try {
-        const updated = await v7RemoteRepo.equipUltimate(ultimateId);
-        set({ v7Progress: updated, v7Syncing: false });
-      } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          await get().v7HydrateProgress();
-        } else {
-          set({ inlineError: isV7ApiError(err) ? err.detail : 'Không thể trang bị Tuyệt kỹ.' });
-        }
-      }
-    },
-
-    v7StartBossAttempt: async (options) => {
+    adventureStartBossAttempt: async (options) => {
       const s = get();
-      const run = s.v7Progress.activeRun;
-      if (!run) return;
+      const run = s.adventureProgress.activeRun;
+      if (!run || s.adventureSyncing) return;
 
-      set({ v7Syncing: true, inlineError: null });
-      try {
-        const res = await v7RemoteRepo.startBossAttempt(
-          run.runId,
-          run.revision,
-          s.v7Progress.equippedUltimateId
-        );
-        set((prev) => {
-          const curRun = prev.v7Progress.activeRun;
-          if (!curRun) return { v7Syncing: false };
-          const serverRun: RunContext = {
-            ...curRun,
-            scene: 'BOSS_COMBAT',
-            bossAttemptId: res.attemptId,
-            equippedUltimateId: res.equippedUltimateId || curRun.equippedUltimateId,
-            activeBuild: cloneRunBuild(curRun.climbingBuild),
-            bossLootClaimedThresholds: [],
-            pendingOffer: null,
-            revision: res.runRevision,
-            updatedAt: res.startedAt || new Date().toISOString(),
-          };
-          const nextProgress: PlayerV7Progress = {
-            ...prev.v7Progress,
-            revision: serverRun.revision,
-            activeRun: serverRun,
-            updatedAt: serverRun.updatedAt,
-          };
-          v7RemoteRepo.cache.cacheProgress(nextProgress);
-          return {
-            v7Progress: nextProgress,
-            v7BossPracticeReplay: Boolean(options?.practice),
-            v7VictoryInfo: null,
-            v7Syncing: false,
-            screen: 'V7_BOSS_ARENA',
-          };
-        });
-      } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          set({ v7SyncNotice: 'Tiến trình đã thay đổi — đang đồng bộ lại.' });
-          await get().v7HydrateProgress();
-        } else {
-          set({ inlineError: isV7ApiError(err) ? err.detail : 'Không thể bắt đầu trận Boss.' });
+      const equippedUltimateId = s.adventureProgress.equippedUltimateId || run.equippedUltimateId;
+      let attemptId = generateUuidV4();
+      let nextRevision = run.revision;
+
+      if (!options?.practice) {
+        try {
+          const remoteAttempt = await adventureRemoteRepo.startBossAttempt(
+            run.runId,
+            run.revision,
+            equippedUltimateId
+          );
+          if (remoteAttempt?.attemptId) {
+            attemptId = remoteAttempt.attemptId;
+          }
+          if (typeof remoteAttempt?.runRevision === 'number') {
+            nextRevision = remoteAttempt.runRevision;
+          }
+        } catch (err) {
+          if (isApiError(err) && err.code === 'INVALID_STATE_TRANSITION') {
+            try {
+              const gatedRun = await adventureRemoteRepo.enterBossGate(run.runId, nextRevision);
+              nextRevision = gatedRun.revision;
+              const remoteAttempt = await adventureRemoteRepo.startBossAttempt(
+                run.runId,
+                nextRevision,
+                equippedUltimateId
+              );
+              if (remoteAttempt?.attemptId) {
+                attemptId = remoteAttempt.attemptId;
+              }
+              if (typeof remoteAttempt?.runRevision === 'number') {
+                nextRevision = remoteAttempt.runRevision;
+              }
+            } catch {
+              // Offline / fallback: keep UUID v4 locally
+            }
+          } else if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
+            await get().adventureHydrateProgress();
+            return;
+          }
+          // Offline / transient fallback: keep UUID v4 locally so finish can still sync
         }
       }
+
+      set((prev) => {
+        const curRun = prev.adventureProgress.activeRun;
+        if (!curRun) return {};
+        const nextRun: RunContext = {
+          ...curRun,
+          scene: 'BOSS_COMBAT',
+          bossAttemptId: attemptId,
+          revision: nextRevision,
+          equippedUltimateId: prev.adventureProgress.equippedUltimateId || curRun.equippedUltimateId,
+          activeBuild: cloneRunBuild(curRun.climbingBuild),
+          bossLootClaimedThresholds: [],
+          pendingOffer: null,
+          updatedAt: new Date().toISOString(),
+        };
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          activeRun: nextRun,
+          updatedAt: nextRun.updatedAt,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return {
+          adventureProgress: nextProgress,
+          adventureBossPracticeReplay: Boolean(options?.practice),
+          adventureVictoryInfo: null,
+          inlineError: null,
+          screen: '_BOSS_ARENA',
+        };
+      });
     },
 
-    v7CompleteBossPractice: async () => {
-      set({ v7BossPracticeReplay: false });
-      try {
-        const updated = await v7RemoteRepo.patchTutorialFlags({ bossPracticeDone: true });
-        set({ v7Progress: updated });
-      } catch (err) {
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          await get().v7HydrateProgress();
-        }
-      }
+    adventureCompleteBossPractice: async () => {
+      set((prev) => {
+        const nextTutorialFlags = { ...prev.adventureProgress.tutorialFlags, bossPracticeDone: true };
+        const nextRun = prev.adventureProgress.activeRun
+          ? { ...prev.adventureProgress.activeRun, tutorialFlags: nextTutorialFlags }
+          : null;
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          tutorialFlags: nextTutorialFlags,
+          activeRun: nextRun,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return {
+          adventureBossPracticeReplay: false,
+          adventureProgress: nextProgress,
+          adventurePendingTutorialFlags: {
+            ...(prev.adventurePendingTutorialFlags ?? {}),
+            bossPracticeDone: true,
+          },
+        };
+      });
     },
 
-    v7ReplayBossPractice: () => {
-      set({ v7BossPracticeReplay: true, screen: 'V7_BOSS_ARENA' });
+    adventureReplayBossPractice: () => {
+      set({ adventureBossPracticeReplay: true, screen: '_BOSS_ARENA' });
     },
 
-    v7TriggerBossLoot: async (threshold) => {
+    adventureTriggerBossLoot: async (threshold) => {
       const s = get();
-      const run = s.v7Progress.activeRun;
+      const run = s.adventureProgress.activeRun;
       if (!run) return;
       if (run.bossLootClaimedThresholds.includes(threshold)) return;
 
-      set({ v7Syncing: true });
-      try {
-        const offerDto = await v7RemoteRepo.createOffer(run.runId, {
-          expectedRevision: run.revision,
-          sourceType: 'boss_loot',
-          sourceId: String(threshold),
-        });
-        const offer = mapOfferDtoToUpgradeOffer(offerDto, run.seed);
-        set((prev) => {
-          const curRun = prev.v7Progress.activeRun;
-          if (!curRun) return { v7Syncing: false };
-          const nextRun: RunContext = {
-            ...curRun,
-            scene: 'BOSS_UPGRADE_SELECT',
-            revision: offerDto.runRevision,
-            pendingOffer: offer,
-            offerHistory: [...curRun.offerHistory.filter((o) => o.offerId !== offer.offerId), offer],
-            bossLootClaimedThresholds: curRun.bossLootClaimedThresholds.includes(threshold)
-              ? curRun.bossLootClaimedThresholds
-              : [...curRun.bossLootClaimedThresholds, threshold],
-          };
-          const nextProgress: PlayerV7Progress = {
-            ...prev.v7Progress,
-            revision: offerDto.runRevision,
-            activeRun: nextRun,
-          };
-          v7RemoteRepo.cache.cacheProgress(nextProgress);
-          return { v7Progress: nextProgress, v7Syncing: false };
-        });
-      } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err) && err.code === 'REVISION_CONFLICT') {
-          await get().v7HydrateProgress();
-        }
-      }
+      const sourceId = String(threshold);
+      const pregenerated = s.adventurePregeneratedOffers.find(
+        (o) => o.sourceType === 'boss_loot' && o.sourceId === sourceId
+      );
+      const offer = pregenerated
+        ? {
+            offerId: `pregen_boss_loot_${sourceId}_${run.runId}`,
+            source: 'boss_loot' as const,
+            sourceId,
+            options: pregenerated.choices,
+            seed: run.seed,
+            selectedId: null,
+          }
+        : generateUpgradeOffer({
+            offerId: `local_boss_loot_${sourceId}_${run.runId}`,
+            source: 'boss_loot',
+            sourceId,
+            seed: run.seed,
+            build: run.activeBuild,
+          });
+
+      set((prev) => {
+        const curRun = prev.adventureProgress.activeRun;
+        if (!curRun) return {};
+        const nextRun: RunContext = {
+          ...curRun,
+          scene: 'BOSS_UPGRADE_SELECT',
+          pendingOffer: offer,
+          offerHistory: [...curRun.offerHistory.filter((o) => o.offerId !== offer.offerId), offer],
+          bossLootClaimedThresholds: curRun.bossLootClaimedThresholds.includes(threshold)
+            ? curRun.bossLootClaimedThresholds
+            : [...curRun.bossLootClaimedThresholds, threshold],
+        };
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          activeRun: nextRun,
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return { adventureProgress: nextProgress };
+      });
     },
 
-    v7ResolveBossDefeat: async (telemetry) => {
+    adventureResolveBossDefeat: async (telemetry) => {
       const s = get();
-      const run = s.v7Progress.activeRun;
-      if (!run || !run.bossAttemptId) return;
+      const run = s.adventureProgress.activeRun;
+      if (!run || !run.bossAttemptId || s.adventureSyncing) return;
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
 
-      set({ v7Syncing: true });
+      set({ adventureSyncing: true });
       try {
-        const res = await v7RemoteRepo.finishBossAttempt(
+        const res = await adventureRemoteRepo.finishBossAttempt(
           tenantId,
           playerId,
           run.runId,
@@ -1264,42 +1427,55 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             damageDone: telemetry?.damageDone ?? 0,
             ultimateCasts: telemetry?.ultimateCasts ?? [],
             bossLootClaimedThresholds: run.bossLootClaimedThresholds,
+            offerSelections: run.offerHistory
+              .filter((o): o is typeof o & { selectedId: string } => Boolean(o.selectedId))
+              .map(
+                (o): OfferSelectionDto => ({
+                  sourceType: o.source,
+                  sourceId: o.sourceId,
+                  optionId: o.selectedId,
+                })
+              ),
+            collectedSealIds: run.checkpoint.collectedSealIds,
+            platformIds: run.checkpoint.claimedPlatformIds,
+            tutorialFlags: s.adventurePendingTutorialFlags ?? undefined,
             events: [{ eventType: 'FINISH', clientTsMs: Date.now(), payload: { outcome: 'defeat' } }],
           }
         );
         const nextProgress = res.progress
           ? mapProgressDtoToPlayerProgress(res.progress)
-          : s.v7Progress;
+          : s.adventureProgress;
         set({
-          v7Progress: nextProgress,
-          v7Syncing: false,
+          adventureProgress: nextProgress,
+          adventurePendingTutorialFlags: null,
+          adventureSyncing: false,
           wallet: { ...s.wallet, goldG: res.newCoins },
         });
       } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err)) {
+        set({ adventureSyncing: false });
+        if (isApiError(err)) {
           if (err.code === 'REVISION_CONFLICT') {
-            set({ v7SyncNotice: 'Tiến trình đã được đồng bộ lại từ máy chủ.' });
-            await get().v7HydrateProgress();
+            set({ adventureSyncNotice: 'Tiến trình đã được đồng bộ lại từ máy chủ.' });
+            await get().adventureHydrateProgress();
           } else if (err.retryable) {
             set({
-              v7PendingRecoveryCount: v7RemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
-              v7SyncNotice: 'Mất kết nối — kết quả trận đấu đã lưu tạm để đồng bộ lại.',
+              adventurePendingRecoveryCount: adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
+              adventureSyncNotice: 'Mất kết nối — kết quả trận đấu đã lưu tạm để đồng bộ lại.',
             });
           }
         }
       }
     },
 
-    v7ResolveBossVictory: async (telemetry) => {
+    adventureResolveBossVictory: async (telemetry) => {
       const s = get();
-      const run = s.v7Progress.activeRun;
-      if (!run || !run.bossAttemptId) return;
+      const run = s.adventureProgress.activeRun;
+      if (!run || !run.bossAttemptId || s.adventureSyncing) return;
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
 
-      set({ v7Syncing: true, inlineError: null });
+      set({ adventureSyncing: true, inlineError: null });
       try {
-        const res = await v7RemoteRepo.finishBossAttempt(
+        const res = await adventureRemoteRepo.finishBossAttempt(
           tenantId,
           playerId,
           run.runId,
@@ -1311,18 +1487,31 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             damageDone: telemetry?.damageDone ?? 0,
             ultimateCasts: telemetry?.ultimateCasts ?? [],
             bossLootClaimedThresholds: run.bossLootClaimedThresholds,
+            offerSelections: run.offerHistory
+              .filter((o): o is typeof o & { selectedId: string } => Boolean(o.selectedId))
+              .map(
+                (o): OfferSelectionDto => ({
+                  sourceType: o.source,
+                  sourceId: o.sourceId,
+                  optionId: o.selectedId,
+                })
+              ),
+            collectedSealIds: run.checkpoint.collectedSealIds,
+            platformIds: run.checkpoint.claimedPlatformIds,
+            tutorialFlags: s.adventurePendingTutorialFlags ?? undefined,
             events: [{ eventType: 'FINISH', clientTsMs: Date.now(), payload: { outcome: 'victory' } }],
           }
         );
         const nextProgress = res.progress
           ? mapProgressDtoToPlayerProgress(res.progress)
-          : s.v7Progress;
+          : s.adventureProgress;
         const nextChapterId = res.unlockedChapterId ?? null;
         set((prev) => ({
-          v7Progress: nextProgress,
-          v7SelectedChapterId: nextChapterId ?? run.chapterId,
-          v7Syncing: false,
-          v7VictoryInfo: {
+          adventureProgress: nextProgress,
+          adventurePendingTutorialFlags: null,
+          adventureSelectedChapterId: nextChapterId ?? run.chapterId,
+          adventureSyncing: false,
+          adventureVictoryInfo: {
             chapterId: run.chapterId,
             nextChapterId,
             coins: res.rewardCoins,
@@ -1338,18 +1527,18 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           },
         }));
       } catch (err) {
-        set({ v7Syncing: false });
-        if (isV7ApiError(err)) {
+        set({ adventureSyncing: false });
+        if (isApiError(err)) {
           if (err.code === 'REVISION_CONFLICT') {
-            set({ v7SyncNotice: 'Tiến trình đã được đồng bộ lại từ máy chủ.' });
-            await get().v7HydrateProgress();
+            set({ adventureSyncNotice: 'Tiến trình đã được đồng bộ lại từ máy chủ.' });
+            await get().adventureHydrateProgress();
           } else if (err.code === 'VERIFICATION_REJECTED') {
             set({ inlineError: err.detail || 'Kết quả trận đấu không hợp lệ theo máy chủ.' });
-            await get().v7HydrateProgress();
+            await get().adventureHydrateProgress();
           } else if (err.retryable) {
             set({
-              v7PendingRecoveryCount: v7RemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
-              v7SyncNotice: 'Mất kết nối — kết quả chiến thắng đã được lưu tạm để xác thực lại khi có mạng.',
+              adventurePendingRecoveryCount: adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
+              adventureSyncNotice: 'Mất kết nối — kết quả chiến thắng đã được lưu tạm để xác thực lại khi có mạng.',
             });
           } else {
             set({ inlineError: err.detail });
@@ -1358,126 +1547,126 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       }
     },
 
-    v7AbandonRunToLobby: async () => {
-      const run = get().v7Progress.activeRun;
+    adventureAbandonRunToLobby: async () => {
+      const run = get().adventureProgress.activeRun;
       if (pendingCheckpointBatch?.timer) {
         clearTimeout(pendingCheckpointBatch.timer);
       }
       pendingCheckpointBatch = null;
       if (run) {
         try {
-          await v7RemoteRepo.abandonRun(run.runId);
+          await adventureRemoteRepo.abandonRun(run.runId);
         } catch {
           // Non-blocking: return to lobby even if offline
         }
       }
-      set({ screen: 'U04_HUB', navHistory: [], v7VictoryInfo: null });
+      set({ screen: 'U04_HUB', navHistory: [], adventureVictoryInfo: null });
     },
 
-    v7EquipSkin: async (skinId) => {
-      set({ v7Syncing: true });
+    adventureEquipSkin: async (skinId) => {
+      set({ adventureSyncing: true });
       try {
-        const updated = await v7RemoteRepo.equipSkin(skinId);
+        const updated = await adventureRemoteRepo.equipSkin(skinId);
         set({
-          v7Progress: updated,
-          v7ActiveSkinId: updated.activeSkinId,
-          v7OwnedSkinIds: updated.ownedSkinIds,
-          v7Syncing: false,
+          adventureProgress: updated,
+          adventureActiveSkinId: updated.activeSkinId,
+          adventureOwnedSkinIds: updated.ownedSkinIds,
+          adventureSyncing: false,
         });
       } catch (err) {
         set({
-          v7Syncing: false,
-          inlineError: isV7ApiError(err) ? err.detail : 'Không thể trang bị ngoại hình.',
+          adventureSyncing: false,
+          inlineError: isApiError(err) ? err.detail : 'Không thể trang bị ngoại hình.',
         });
       }
     },
 
-    v7UnlockSkin: async (skinId) => {
-      set({ v7Syncing: true, inlineError: null });
+    adventureUnlockSkin: async (skinId) => {
+      set({ adventureSyncing: true, inlineError: null });
       try {
-        const updated = await v7RemoteRepo.unlockSkin(skinId);
-        const skin = V7_SKINS.find((sk) => sk.id === skinId);
+        const updated = await adventureRemoteRepo.unlockSkin(skinId);
+        const skin = _SKINS.find((sk) => sk.id === skinId);
         set((prev) => ({
-          v7Progress: updated,
-          v7ActiveSkinId: updated.activeSkinId,
-          v7OwnedSkinIds: updated.ownedSkinIds,
+          adventureProgress: updated,
+          adventureActiveSkinId: updated.activeSkinId,
+          adventureOwnedSkinIds: updated.ownedSkinIds,
           wallet: { ...prev.wallet, goldG: updated.coins },
-          v7Syncing: false,
+          adventureSyncing: false,
           lastRewardBanner: skin ? `Đã mở khóa ${skin.name}!` : 'Đã mở khóa ngoại hình mới!',
         }));
         return true;
       } catch (err) {
         set({
-          v7Syncing: false,
-          inlineError: isV7ApiError(err) ? err.detail : 'Không thể mở khóa ngoại hình này.',
+          adventureSyncing: false,
+          inlineError: isApiError(err) ? err.detail : 'Không thể mở khóa ngoại hình này.',
         });
         return false;
       }
     },
 
-    v7ClearLeaseConflict: () => set({ v7LeaseConflict: null }),
+    adventureClearLeaseConflict: () => set({ adventureLeaseConflict: null }),
 
-    v7FetchDailyMissions: async () => {
-      set({ v7MissionLoading: true, v7MissionError: null });
+    adventureFetchDailyMissions: async () => {
+      set({ adventureMissionLoading: true, adventureMissionError: null });
       try {
-        const res = await v7MissionClient.getDailyMissions();
+        const res = await adventureMissionClient.getDailyMissions();
         set({
-          v7DailyMissions: res,
-          v7ActiveForm: res.activeForm,
-          v7MissionLoading: false,
+          adventureDailyMissions: res,
+          adventureActiveForm: res.activeForm,
+          adventureMissionLoading: false,
         });
         return res;
       } catch (err) {
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể tải danh sách nhiệm vụ ngày.';
-        set({ v7MissionLoading: false, v7MissionError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể tải danh sách nhiệm vụ ngày.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg });
         return null;
       }
     },
 
-    v7SwapDailySlot: async (slotId) => {
-      const current = get().v7DailyMissions;
+    adventureSwapDailySlot: async (slotId) => {
+      const current = get().adventureDailyMissions;
       if (!current) return false;
-      set({ v7MissionLoading: true, v7MissionError: null, inlineError: null });
+      set({ adventureMissionLoading: true, adventureMissionError: null, inlineError: null });
       try {
-        const res = await v7MissionClient.swapDailySlot({
+        const res = await adventureMissionClient.swapDailySlot({
           dailyAssignmentId: current.assignment.slots.find((sl) => sl.slotId === slotId)?.dailyAssignmentId ?? '',
           slotId,
           idempotencyKey: createIdempotencyKey(`swap:${slotId}`),
         });
         set((prev) => ({
-          v7DailyMissions: prev.v7DailyMissions
-            ? { ...prev.v7DailyMissions, assignment: res.assignment }
-            : prev.v7DailyMissions,
-          v7MissionLoading: false,
+          adventureDailyMissions: prev.adventureDailyMissions
+            ? { ...prev.adventureDailyMissions, assignment: res.assignment }
+            : prev.adventureDailyMissions,
+          adventureMissionLoading: false,
           lastRewardBanner: 'Đã đổi nhiệm vụ ngày thành công!',
         }));
         return true;
       } catch (err) {
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể đổi nhiệm vụ.';
-        set({ v7MissionLoading: false, v7MissionError: msg, inlineError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể đổi nhiệm vụ.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg, inlineError: msg });
         return false;
       }
     },
 
-    v7RecoverActiveAttempt: async () => {
+    adventureRecoverActiveAttempt: async () => {
       try {
         const scope = getTenantAndPlayer(get().profile);
-        const key = 'v7.pendingFinish:' + scope.tenantId + ':' + scope.playerId;
+        const key = 'adventure.pendingFinish:' + scope.tenantId + ':' + scope.playerId;
         let pending: { attempt: MissionAttempt; challengeConfig: ChallengeConfig; payload: FinishMissionAttemptRequest } | null = null;
         try {
           const saved = typeof window !== 'undefined' ? window.sessionStorage.getItem(key) : null;
           if (saved) pending = JSON.parse(saved);
         } catch { /* Storage unavailable or corrupt. Server recovery still applies. */ }
         if (pending?.attempt?.attemptId && pending.payload?.idempotencyKey && pending.challengeConfig) {
-          set({ v7ActiveAttempt: { attempt: pending.attempt, challengeConfig: pending.challengeConfig } });
-          if (await get().v7FinishMissionAttempt(pending.attempt.attemptId, pending.payload)) return null;
+          set({ adventureActiveAttempt: { attempt: pending.attempt, challengeConfig: pending.challengeConfig } });
+          if (await get().adventureFinishMissionAttempt(pending.attempt.attemptId, pending.payload)) return null;
           return null; // Preserve uncertain submission until a later recovery attempt.
         }
-        const res = await v7MissionClient.getActiveAttempt();
+        const res = await adventureMissionClient.getActiveAttempt();
         if (res.attempt && res.challengeConfig) {
-          set({ v7ActiveAttempt: { attempt: res.attempt, challengeConfig: res.challengeConfig } });
+          set({ adventureActiveAttempt: { attempt: res.attempt, challengeConfig: res.challengeConfig } });
         } else {
-          set({ v7ActiveAttempt: null });
+          set({ adventureActiveAttempt: null });
         }
         return res;
       } catch {
@@ -1485,45 +1674,45 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       }
     },
 
-    v7StartMissionAttempt: async (slotId, entitlementIndex, difficulty) => {
+    adventureStartMissionAttempt: async (slotId, entitlementIndex, difficulty) => {
       const identity = getTenantAndPlayer(get().profile);
       try {
         const saved = typeof window !== 'undefined' && window.sessionStorage.getItem(
-          'v7.pendingFinish:' + identity.tenantId + ':' + identity.playerId);
+          'adventure.pendingFinish:' + identity.tenantId + ':' + identity.playerId);
         if (saved) {
-          await get().v7RecoverActiveAttempt();
+          await get().adventureRecoverActiveAttempt();
           set({ inlineError: 'Đã kiểm tra lại kết quả trước đó. Hãy chọn nhiệm vụ sau khi có xác nhận.' });
           return null;
         }
       } catch { /* Server remains authoritative if local storage is unavailable. */ }
-      const current = get().v7DailyMissions;
+      const current = get().adventureDailyMissions;
       const slot = current?.assignment.slots.find((s) => s.slotId === slotId);
       if (!current || !slot) {
         set({ inlineError: 'Không tìm thấy nhiệm vụ hợp lệ.' });
         return null;
       }
       const expectedRevision = current.assignment.revision ?? 0;
-      set({ v7MissionLoading: true, v7MissionError: null, v7LeaseConflict: null, inlineError: null });
+      set({ adventureMissionLoading: true, adventureMissionError: null, adventureLeaseConflict: null, inlineError: null });
       try {
-        const res = await v7MissionClient.startMissionAttempt({
+        const res = await adventureMissionClient.startMissionAttempt({
           dailyAssignmentId: slot.dailyAssignmentId,
           slotId,
           entitlementIndex,
           difficulty,
-          deviceId: getOrCreateV7DeviceId(),
+          deviceId: getOrCreateDeviceId(),
           expectedRevision,
           idempotencyKey: createIdempotencyKey(`start:${slotId}:${entitlementIndex}`),
         });
         set({
-          v7ActiveAttempt: { attempt: res.attempt, challengeConfig: res.challengeConfig },
-          v7LastMissionResult: null,
-          v7MissionLoading: false,
+          adventureActiveAttempt: { attempt: res.attempt, challengeConfig: res.challengeConfig },
+          adventureLastMissionResult: null,
+          adventureMissionLoading: false,
         });
         return res;
       } catch (err) {
-        const rawErr = isV7ApiError(err) ? err.raw : err;
+        const rawErr = isApiError(err) ? err.raw : err;
         const conflict = parseLeaseConflictError(rawErr);
-        if (conflict || (isV7ApiError(err) && err.code === 'ATTEMPT_LEASE_CONFLICT')) {
+        if (conflict || (isApiError(err) && err.code === 'ATTEMPT_LEASE_CONFLICT')) {
           const fallbackConflict: AttemptLeaseConflictError = conflict ?? {
             code: 'ATTEMPT_LEASE_CONFLICT',
             httpStatus: 409,
@@ -1532,27 +1721,27 @@ export const useGameStore = create<GameStoreState>((set, get) => {
             leaseExpiresAt: '',
           };
           set({
-            v7MissionLoading: false,
-            v7LeaseConflict: fallbackConflict,
+            adventureMissionLoading: false,
+            adventureLeaseConflict: fallbackConflict,
             inlineError: 'Nhiệm vụ đang được thực hiện trên thiết bị khác.',
           });
           return null;
         }
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể bắt đầu nhiệm vụ.';
-        set({ v7MissionLoading: false, v7MissionError: msg, inlineError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể bắt đầu nhiệm vụ.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg, inlineError: msg });
         return null;
       }
     },
 
-    v7HeartbeatMissionAttempt: async (attemptId, payload) => {
-      const res = await v7MissionClient.heartbeatMissionAttempt(attemptId, payload);
+    adventureHeartbeatMissionAttempt: async (attemptId, payload) => {
+      const res = await adventureMissionClient.heartbeatMissionAttempt(attemptId, payload);
       set((prev) =>
-        prev.v7ActiveAttempt && prev.v7ActiveAttempt.attempt.attemptId === attemptId
+        prev.adventureActiveAttempt && prev.adventureActiveAttempt.attempt.attemptId === attemptId
           ? {
-              v7ActiveAttempt: {
-                ...prev.v7ActiveAttempt,
+              adventureActiveAttempt: {
+                ...prev.adventureActiveAttempt,
                 attempt: {
-                  ...prev.v7ActiveAttempt.attempt,
+                  ...prev.adventureActiveAttempt.attempt,
                   lease: res.lease,
                   accountedElapsedMs: res.accountedElapsedMs,
                 },
@@ -1563,29 +1752,29 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       return res;
     },
 
-    v7FinishMissionAttempt: async (attemptId, payload) => {
-      set({ v7MissionLoading: true, v7MissionError: null, inlineError: null });
+    adventureFinishMissionAttempt: async (attemptId, payload) => {
+      set({ adventureMissionLoading: true, adventureMissionError: null, inlineError: null });
       try {
         const identity = getTenantAndPlayer(get().profile);
         const samePlayer = () => {
           const current = getTenantAndPlayer(get().profile);
           return current.tenantId === identity.tenantId && current.playerId === identity.playerId;
         };
-        const journalKey = 'v7.pendingFinish:' + identity.tenantId + ':' + identity.playerId;
-        const active = get().v7ActiveAttempt;
+        const journalKey = 'adventure.pendingFinish:' + identity.tenantId + ':' + identity.playerId;
+        const active = get().adventureActiveAttempt;
         if (active?.attempt.attemptId === attemptId && typeof window !== 'undefined') {
           try { window.sessionStorage.setItem(journalKey, JSON.stringify({ ...active, payload })); }
           catch { /* Private browsing may disable storage. In-memory replay remains available. */ }
         }
-        const submit = () => v7MissionClient.finishMissionAttempt(attemptId, payload);
+        const submit = () => adventureMissionClient.finishMissionAttempt(attemptId, payload);
         const res = await submit().catch((error: unknown) => {
           // A lost response can hide a committed reward. Replay the identical request once.
-          if (!isV7ApiError(error) || error.code !== 'NETWORK_ERROR' || !samePlayer() ||
-              get().v7ActiveAttempt?.attempt.attemptId !== attemptId) throw error;
+          if (!isApiError(error) || error.code !== 'NETWORK_ERROR' || !samePlayer() ||
+              get().adventureActiveAttempt?.attempt.attemptId !== attemptId) throw error;
           return submit();
         });
-        if (!samePlayer() || get().v7ActiveAttempt?.attempt.attemptId !== attemptId) {
-          set({ v7MissionLoading: false });
+        if (!samePlayer() || get().adventureActiveAttempt?.attempt.attemptId !== attemptId) {
+          set({ adventureMissionLoading: false });
           return null;
         }
         if (typeof window !== 'undefined') {
@@ -1599,43 +1788,43 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           ? `Hoàn thành! +${reward.coins} G · +${reward.exp} XP`
           : `Chưa đạt (${res.result.verificationReason}). Lượt thưởng chưa bị trừ.`;
         set((prev) => ({
-          v7ActiveAttempt: null,
-          v7LastMissionResult: res,
-          v7CharacterStats: res.updatedStats ?? prev.v7CharacterStats,
-          v7ActiveForm: res.updatedForm ?? prev.v7ActiveForm,
-          v7DailyMissions: prev.v7DailyMissions
+          adventureActiveAttempt: null,
+          adventureLastMissionResult: res,
+          adventureCharacterStats: res.updatedStats ?? prev.adventureCharacterStats,
+          adventureActiveForm: res.updatedForm ?? prev.adventureActiveForm,
+          adventureDailyMissions: prev.adventureDailyMissions
             ? {
-                ...prev.v7DailyMissions,
+                ...prev.adventureDailyMissions,
                 quotasBySlot: {
-                  ...prev.v7DailyMissions.quotasBySlot,
+                  ...prev.adventureDailyMissions.quotasBySlot,
                   [res.attempt.slotId]: res.updatedQuota,
                 },
-                activeForm: res.updatedForm ?? prev.v7DailyMissions.activeForm,
+                activeForm: res.updatedForm ?? prev.adventureDailyMissions.activeForm,
               }
-            : prev.v7DailyMissions,
-          v7MissionLoading: false,
+            : prev.adventureDailyMissions,
+          adventureMissionLoading: false,
           lastRewardBanner: res.result.passed ? banner : null,
         }));
         await Promise.allSettled([
-          get().v7FetchDailyMissions(),
-          get().v7FetchCharacterStats(),
-          get().v7HydrateProgress(),
+          get().adventureFetchDailyMissions(),
+          get().adventureFetchCharacterStats(),
+          get().adventureHydrateProgress(),
         ]);
         return res;
       } catch (err) {
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể xác thực kết quả nhiệm vụ.';
-        set({ v7MissionLoading: false, v7MissionError: msg, inlineError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể xác thực kết quả nhiệm vụ.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg, inlineError: msg });
         return null;
       }
     },
 
-    v7RetryMissionAttempt: async (attemptId, payload) => {
-      const res = await v7MissionClient.retryMissionAttempt(attemptId, payload);
+    adventureRetryMissionAttempt: async (attemptId, payload) => {
+      const res = await adventureMissionClient.retryMissionAttempt(attemptId, payload);
       set((prev) =>
-        prev.v7ActiveAttempt && prev.v7ActiveAttempt.attempt.attemptId === attemptId
+        prev.adventureActiveAttempt && prev.adventureActiveAttempt.attempt.attemptId === attemptId
           ? {
-              v7ActiveAttempt: {
-                ...prev.v7ActiveAttempt,
+              adventureActiveAttempt: {
+                ...prev.adventureActiveAttempt,
                 attempt: res.attempt,
               },
             }
@@ -1644,59 +1833,59 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       return res;
     },
 
-    v7CancelMissionAttempt: async (attemptId, payload) => {
-      set({ v7MissionLoading: true });
+    adventureCancelMissionAttempt: async (attemptId, payload) => {
+      set({ adventureMissionLoading: true });
       try {
-        await v7MissionClient.cancelMissionAttempt(attemptId, payload);
-        set((state) => state.v7ActiveAttempt?.attempt.attemptId === attemptId
-          ? { v7ActiveAttempt: null } : {});
+        await adventureMissionClient.cancelMissionAttempt(attemptId, payload);
+        set((state) => state.adventureActiveAttempt?.attempt.attemptId === attemptId
+          ? { adventureActiveAttempt: null } : {});
       } catch (error) {
         set({ inlineError: 'Chưa xác nhận được việc thoát. Hãy kiểm tra lại lượt tập khi có mạng.' });
         throw error;
       } finally {
-        set({ v7MissionLoading: false });
-        await get().v7FetchDailyMissions();
+        set({ adventureMissionLoading: false });
+        await get().adventureFetchDailyMissions();
       }
     },
 
-    v7ExpireMissionAttempt: async (attemptId, clientElapsedMs) => {
-      set({ v7MissionLoading: true });
+    adventureExpireMissionAttempt: async (attemptId, clientElapsedMs) => {
+      set({ adventureMissionLoading: true });
       try {
-        await v7MissionClient.expireMissionAttempt(attemptId, {
+        await adventureMissionClient.expireMissionAttempt(attemptId, {
           attemptId,
-          deviceId: getOrCreateV7DeviceId(),
+          deviceId: getOrCreateDeviceId(),
           clientElapsedMs,
         });
       } finally {
-        set({ v7ActiveAttempt: null, v7MissionLoading: false });
-        await get().v7FetchDailyMissions();
+        set({ adventureActiveAttempt: null, adventureMissionLoading: false });
+        await get().adventureFetchDailyMissions();
       }
     },
 
-    v7StartQuizSession: async (req) => {
-      set({ v7MissionLoading: true, v7MissionError: null, v7QuizResult: null, inlineError: null });
+    adventureStartQuizSession: async (req) => {
+      set({ adventureMissionLoading: true, adventureMissionError: null, adventureQuizResult: null, inlineError: null });
       try {
-        const res = await v7MissionClient.startQuizSession(req);
-        set({ v7QuizSession: res.session, v7MissionLoading: false });
+        const res = await adventureMissionClient.startQuizSession(req);
+        set({ adventureQuizSession: res.session, adventureMissionLoading: false });
         return res.session;
       } catch (err) {
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể khởi tạo phiên Quiz.';
-        set({ v7MissionLoading: false, v7MissionError: msg, inlineError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể khởi tạo phiên Quiz.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg, inlineError: msg });
         return null;
       }
     },
 
-    v7SubmitQuizSession: async (sessionId, req) => {
-      set({ v7MissionLoading: true, v7MissionError: null, inlineError: null });
+    adventureSubmitQuizSession: async (sessionId, req) => {
+      set({ adventureMissionLoading: true, adventureMissionError: null, inlineError: null });
       try {
-        const res = await v7MissionClient.submitQuizSession(sessionId, req);
+        const res = await adventureMissionClient.submitQuizSession(sessionId, req);
         if (res.session.status === 'PASSED') {
           gameAudio.playCue(res.unlockedEntitlement ? 'ACHIEVEMENT' : 'REWARD');
         }
         set({
-          v7QuizSession: res.session,
-          v7QuizResult: res,
-          v7MissionLoading: false,
+          adventureQuizSession: res.session,
+          adventureQuizResult: res,
+          adventureMissionLoading: false,
           lastRewardBanner: res.unlockedEntitlement
             ? 'Mở khóa +1 lượt thưởng nhiệm vụ thành công!'
             : res.rewardClaim
@@ -1704,46 +1893,46 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               : null,
         });
         await Promise.allSettled([
-          get().v7FetchDailyMissions(),
-          get().v7FetchCharacterStats(),
-          get().v7HydrateProgress(),
+          get().adventureFetchDailyMissions(),
+          get().adventureFetchCharacterStats(),
+          get().adventureHydrateProgress(),
         ]);
         return res;
       } catch (err) {
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể nộp bài Quiz.';
-        set({ v7MissionLoading: false, v7MissionError: msg, inlineError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể nộp bài Quiz.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg, inlineError: msg });
         return null;
       }
     },
 
-    v7FetchCharacterStats: async () => {
-      set({ v7MissionLoading: true, v7MissionError: null });
+    adventureFetchCharacterStats: async () => {
+      set({ adventureMissionLoading: true, adventureMissionError: null });
       try {
-        const res = await v7MissionClient.getCharacterStatsAndForm();
+        const res = await adventureMissionClient.getCharacterStatsAndForm();
         set({
-          v7CharacterStats: res.stats,
-          v7ActiveForm: res.activeForm,
-          v7RecentClaims: res.recentClaims,
-          v7MissionLoading: false,
+          adventureCharacterStats: res.stats,
+          adventureActiveForm: res.activeForm,
+          adventureRecentClaims: res.recentClaims,
+          adventureMissionLoading: false,
         });
         return res;
       } catch (err) {
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể tải chỉ số nhân vật.';
-        set({ v7MissionLoading: false, v7MissionError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể tải chỉ số nhân vật.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg });
         return null;
       }
     },
 
-    v7ConfirmAttendance: async (req) => {
-      set({ v7MissionLoading: true, v7MissionError: null, inlineError: null });
+    adventureConfirmAttendance: async (req) => {
+      set({ adventureMissionLoading: true, adventureMissionError: null, inlineError: null });
       try {
-        const res = await v7MissionClient.confirmAttendance(req);
+        const res = await adventureMissionClient.confirmAttendance(req);
         gameAudio.playCue('REWARD');
         set((prev) => ({
-          v7ActiveForm: res.updatedForm,
-          v7MissionLoading: false,
+          adventureActiveForm: res.updatedForm,
+          adventureMissionLoading: false,
           lastRewardBanner: `Đã xác nhận điểm danh! +${res.rewardClaim.coinsDelta} G · +${res.rewardClaim.expDelta} XP`,
-          v7AttendanceHistory: [
+          adventureAttendanceHistory: [
             {
               studentId: req.studentId,
               classSessionId: req.classSessionId,
@@ -1751,27 +1940,27 @@ export const useGameStore = create<GameStoreState>((set, get) => {
               claim: res.rewardClaim,
               confirmedAt: res.rewardClaim.createdAt,
             },
-            ...prev.v7AttendanceHistory,
+            ...prev.adventureAttendanceHistory,
           ].slice(0, 30),
         }));
         await Promise.allSettled([
-          get().v7FetchDailyMissions(),
-          get().v7FetchCharacterStats(),
+          get().adventureFetchDailyMissions(),
+          get().adventureFetchCharacterStats(),
         ]);
         return res;
       } catch (err) {
-        const msg = isV7ApiError(err) ? err.detail : 'Không thể xác nhận điểm danh.';
-        set({ v7MissionLoading: false, v7MissionError: msg, inlineError: msg });
+        const msg = isApiError(err) ? err.detail : 'Không thể xác nhận điểm danh.';
+        set({ adventureMissionLoading: false, adventureMissionError: msg, inlineError: msg });
         return null;
       }
     },
 
     navigate: (screen, params = {}) => {
       const isLegacyFtueScreen = ['U01_WELCOME', 'U14_FORMATION', 'U20_DECK_BUILDER'].includes(get().screen);
-      if (isLegacyFtueScreen && !screen.startsWith('V7_') && screen !== 'U04_HUB' && !allow('navigate', { screen })) return;
+      if (isLegacyFtueScreen && !screen.startsWith('_') && screen !== 'U04_HUB' && !allow('navigate', { screen })) return;
       refreshDailyProgress();
       gameAudio.playCue('UI_TAP');
-      const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', 'V7_COLLECTION'];
+      const TOP_TABS: GameScreenId[] = ['U04_HUB', 'U05_MISSIONS', 'U12_COMMANDER', '_COLLECTION'];
       set((s) => {
         if (TOP_TABS.includes(screen)) {
           return { screen, screenParams: params, navHistory: [], inlineError: null, lastRewardBanner: null };
@@ -2938,9 +3127,9 @@ function gameSave(state: GameStoreState) {
         activeBattleTarget: state.activeBattleTarget,
         screenParams: state.screenParams,
         screen: state.screen,
-        v7SelectedChapterId: state.v7SelectedChapterId,
-        v7ActiveSkinId: state.v7ActiveSkinId,
-        v7OwnedSkinIds: state.v7OwnedSkinIds,
+        adventureSelectedChapterId: state.adventureSelectedChapterId,
+        adventureActiveSkinId: state.adventureActiveSkinId,
+        adventureOwnedSkinIds: state.adventureOwnedSkinIds,
         authoritativeBattle:
           state.authoritativeBattle && state.authoritativeBattle.mode !== 'LAB'
             ? state.authoritativeBattle

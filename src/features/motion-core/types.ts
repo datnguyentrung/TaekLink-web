@@ -7,7 +7,7 @@ import type {
   MotionId,
   MotionOutcome,
   MotionPhase,
-} from '../game/v7/contracts/v7-mission.contracts'
+} from '../game/adventure/contracts/mission.contracts'
 
 export type {
   MotionEngineConfig,

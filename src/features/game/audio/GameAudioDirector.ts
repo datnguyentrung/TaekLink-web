@@ -1,5 +1,18 @@
 import { Howl, Howler } from 'howler';
 import { ProceduralBgm, type BgmSceneId } from './ProceduralBgm';
+import bgmDojoUrl from '@/assets/music/corporate/mixkit-what-about-action-474.mp3';
+import bgmCampaignUrl from '@/assets/music/cinematic/mixkit-the-journey-79.mp3';
+import bgmTowerUrl from '@/assets/music/cinematic/mixkit-a-new-life-543.mp3';
+import bgmBossUrl from '@/assets/music/cinematic/mixkit-epical-drums-01-676.mp3';
+import bgmVictoryUrl from '@/assets/music/cinematic/mixkit-i-wont-surrender-846.mp3';
+
+const BGM_TRACKS: Record<BgmSceneId, string> = {
+  BGM_DOJO: bgmDojoUrl,
+  BGM_CAMPAIGN_MAP: bgmCampaignUrl,
+  BGM_TOWER: bgmTowerUrl,
+  BGM_MONTHLY_BOSS: bgmBossUrl,
+  BGM_VICTORY: bgmVictoryUrl,
+};
 
 export interface AudioSettings {
   masterVolume: number;
@@ -19,6 +32,8 @@ export class GameAudioDirector {
   private unlocked = false;
   private pendingBgm: BgmSceneId | null = 'BGM_DOJO';
   private bgm = new ProceduralBgm();
+  private bgmHowl: Howl | null = null;
+  private activeBgmScene: BgmSceneId | null = null;
   private sfxCtx: AudioContext | null = null;
   private settings: AudioSettings = { masterVolume: 0.8, bgmVolume: 0.6, sfxVolume: 0.85, muted: false };
 
@@ -60,7 +75,7 @@ export class GameAudioDirector {
     }
     this.applySettings();
     if (this.pendingBgm) {
-      this.bgm.playScene(this.pendingBgm);
+      this.startBgmTrack(this.pendingBgm);
     }
   }
 
@@ -94,18 +109,53 @@ export class GameAudioDirector {
   private applySettings(): void {
     Howler.volume(this.settings.masterVolume);
     Howler.mute(this.settings.muted);
-    this.bgm.setVolume(this.settings.masterVolume * this.settings.bgmVolume, this.settings.muted);
+    const vol = this.settings.muted ? 0 : this.settings.masterVolume * this.settings.bgmVolume;
+    this.bgm.setVolume(vol, this.settings.muted);
+    if (this.bgmHowl) {
+      this.bgmHowl.volume(vol);
+    }
   }
 
   playBgm(scene: BgmSceneId): void {
     this.pendingBgm = scene;
     if (!this.unlocked) return;
-    this.bgm.playScene(scene);
+    if (this.activeBgmScene === scene && this.bgmHowl?.playing()) return;
+    this.startBgmTrack(scene);
+  }
+
+  private startBgmTrack(scene: BgmSceneId): void {
+    this.activeBgmScene = scene;
+    this.bgm.stop();
+    if (this.bgmHowl) {
+      this.bgmHowl.stop();
+      this.bgmHowl.unload();
+      this.bgmHowl = null;
+    }
+    const src = BGM_TRACKS[scene];
+    const vol = this.settings.muted ? 0 : this.settings.masterVolume * this.settings.bgmVolume;
+    this.bgmHowl = new Howl({
+      src: [src],
+      loop: true,
+      html5: true,
+      volume: vol,
+      onloaderror: () => {
+        if (this.activeBgmScene === scene) {
+          this.bgm.playScene(scene);
+        }
+      },
+    });
+    this.bgmHowl.play();
   }
 
   stopBgm(): void {
     this.pendingBgm = null;
+    this.activeBgmScene = null;
     this.bgm.stop();
+    if (this.bgmHowl) {
+      this.bgmHowl.stop();
+      this.bgmHowl.unload();
+      this.bgmHowl = null;
+    }
   }
 
   playCue(cueId: string): void {

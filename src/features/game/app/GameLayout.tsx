@@ -5,7 +5,7 @@ import { GameImmersiveProvider, useGameImmersive } from '../immersive/useGameImm
 import { useGameStore } from '../state/useGameStore';
 import { GameDock } from '../ui/GameDock';
 import { PlayerHUD } from '../ui/PlayerHUD';
-import { loadCachedImage } from '../v7/runtime/lifecycle';
+import { loadCachedImage } from '../adventure/runtime/lifecycle';
 
 const GameLayoutBanners = memo(function GameLayoutBanners() {
   const inlineError = useGameStore((s) => s.inlineError);
@@ -41,7 +41,7 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
   const mode = getScreenLayoutMode(screen);
   const scene = getSceneConfig(screen, screenParams);
 
-  const showHud = mode === 'LOBBY' || screen === 'U05_MISSIONS' || screen === 'U12_COMMANDER' || screen === 'V7_COLLECTION';
+  const showHud = mode === 'LOBBY' || screen === 'U05_MISSIONS' || screen === 'U12_COMMANDER' || screen === '_COLLECTION';
   const showDock = mode === 'LOBBY' || mode === 'PRIMARY_SCENE';
   const isSceneNoScroll = mode === 'LOBBY' || mode === 'BATTLE';
   const rootModeClass = [

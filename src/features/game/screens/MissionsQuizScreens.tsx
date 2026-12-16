@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MotionSessionLauncher } from '../v7/motion/MotionSessionLauncher';
+import { MotionSessionLauncher } from '../adventure/motion/MotionSessionLauncher';
 import { SubScreenHeader } from '../components/SubScreenHeader';
 import { useGameStore } from '../state/useGameStore';
 import { useAuthStore } from '@/features/auth/stores/auth.store';
 import { gameAudio } from '../audio/GameAudioDirector';
-import { createIdempotencyKey } from '../v7/api/v7-mission.api';
+import { createIdempotencyKey } from '../adventure/api/game-mission.api';
 import {
   MockMotionRunnerLauncher,
-} from '../v7/motion/MockMotionRunnerAdapter';
+} from '../adventure/motion/MockMotionRunnerAdapter';
 import type {
   DailyMissionSlot,
   EntitlementIndex,
@@ -15,7 +15,7 @@ import type {
   QuizAnswerSubmission,
   QuizPurpose,
   RewardEntitlement,
-} from '../v7/contracts/v7-mission.contracts';
+} from '../adventure/contracts/mission.contracts';
 import { IconBolt, IconCheck, IconScroll, IconSpark } from '../ui/GameIcons';
 
 const COACH_ROLES = new Set([
@@ -108,28 +108,28 @@ function QuotaIndicator({ entitlements }: { entitlements: RewardEntitlement[] })
 
 export function MissionsListScreen() {
   const {
-    v7DailyMissions,
-    v7ActiveAttempt,
-    v7MissionLoading,
-    v7MissionError,
-    v7LeaseConflict,
-    v7FetchDailyMissions,
-    v7RecoverActiveAttempt,
-    v7SwapDailySlot,
-    v7StartQuizSession,
-    v7ClearLeaseConflict,
+    adventureDailyMissions,
+    adventureActiveAttempt,
+    adventureMissionLoading,
+    adventureMissionError,
+    adventureLeaseConflict,
+    adventureFetchDailyMissions,
+    adventureRecoverActiveAttempt,
+    adventureSwapDailySlot,
+    adventureStartQuizSession,
+    adventureClearLeaseConflict,
     navigate,
   } = useGameStore();
 
   const isCoach = isCoachUser();
 
   useEffect(() => {
-    void v7FetchDailyMissions();
-    void v7RecoverActiveAttempt();
-  }, [v7FetchDailyMissions, v7RecoverActiveAttempt]);
+    void adventureFetchDailyMissions();
+    void adventureRecoverActiveAttempt();
+  }, [adventureFetchDailyMissions, adventureRecoverActiveAttempt]);
 
-  const assignment = v7DailyMissions?.assignment;
-  const quotasBySlot = v7DailyMissions?.quotasBySlot ?? {};
+  const assignment = adventureDailyMissions?.assignment;
+  const quotasBySlot = adventureDailyMissions?.quotasBySlot ?? {};
   const slots = assignment?.slots ?? [];
 
   const standardSlots = slots.filter(
@@ -147,7 +147,7 @@ export function MissionsListScreen() {
     targetSlotId?: string,
     targetEntitlementIndex?: 3 | 4
   ) => {
-    const session = await v7StartQuizSession({
+    const session = await adventureStartQuizSession({
       purpose,
       mode: 'COUNT',
       group,
@@ -178,7 +178,7 @@ export function MissionsListScreen() {
       !assignment?.swapUsed &&
       slot.firstCompletedAt === null &&
       !hasConsumedAny &&
-      !v7MissionLoading;
+      !adventureMissionLoading;
 
     const canUnlockQuiz =
       slot.slotType === 'STD_PHYSICAL' &&
@@ -299,7 +299,7 @@ export function MissionsListScreen() {
             <button
               type="button"
               data-testid={`swap-slot-btn-${slot.slotId}`}
-              onClick={() => void v7SwapDailySlot(slot.slotId)}
+              onClick={() => void adventureSwapDailySlot(slot.slotId)}
               className="min-h-[36px] rounded-lg border border-slate-600 bg-slate-800/90 px-2.5 text-[11px] font-bold text-slate-200 hover:border-amber-400"
             >
               Đổi nhiệm vụ (1/ngày)
@@ -320,7 +320,7 @@ export function MissionsListScreen() {
     <div className="min-w-0 space-y-2.5 pb-24" data-testid="missions-screen">
       <div className="rpg-topbar flex items-center justify-between px-3 py-1.5">
         <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-100">
-          NHIỆM VỤ VÕ ĐẠO V7
+          NHIỆM VỤ VÕ ĐẠO 
         </h2>
         {assignment && (
           <span className="text-[11px] font-bold text-amber-300">{assignment.businessDate}</span>
@@ -334,16 +334,16 @@ export function MissionsListScreen() {
       )}
 
       {/* Active Attempt Resume Banner */}
-      {v7ActiveAttempt && (
+      {adventureActiveAttempt && (
         <div className="rounded-2xl border border-cyan-500/50 bg-cyan-950/60 p-3 text-xs">
           <div className="font-extrabold text-cyan-200">
-            Đang có lượt tập chưa hoàn tất ({v7ActiveAttempt.attempt.slotId})
+            Đang có lượt tập chưa hoàn tất ({adventureActiveAttempt.attempt.slotId})
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() =>
-                navigate('U07_CAMERA', { slotId: v7ActiveAttempt.attempt.slotId })
+                navigate('U07_CAMERA', { slotId: adventureActiveAttempt.attempt.slotId })
               }
               className="min-h-[40px] flex-1 rounded-xl bg-cyan-500 px-3 font-extrabold text-slate-950"
             >
@@ -354,7 +354,7 @@ export function MissionsListScreen() {
       )}
 
       {/* Multi-device Lease Conflict Banner */}
-      {v7LeaseConflict && (
+      {adventureLeaseConflict && (
         <div
           role="alert"
           data-testid="lease-conflict-alert"
@@ -362,11 +362,11 @@ export function MissionsListScreen() {
         >
           <div className="font-extrabold">Xung đột thiết bị (409)</div>
           <p>
-            Lượt tập đang chạy trên thiết bị khác ({v7LeaseConflict.activeDeviceId || 'ẩn danh'}).
+            Lượt tập đang chạy trên thiết bị khác ({adventureLeaseConflict.activeDeviceId || 'ẩn danh'}).
           </p>
           <button
             type="button"
-            onClick={v7ClearLeaseConflict}
+            onClick={adventureClearLeaseConflict}
             className="min-h-[36px] rounded-lg border border-rose-400/50 px-3 text-[11px] font-bold"
           >
             Đóng thông báo
@@ -436,7 +436,7 @@ export function MissionsListScreen() {
           <button
             type="button"
             data-testid="coach-attendance-nav-btn"
-            onClick={() => navigate('V7_COACH_ATTENDANCE')}
+            onClick={() => navigate('_COACH_ATTENDANCE')}
             className="min-h-[44px] w-full rounded-xl border border-emerald-500/50 bg-emerald-950/60 px-3 text-xs font-extrabold text-emerald-200"
           >
             HLV: Xác nhận điểm danh
@@ -444,16 +444,16 @@ export function MissionsListScreen() {
         )}
       </div>
 
-      {v7MissionError && (
+      {adventureMissionError && (
         <div
           role="alert"
           className="rounded-xl border border-rose-500/40 bg-rose-950/60 p-2.5 text-xs text-rose-200"
         >
-          {v7MissionError}
+          {adventureMissionError}
         </div>
       )}
 
-      {v7MissionLoading && !assignment && (
+      {adventureMissionLoading && !assignment && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-center text-xs text-slate-300">
           Đang tải nhiệm vụ ngày từ máy chủ...
         </div>
@@ -519,13 +519,13 @@ export function MissionsListScreen() {
 export function MissionDetailScreen() {
   const {
     screenParams,
-    v7DailyMissions,
-    v7MissionLoading,
-    v7StartMissionAttempt,
+    adventureDailyMissions,
+    adventureMissionLoading,
+    adventureStartMissionAttempt,
     navigate,
   } = useGameStore();
   const slotId = String(screenParams.slotId ?? '');
-  const slot = v7DailyMissions?.assignment.slots.find((s) => s.slotId === slotId);
+  const slot = adventureDailyMissions?.assignment.slots.find((s) => s.slotId === slotId);
 
   const [selectedDifficulty, setSelectedDifficulty] = useState<MissionDifficulty>(
     slot?.playableDifficulty ?? 'EASY'
@@ -549,12 +549,12 @@ export function MissionDetailScreen() {
   }
 
   const nextAvailable = getNextAvailableEntitlement(slot);
-  const quota = v7DailyMissions?.quotasBySlot[slot.slotId];
+  const quota = adventureDailyMissions?.quotasBySlot[slot.slotId];
   const maxDiffIdx = DIFFICULTY_ORDER.indexOf(slot.unlockedDifficultyMax);
 
   const handleStart = async () => {
     if (!nextAvailable) return;
-    const res = await v7StartMissionAttempt(
+    const res = await adventureStartMissionAttempt(
       slot.slotId,
       nextAvailable.entitlementIndex as EntitlementIndex,
       selectedDifficulty
@@ -625,12 +625,12 @@ export function MissionDetailScreen() {
 
       <button
         type="button"
-        disabled={!nextAvailable || !slot.eligible || v7MissionLoading}
+        disabled={!nextAvailable || !slot.eligible || adventureMissionLoading}
         data-testid="start-motion-attempt-btn"
         onClick={() => void handleStart()}
         className="min-h-[48px] w-full rounded-xl bg-emerald-500 font-extrabold text-slate-950 disabled:opacity-50"
       >
-        {v7MissionLoading
+        {adventureMissionLoading
           ? 'Đang khởi tạo lượt tập...'
           : nextAvailable
             ? `Bắt đầu lượt #${nextAvailable.entitlementIndex + 1}`
@@ -643,19 +643,19 @@ export function MissionDetailScreen() {
 export function CameraScreen() {
   const {
     screen,
-    v7ActiveAttempt,
-    v7DailyMissions,
-    v7LastMissionResult,
-    v7HeartbeatMissionAttempt,
-    v7FinishMissionAttempt,
-    v7RetryMissionAttempt,
-    v7CancelMissionAttempt,
-    v7StartQuizSession,
+    adventureActiveAttempt,
+    adventureDailyMissions,
+    adventureLastMissionResult,
+    adventureHeartbeatMissionAttempt,
+    adventureFinishMissionAttempt,
+    adventureRetryMissionAttempt,
+    adventureCancelMissionAttempt,
+    adventureStartQuizSession,
     navigate,
   } = useGameStore();
 
-  if (screen === 'U09_MOVE_RESULT' && v7LastMissionResult) {
-    const { result } = v7LastMissionResult;
+  if (screen === 'U09_MOVE_RESULT' && adventureLastMissionResult) {
+    const { result } = adventureLastMissionResult;
     const reward = result.rewards;
     return (
       <div className="min-w-0 space-y-3" data-testid="move-result-screen">
@@ -705,7 +705,7 @@ export function CameraScreen() {
     );
   }
 
-  if (!v7ActiveAttempt) {
+  if (!adventureActiveAttempt) {
     return (
       <div className="space-y-3">
         <SubScreenHeader title="Camera AI" fallback="U05_MISSIONS" />
@@ -716,8 +716,8 @@ export function CameraScreen() {
     );
   }
 
-  const { attempt, challengeConfig } = v7ActiveAttempt;
-  const flags = v7DailyMissions?.flags ?? {
+  const { attempt, challengeConfig } = adventureActiveAttempt;
+  const flags = adventureDailyMissions?.flags ?? {
     aiCameraEnabled: false,
     pilotConservativeCapsEnabled: true,
     experimentalParams: {},
@@ -729,7 +729,7 @@ export function CameraScreen() {
   const { attemptId, lease } = attempt;
   const fallbackQuiz = async () => {
     try {
-      await v7CancelMissionAttempt(attemptId, {
+      await adventureCancelMissionAttempt(attemptId, {
         leaseToken: lease.leaseToken,
         deviceId: lease.deviceId,
         clientElapsedMs: attempt.accountedElapsedMs,
@@ -739,7 +739,7 @@ export function CameraScreen() {
       navigate('U05_MISSIONS');
       return;
     }
-    const session = await v7StartQuizSession({
+    const session = await adventureStartQuizSession({
       purpose: 'PRACTICE', group: 'TKD_KNOWLEDGE', mode: 'COUNT',
     });
     navigate(session ? 'U10_QUIZ' : 'U05_MISSIONS');
@@ -752,16 +752,16 @@ export function CameraScreen() {
         attempt={attempt}
         challengeConfig={challengeConfig}
         flags={flags}
-        onHeartbeat={(payload) => v7HeartbeatMissionAttempt(attemptId, payload)}
+        onHeartbeat={(payload) => adventureHeartbeatMissionAttempt(attemptId, payload)}
         onComplete={async (payload) => {
-          const res = await v7FinishMissionAttempt(attemptId, payload);
-          if (!res) throw new Error(useGameStore.getState().v7MissionError ?? 'Hãy gửi lại kết quả.');
+          const res = await adventureFinishMissionAttempt(attemptId, payload);
+          if (!res) throw new Error(useGameStore.getState().adventureMissionError ?? 'Hãy gửi lại kết quả.');
           if (useGameStore.getState().screen === 'U07_CAMERA') navigate('U09_MOVE_RESULT');
         }}
-        onRetry={(payload) => v7RetryMissionAttempt(attemptId, payload)}
+        onRetry={(payload) => adventureRetryMissionAttempt(attemptId, payload)}
         onCancel={async (payload) => {
           try {
-            await v7CancelMissionAttempt(attemptId, payload);
+            await adventureCancelMissionAttempt(attemptId, payload);
           } finally {
             navigate('U05_MISSIONS');
           }
@@ -775,10 +775,10 @@ export function CameraScreen() {
 export function QuizScreen() {
   const {
     screenParams,
-    v7QuizSession,
-    v7MissionLoading,
-    v7StartQuizSession,
-    v7SubmitQuizSession,
+    adventureQuizSession,
+    adventureMissionLoading,
+    adventureStartQuizSession,
+    adventureSubmitQuizSession,
     navigate,
   } = useGameStore();
 
@@ -787,11 +787,11 @@ export function QuizScreen() {
   const [submitWarning, setSubmitWarning] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!v7QuizSession) {
+    if (!adventureQuizSession) {
       const purpose = (screenParams.purpose as QuizPurpose) ?? 'PRACTICE';
       const group =
         (screenParams.group as 'TKD_KNOWLEDGE' | 'CENTER_KNOWLEDGE') ?? 'TKD_KNOWLEDGE';
-      void v7StartQuizSession({
+      void adventureStartQuizSession({
         purpose,
         mode: 'COUNT',
         group,
@@ -799,9 +799,9 @@ export function QuizScreen() {
         targetEntitlementIndex: screenParams.targetEntitlementIndex as 3 | 4 | undefined,
       });
     }
-  }, [v7QuizSession, screenParams, v7StartQuizSession]);
+  }, [adventureQuizSession, screenParams, adventureStartQuizSession]);
 
-  const questions = v7QuizSession?.questions ?? [];
+  const questions = adventureQuizSession?.questions ?? [];
   const total = questions.length;
   const safeIdx = Math.min(currentIdx, Math.max(0, total - 1));
   const activeQ = questions[safeIdx];
@@ -842,15 +842,15 @@ export function QuizScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!v7QuizSession) return;
+    if (!adventureQuizSession) return;
     if (answeredCount < total) {
       setSubmitWarning(`Em còn ${total - answeredCount} câu chưa hoàn thành.`);
       return;
     }
-    const res = await v7SubmitQuizSession(v7QuizSession.quizSessionId, {
+    const res = await adventureSubmitQuizSession(adventureQuizSession.quizSessionId, {
       answers: Object.values(answers),
       clientElapsedMs: 15000,
-      idempotencyKey: createIdempotencyKey(`quiz:${v7QuizSession.quizSessionId}`),
+      idempotencyKey: createIdempotencyKey(`quiz:${adventureQuizSession.quizSessionId}`),
     });
     if (res) {
       navigate('U11_QUIZ_RESULT');
@@ -861,9 +861,9 @@ export function QuizScreen() {
     <div className="min-w-0 space-y-3" data-testid="quiz-screen">
       <SubScreenHeader
         title={
-          v7QuizSession?.purpose === 'UNLOCK'
+          adventureQuizSession?.purpose === 'UNLOCK'
             ? 'Quiz Mở Khóa (Cần 3/3)'
-            : v7QuizSession?.purpose === 'PRACTICE'
+            : adventureQuizSession?.purpose === 'PRACTICE'
               ? 'Ôn Tập Quiz (0 G)'
               : 'Nhiệm Vụ Kiến Thức'
         }
@@ -901,7 +901,7 @@ export function QuizScreen() {
             <span>
               Câu {safeIdx + 1} · {activeQ.questionType}
             </span>
-            <span className="text-slate-400">{v7QuizSession?.group}</span>
+            <span className="text-slate-400">{adventureQuizSession?.group}</span>
           </div>
           <p className="text-sm font-bold text-white leading-snug">{activeQ.prompt}</p>
 
@@ -1001,25 +1001,25 @@ export function QuizScreen() {
 
       <button
         type="button"
-        disabled={v7MissionLoading || total === 0}
+        disabled={adventureMissionLoading || total === 0}
         onClick={() => void handleSubmit()}
         data-testid="quiz-submit-btn"
         className="min-h-[48px] w-full rounded-xl bg-emerald-500 font-extrabold text-slate-950 disabled:opacity-50"
       >
-        {v7MissionLoading ? 'Đang chấm điểm...' : `Nộp bài (${answeredCount}/${total})`}
+        {adventureMissionLoading ? 'Đang chấm điểm...' : `Nộp bài (${answeredCount}/${total})`}
       </button>
     </div>
   );
 }
 
 export function QuizResultScreen() {
-  const { v7QuizResult, navigate } = useGameStore();
+  const { adventureQuizResult, navigate } = useGameStore();
 
-  const session = v7QuizResult?.session;
-  const feedback = v7QuizResult?.feedback ?? [];
+  const session = adventureQuizResult?.session;
+  const feedback = adventureQuizResult?.feedback ?? [];
   const passed = session?.status === 'PASSED';
   const isUnlock = session?.purpose === 'UNLOCK';
-  const unlocked = Boolean(v7QuizResult?.unlockedEntitlement);
+  const unlocked = Boolean(adventureQuizResult?.unlockedEntitlement);
 
   const maxCombo = useMemo(() => {
     let best = 0;
@@ -1055,13 +1055,13 @@ export function QuizResultScreen() {
           Điểm số: <strong>{session?.score ?? 0}/{session?.totalQuestions ?? 0}</strong> · Combo
           tối đa: <strong data-testid="quiz-combo-count">{maxCombo}x</strong>
         </p>
-        {unlocked && v7QuizResult?.unlockedEntitlement && (
+        {unlocked && adventureQuizResult?.unlockedEntitlement && (
           <div
             data-testid="quiz-unlock-celebration"
             className="rounded-xl border border-cyan-400/50 bg-cyan-950/60 p-2 text-xs font-bold text-cyan-200"
           >
-            Đã mở khóa lượt thưởng #{v7QuizResult.unlockedEntitlement.entitlementIndex + 1} cho
-            nhiệm vụ {v7QuizResult.unlockedEntitlement.slotId}!
+            Đã mở khóa lượt thưởng #{adventureQuizResult.unlockedEntitlement.entitlementIndex + 1} cho
+            nhiệm vụ {adventureQuizResult.unlockedEntitlement.slotId}!
           </div>
         )}
         {isUnlock && !unlocked && (
@@ -1069,9 +1069,9 @@ export function QuizResultScreen() {
             Cần đúng 3/3 câu để mở khóa lượt thưởng thêm.
           </div>
         )}
-        {v7QuizResult?.rewardClaim && (
+        {adventureQuizResult?.rewardClaim && (
           <div className="text-xs font-extrabold text-amber-300">
-            +{v7QuizResult.rewardClaim.coinsDelta} G · +{v7QuizResult.rewardClaim.expDelta} XP
+            +{adventureQuizResult.rewardClaim.coinsDelta} G · +{adventureQuizResult.rewardClaim.expDelta} XP
           </div>
         )}
       </div>

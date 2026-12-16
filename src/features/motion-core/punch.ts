@@ -19,7 +19,7 @@ import type {
   MotionEngineSample,
   MotionEvent,
   MotionPhase,
-} from '../game/v7/contracts/v7-mission.contracts';
+} from '../game/adventure/contracts/mission.contracts';
 import {
   aspectDistance,
   computeTorsoBox,
@@ -30,7 +30,7 @@ import {
   type TorsoBox,
   type VirtualTargetEngineConfig,
   type VirtualTargetState,
-} from '../game/v7/motion/virtual-target';
+} from '../game/adventure/motion/virtual-target';
 
 export const PUNCH_TARGET_RD_STATUS = 'EXPERIMENTAL_R_AND_D' as const;
 export const PUNCH_TARGET_ALGORITHM_VERSION = '0.1.0-rd' as const;
