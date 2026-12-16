@@ -102,8 +102,8 @@ function buildMockDailyPayload() {
   };
 }
 
-export async function setupApiMocks(page: Page) {
-  const dailyPayload = buildMockDailyPayload();
+export async function setupApiMocks(page: Page, camera = false) {
+  const dailyPayload = buildMockDailyPayload(); dailyPayload.flags.aiCameraEnabled = camera;
 
   await page.route('**/api/v1/game/v7/**', async (route) => {
     const url = route.request().url();
@@ -138,7 +138,7 @@ export async function setupApiMocks(page: Page) {
     if (url.endsWith('/missions/attempts/active')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ attempt: null, challengeConfig: null }) });
     }
-    if (url.endsWith('/missions/attempts/start')) {
+    if (url.endsWith('/missions/attempts/start') || url.endsWith('/retry')) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',

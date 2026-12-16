@@ -1,3 +1,4 @@
+import { setupApiMocks } from './game-v7-fixtures';
 import { expect, test, type Page } from '@playwright/test';
 
 const VIEWPORTS = [
@@ -33,6 +34,29 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
 }
 
 async function seedDemoAuth(page: Page) {
+  // Gameplay regression only. Real acceptance uses the separate live suite.
+  await page.route('**/api/v1/game/v7/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const body = route.request().postDataJSON() ?? {};
+    if (path.endsWith('/progress')) return route.fulfill({status:503,json:{}});
+    if (path.endsWith('/runs')) {
+      const run = buildSeededV7Progress({scene:'CLIMBING', chapterId:body.chapterId}).v7Progress.activeRun;
+      return route.fulfill({json:{...run, combatStats:run.statSnapshot, lastSafeX:180, lastSafeY:0, bestHeight:0,revision:1}});
+    }
+    if (path.endsWith('/tutorial-flags')) {
+      const cached = await page.evaluate(() => JSON.parse(localStorage.getItem('taeklink:v7:cache:v2:tenant-1:person-1')!));
+      const run = cached.activeRun;
+      return route.fulfill({json:{...cached, tutorialFlags:{...cached.tutorialFlags,...body.flags},
+        activeRun:{...run,combatStats:run.statSnapshot,activeBossAttemptId:run.bossAttemptId,
+        lastSafeX:run.checkpoint.playerX,lastSafeY:run.checkpoint.playerY,bestHeight:0}}});
+    }
+    if (path.endsWith('/boss-attempts')) return route.fulfill({json:{attemptId:'e2e_retry',runRevision:3,equippedUltimateId:'cuon360'}});
+    if (path.endsWith('/finish')) {
+      const won = body.outcome === 'victory';
+      return route.fulfill({json:{rewardCoins:won?10:0,rewardExp:won?5:0,newCoins:won?60:50,newExp:won?5:0,newLevel:1,unlockedChapterId:won?'ch2_bamboo':null}});
+    }
+    return route.fulfill({status:503,json:{}});
+  });
   await page.addInitScript(() => {
     window.localStorage.setItem(
       'taeklink.web.auth.tokens',
@@ -76,7 +100,7 @@ function buildSeededV7Progress(opts: {
     powerMult: 1 + (enhancements.power ?? 0) * 0.12,
     rateMult: 1 + (enhancements.speed ?? 0) * 0.1,
     moveMult: 1,
-    kiGainMult: 1 + (enhancements.ki ?? 0) * 0.2,
+    kiGainMult: 1.25 ** (enhancements.ki ?? 0),
     pierce: false,
     homing: false,
     shotRange: 230,
@@ -171,7 +195,7 @@ test.describe('TaekLink Game V7 E2E', () => {
       await page.evaluate(async () => {
         const modulePath = '/src/features/game/v7/boss/BossSimulation.ts';
         const { BossSimulation } = await import(/* @vite-ignore */ modulePath);
-        const metrics = { movingShots: 0, movingDamage: 0, movedFrames: 0 };
+        const metrics = { movingShots: 0, movingDamage: 0, movedFrames: 0, movingTime: 0 };
         Object.assign(window, { rangedAttackMetrics: metrics });
         const original = BossSimulation.prototype.step;
         BossSimulation.prototype.step = function(dt: number, input: { moveX: number; moveY: number }) {
@@ -180,6 +204,7 @@ test.describe('TaekLink Game V7 E2E', () => {
           const y = this.player.y;
           const result = original.call(this, dt, input);
           if (Math.hypot(input.moveX, input.moveY) > 0.12) {
+            metrics.movingTime += dt;
             if (this.nextBasicShot > timer) metrics.movingShots++;
             metrics.movingDamage += result.hitDamage;
             if (x !== this.player.x || y !== this.player.y) metrics.movedFrames++;
@@ -188,11 +213,14 @@ test.describe('TaekLink Game V7 E2E', () => {
         };
       });
       await page.keyboard.down('ArrowUp');
-      await page.waitForTimeout(600);
+      const waitForMovement = (seconds:number) => page.waitForFunction(t =>
+        (window as Window & {rangedAttackMetrics:{movingTime:number}}).rangedAttackMetrics.movingTime>=t, seconds);
+      await waitForMovement(0.60);
+      let target = 0.60;
       await page.keyboard.up('ArrowUp');
       for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight']) {
         await page.keyboard.down(key);
-        await page.waitForTimeout(400);
+        await waitForMovement(target += 0.40);
         await page.keyboard.up(key);
       }
       const metrics = await page.evaluate(() => (window as unknown as {
@@ -231,11 +259,15 @@ test.describe('TaekLink Game V7 E2E', () => {
       await assertNoHorizontalOverflow(page, `${vp.name} v7-collection-skins`);
 
       // Daily Missions + Quiz
+      await setupApiMocks(page);
       await page.getByRole('button', { name: 'Nhiệm vụ' }).click();
       await expect(page.getByTestId('missions-screen')).toBeVisible();
       await assertNoHorizontalOverflow(page, `${vp.name} missions`);
-      await page.getByRole('button', { name: /Thực hiện Vận động nhẹ/i }).click();
-      await page.getByRole('button', { name: /Quiz/i }).first().click();
+      await page.getByTestId('mission-slot-PHY_1').getByRole('button',{name:/Thực hiện|Tập thêm/}).click();
+      await expect(page.getByTestId('mission-detail-screen')).toBeVisible();
+      await page.getByRole('button', { name: 'Quay lại' }).click();
+      await page.getByRole('button',{name:'Nhiệm vụ',exact:true}).click();
+      await page.getByTestId('practice-quiz-btn').click();
       await expect(page.getByTestId('quiz-screen')).toBeVisible();
       await assertNoHorizontalOverflow(page, `${vp.name} quiz`);
       await page.getByRole('button', { name: 'Quay lại' }).click();
@@ -417,7 +449,7 @@ test.describe('TaekLink Game V7 E2E', () => {
 
     await ultBtn.click();
     await expect(page.getByTestId('v7-cg-overlay')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('[data-testid="v7-cg-overlay"] img[src="/cards/C31_phuong_vu.png"]')).toBeVisible();
+    await expect(page.locator('[data-testid="v7-cg-overlay"] :is(video[src="/game/v7/cuon360.mp4"],img[src="/cards/C31_phuong_vu.png"]):visible').first()).toBeVisible();
     await assertNoHorizontalOverflow(page, '375x812 boss-cg');
 
     // Skip CG -> idempotent resolve

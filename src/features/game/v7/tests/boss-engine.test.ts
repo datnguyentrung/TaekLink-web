@@ -45,6 +45,18 @@ function setGap(sim: BossSimulation, targetGap: number) {
 }
 
 describe('BossSimulation — Boss Arena V2.1', () => {
+  it('reports a lethal circle attack once so the arena can show defeat', () => {
+    const sim = createSim();
+    sim.mode = 'combat';
+    sim.player.hp = 1;
+    sim.player.invuln = 0;
+    sim.boss.fsm = 'TELEGRAPH';
+    sim.telegraph = { type: 'circle', x: sim.player.x, y: sim.player.y,
+      angle: 0, remaining: 0, duration: 1, phase: 1 };
+    expect(sim.step(1 / 60, NO_INPUT).outcome).toBe('defeat');
+    expect(sim.step(1 / 60, NO_INPUT).outcome).toBeNull();
+  });
+
   it('computes exact edge-to-edge gap and enforces inclusive activationMin/Max boundaries', () => {
     const sim = createSim('ch1_dojo', ['tolo', 'shot']);
     // Move rocks out of the direct vertical line just in case

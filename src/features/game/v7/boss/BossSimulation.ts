@@ -1046,7 +1046,7 @@ export class BossSimulation {
         this.telegraph.remaining -= dt;
         if (this.telegraph.remaining <= 0) {
           this.boss.fsm = 'ATTACK';
-          this.executeBossAttack(this.telegraph);
+          this.executeBossAttack(this.telegraph, events);
           this.telegraph = null;
           this.boss.fsm = 'RECOVERY';
           this.boss.stateTimer = cfg.recoverySec;
@@ -1085,7 +1085,7 @@ export class BossSimulation {
     }
   }
 
-  private executeBossAttack(tele: BossTelegraph): void {
+  private executeBossAttack(tele: BossTelegraph, events: BossSimulationEvents): void {
     const cfg = this.bossConfig;
     if (tele.type === 'circle') {
       this.fx.push({
@@ -1097,7 +1097,7 @@ export class BossSimulation {
         blastRadius: cfg.circleRadius,
       });
       if (dist(this.player, tele) < cfg.circleRadius + this.player.r) {
-        this.hurtPlayer(cfg.circleDamage);
+        this.hurtPlayer(cfg.circleDamage, events);
       }
     } else {
       const n = tele.phase === 2 ? cfg.fanCountPhase2 : cfg.fanCountPhase1;
@@ -1224,7 +1224,7 @@ export class BossSimulation {
     }
   }
 
-  private hurtPlayer(damage: number, events?: BossSimulationEvents): void {
+  private hurtPlayer(damage: number, events: BossSimulationEvents): void {
     if (this.player.invuln > 0 || this.practice) return;
     this.player.hp = Math.max(0, this.player.hp - damage);
     this.player.invuln = 0.85;
@@ -1240,7 +1240,7 @@ export class BossSimulation {
       this.action = null;
       this.activeTech = null;
       this.mode = 'defeat';
-      if (events) events.outcome = 'defeat';
+      events.outcome = 'defeat';
     }
   }
 
