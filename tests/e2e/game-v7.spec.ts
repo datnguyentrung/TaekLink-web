@@ -94,9 +94,9 @@ function buildSeededV7Progress(opts: {
     climbRecoverMult: 0.95,
   };
   const v7Progress = {
-    schemaVersion: 1,
-    tenantId: 'default',
-    playerId: 'student-1',
+    schemaVersion: 2,
+    tenantId: 'tenant-1',
+    playerId: 'person-1',
     revision: 2,
     unlockedChapterIds: ['ch1_dojo'],
     completedChapterIds: [],
@@ -156,6 +156,56 @@ function buildSeededV7Progress(opts: {
 }
 
 test.describe('TaekLink Game V7 E2E', () => {
+  for (const vp of VIEWPORTS) {
+    test(`fires inner energy while moving at ${vp.name}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await seedDemoAuth(page);
+      const payload = buildSeededV7Progress({ scene: 'BOSS_ARENA', bossPracticeDone: true, maxHp: 500 });
+      await page.addInitScript((seed) => {
+        localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(seed.v7Progress));
+        localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen: seed.screen, v7SelectedChapterId: 'ch1_dojo' }));
+      }, payload);
+      await page.goto('/game');
+      await expect(page.getByTestId('v7-boss-arena-screen')).toBeVisible();
+      // Observe the real engine without changing its input, positions or damage.
+      await page.evaluate(async () => {
+        const modulePath = '/src/features/game/v7/boss/BossSimulation.ts';
+        const { BossSimulation } = await import(/* @vite-ignore */ modulePath);
+        const metrics = { movingShots: 0, movingDamage: 0, movedFrames: 0 };
+        Object.assign(window, { rangedAttackMetrics: metrics });
+        const original = BossSimulation.prototype.step;
+        BossSimulation.prototype.step = function(dt: number, input: { moveX: number; moveY: number }) {
+          const timer = this.nextBasicShot;
+          const x = this.player.x;
+          const y = this.player.y;
+          const result = original.call(this, dt, input);
+          if (Math.hypot(input.moveX, input.moveY) > 0.12) {
+            if (this.nextBasicShot > timer) metrics.movingShots++;
+            metrics.movingDamage += result.hitDamage;
+            if (x !== this.player.x || y !== this.player.y) metrics.movedFrames++;
+          }
+          return result;
+        };
+      });
+      await page.keyboard.down('ArrowUp');
+      await page.waitForTimeout(600);
+      await page.keyboard.up('ArrowUp');
+      for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight']) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(400);
+        await page.keyboard.up(key);
+      }
+      const metrics = await page.evaluate(() => (window as unknown as {
+        rangedAttackMetrics: { movingShots: number; movingDamage: number; movedFrames: number }
+      }).rangedAttackMetrics);
+      expect(metrics.movingShots).toBeGreaterThanOrEqual(2);
+      expect(metrics.movingDamage).toBeGreaterThan(0);
+      expect(metrics.movedFrames).toBeGreaterThan(10);
+      await assertNoHorizontalOverflow(page, `${vp.name} moving ranged attack`);
+      await page.screenshot({ path: testInfo.outputPath('moving-ranged-attack.png') });
+    });
+  }
+
   for (const vp of VIEWPORTS) {
     test(`Lobby, Daily Missions, Quiz, Physical Profile, Collection & zero horizontal overflow at ${vp.name}`, async ({
       page,
@@ -271,7 +321,7 @@ test.describe('TaekLink Game V7 E2E', () => {
     });
     await page.addInitScript((payload) => {
       if (!window.localStorage.getItem('tk_game_state_v2')) {
-        window.localStorage.setItem('taeklink:v7:progress:v1:default:student-1', JSON.stringify(payload.v7Progress));
+        window.localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
         window.localStorage.setItem(
           'tk_game_state_v2',
           JSON.stringify({
@@ -318,7 +368,7 @@ test.describe('TaekLink Game V7 E2E', () => {
       enhancements: { power: 3, speed: 3, ki: 6 },
     });
     await page.evaluate((payload) => {
-      window.localStorage.setItem('taeklink:v7:progress:v1:default:student-1', JSON.stringify(payload.v7Progress));
+      window.localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
       window.localStorage.setItem(
         'tk_game_state_v2',
         JSON.stringify({
@@ -400,7 +450,7 @@ test.describe('TaekLink Game V7 E2E', () => {
     });
 
     await page.addInitScript((payload) => {
-      window.localStorage.setItem('taeklink:v7:progress:v1:default:student-1', JSON.stringify(payload.v7Progress));
+      window.localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
       window.localStorage.setItem(
         'tk_game_state_v2',
         JSON.stringify({

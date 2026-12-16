@@ -1,0 +1,847 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Activity,
+  Camera,
+  Maximize,
+  Minimize,
+  Play,
+  Pause,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
+import { scan } from './pose'
+import { camera, replay, type Live, type Recording } from './session'
+import { Profiles } from './Profiles'
+import { profile, names, views } from './profile'
+import { Annotations, Benchmark } from './Review'
+import { Chart, Overlay, type Options } from './Visual'
+import type { Clip, Config, Exercise, Rep, View } from './types'
+import './lab.css'
+
+const formats = { '9:16': 9 / 16, '3:4': 3 / 4, '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9, Gốc: 0 }
+type Format = keyof typeof formats
+const empty: Clip = { name: '', url: '', exercise: 'raise', view: 'front', fps: 30, rough: '' }
+const seconds = (ms: number) => (ms / 1000).toFixed(2)
+const status = { valid: 'Đạt', invalid: 'Chưa đạt', unscorable: 'Thiếu dữ liệu' }
+const optionsText = {
+  skeleton: 'Khung xương',
+  target: 'Mốc',
+  labels: 'Tên khớp',
+  angle: 'Góc gối',
+  raw: 'Điểm thô',
+}
+const tabs = ['Phân tích', 'Thông số', 'Gán nhãn', 'Benchmark']
+const initial = { skeleton: true, target: true, labels: false, angle: false, raw: false }
+type Cache = Record<string, { recording: Recording; config: Config }>
+
+function countPairs(reps: Rep[]) {
+  let pairs = 0,
+    prev: Rep | undefined
+  for (const rep of reps) {
+    if (prev && prev.side !== rep.side && rep.metrics.alternating === 1) {
+      pairs++
+      prev = undefined
+    } else prev = rep
+  }
+  return pairs
+}
+function Timeline({ reps, seek }: { reps: Rep[]; seek?: (t: number) => void }) {
+  return (
+    <div className="ml-log">
+      {reps.map((r, i) => (
+        <details key={i}>
+          <summary>
+            <span className={r.status}>{status[r.status]}</span> {r.side === 'left' ? 'Trái' : 'Phải'} ·{' '}
+            {seconds(r.peak)} s · {r.reason}
+          </summary>
+          <div className="ml-row">
+            {[r.start, r.peak, r.end].map((t, k) => (
+              <button key={k} disabled={!seek} onClick={() => seek?.(t)}>
+                {['Đầu', 'Đỉnh', 'Cuối'][k]} {seconds(t)} s
+              </button>
+            ))}
+          </div>
+          <p>
+            {Object.entries(r.metrics)
+              .map(([k, v]) => k + ' ' + v.toFixed(2))
+              .join(' · ')}
+          </p>
+        </details>
+      ))}
+    </div>
+  )
+}
+
+export default function MotionLab() {
+  const [clips, setClips] = useState<Clip[]>([])
+  const [clip, choose] = useState(empty)
+  const [config, set] = useState(() => profile(empty.exercise, empty.view))
+  const [cache, save] = useState<Cache>({})
+  const [tab, show] = useState(0)
+  const [student, preview] = useState(false)
+  const [cam, source] = useState(false)
+  const [front, face] = useState(true)
+  const [mirror, flip] = useState(false)
+  const [live, stream] = useState<Live>()
+  const [active, start] = useState(false)
+  const [options, toggle] = useState<Options>(initial)
+  const [time, clock] = useState(0)
+  const [duration, length] = useState(0)
+  const [format, setFormat] = useState<Format>(() => {
+    try {
+      const saved = localStorage.getItem('motion.camera.format')
+      if (saved && Object.hasOwn(formats, saved)) return saved as Format
+    } catch {
+      /* Private browsing */
+    }
+    return '9:16'
+  })
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  function measure(v: HTMLVideoElement) {
+    if (v.videoHeight) setSize({ width: v.videoWidth, height: v.videoHeight })
+  }
+  const angleRef = useRef(0)
+  const [rotation, rotate] = useState(0)
+  const angle = cam ? rotation : 0
+  const sideways = angle % 180 !== 0
+  const rawAspect = size.height ? size.width / size.height : 9 / 16
+  const aspect = sideways ? 1 / rawAspect : rawAspect
+  const rotateButton = cam && (
+    <button
+      aria-label="Xoay camera"
+      onClick={() => {
+        angleRef.current = (rotation + 90) % 360
+        rotate(angleRef.current)
+      }}
+    >
+      ↻ {angle}°
+    </button>
+  )
+  const display = cam && formats[format] ? formats[format] : aspect
+  const [playing, play] = useState(false)
+  const [speed, rate] = useState(1)
+  const [error, warn] = useState('')
+  const [progress, report] = useState('')
+  const [sound, mute] = useState(false)
+  const audio = useRef<AudioContext | null>(null)
+  const screen = useRef<HTMLDivElement>(null)
+  const [expanded, expand] = useState(false)
+  useEffect(() => {
+    const sync = () =>
+      expand(!!document.fullscreenElement && document.fullscreenElement === screen.current)
+    const exit = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.fullscreenElement) expand(false)
+    }
+    document.addEventListener('fullscreenchange', sync)
+    document.addEventListener('keydown', exit)
+    return () => {
+      document.removeEventListener('fullscreenchange', sync)
+      document.removeEventListener('keydown', exit)
+    }
+  }, [])
+  async function fullscreen() {
+    if (expanded) {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      expand(false)
+    } else {
+      try {
+        await screen.current!.requestFullscreen()
+      } catch {
+        expand(true)
+      }
+    }
+  }
+  const video = useRef<HTMLVideoElement>(null)
+  const task = useRef<AbortController | null>(null)
+  const busy = !!progress
+  const locked = active || busy
+  const recording = cache[clip.name]?.recording
+  const analysis = useMemo(
+    () => (recording ? replay(clip, config, recording) : undefined),
+    [clip, config, recording],
+  )
+  const results = useMemo(
+    () =>
+      tab === 3
+        ? clips.flatMap((c) => {
+            const item = cache[c.name]
+            return item ? [replay(c, item.config, item.recording).result] : []
+          })
+        : [],
+    [cache, clips, tab],
+  )
+  function select(c: Clip) {
+    if (c.name === clip.name) {
+      show(0)
+      return
+    }
+    choose(c)
+    set(cache[c.name]?.config ?? profile(c.exercise, c.view))
+    show(0)
+    clock(0)
+    rate(1)
+    play(false)
+    warn('')
+    length(0)
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/__motion/clips', { signal: controller.signal })
+      .then((r) => r.json())
+      .then((list: Clip[]) => {
+        setClips(list)
+        if (list.length) {
+          choose(list[0])
+          set(profile(list[0].exercise, list[0].view))
+        } else warn('Chưa có video MP4 trong public/video_test_task.')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) warn('Không đọc được danh sách video cục bộ.')
+      })
+    const close = () => task.current?.abort()
+    window.addEventListener('pagehide', close)
+    return () => {
+      controller.abort()
+      close()
+      void audio.current?.close()
+      window.removeEventListener('pagehide', close)
+    }
+  }, [])
+  async function run(list: Clip[]) {
+    video.current?.pause()
+    warn('')
+    const job = (task.current = new AbortController())
+    try {
+      for (const [i, c] of list.entries()) {
+        const cfg =
+          c.name === clip.name &&
+          (list.length === 1 || (config.exercise === c.exercise && config.view === c.view))
+            ? config
+            : profile(c.exercise, c.view)
+        const update = (n: number) =>
+          report(i + 1 + '/' + list.length + ' · ' + Math.round(100 * n) + '%')
+        update(0)
+        const recording = await scan(c, job.signal, update)
+        save((prev) => ({ ...prev, [c.name]: { config: cfg, recording } }))
+      }
+      if (list.length === 1 && list[0] === clip && tab !== 3) seek(0)
+    } catch (e) {
+      if (!job.signal.aborted) warn('Kiểm tra mô hình và video. ' + String(e))
+    } finally {
+      report('')
+    }
+  }
+  async function begin() {
+    const job = (task.current = new AbortController())
+    warn('')
+    stream(undefined)
+    start(true)
+    try {
+      await camera(video.current!, config, front, job.signal, stream, () => angleRef.current)
+    } catch (e) {
+      if (!job.signal.aborted) warn('Không thể mở camera. ' + String(e))
+    } finally {
+      start(false)
+    }
+  }
+  useEffect(() => {
+    if (!playing || cam) return
+    const el = video.current!
+    let id = 0
+    const useMedia = !!el.requestVideoFrameCallback
+    const tick = (_: number, meta?: VideoFrameCallbackMetadata) => {
+      clock((meta?.mediaTime ?? el.currentTime) * 1000)
+      id = useMedia ? el.requestVideoFrameCallback(tick) : requestAnimationFrame(tick)
+    }
+    tick(0)
+    return () => (useMedia ? el.cancelVideoFrameCallback(id) : cancelAnimationFrame(id))
+  }, [playing, cam])
+  function seek(t: number) {
+    const el = video.current!
+    el.pause()
+    el.currentTime = Math.max(0, Math.min(duration, t)) / 1000
+    clock(el.currentTime * 1000)
+  }
+  const index = recording?.frames.findLastIndex((f) => f.t <= time + 0.01) ?? -1
+  const sample = cam ? live?.sample : analysis?.samples[index]
+  const frame = cam ? live?.frame : recording?.frames[index]
+  const all = cam ? (live?.reps ?? []) : (analysis?.result.reps ?? [])
+  const reps = cam ? all : all.filter((r) => r.end <= time + 0.01)
+  const valid = reps.filter((r) => r.status === 'valid').length
+  const last = reps.at(-1)
+  const now = cam ? (frame?.t ?? 0) : time
+  const recent =
+    (cam ? active : playing) && last && now - last.end < 850 && now >= last.end ? last : undefined
+  const preparing = cam && active && live?.startedAt === undefined
+  const starting = cam && active && live?.startedAt !== undefined && now - live.startedAt < 900
+  const prompt = cam
+    ? active
+      ? (live?.prompt ?? 'Đang mở camera…')
+      : 'Đứng trong khung, để lộ cả hai cổ chân'
+    : ''
+  const feedback =
+    prompt ||
+    sample?.issue ||
+    (sample?.reached ? sample.feedback : recent?.reason) ||
+    sample?.feedback ||
+    'Phân tích video để xem hướng dẫn'
+  const prior = useRef(0)
+  const priorConfig = useRef(config)
+  useEffect(() => {
+    if (
+      config === priorConfig.current &&
+      valid > prior.current &&
+      sound &&
+      (cam ? active : playing) &&
+      audio.current
+    ) {
+      const ctx = audio.current
+      const osc = ctx.createOscillator(),
+        gain = ctx.createGain()
+      osc.frequency.value = 780
+      gain.gain.value = 0.07
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.15)
+    }
+    priorConfig.current = config
+    prior.current = valid
+  }, [valid, sound, cam, active, playing, config])
+  const complete = cam ? live && !active : duration > 0 && time >= duration - 1
+  const fps = cam ? live?.fps : analysis ? 1000 / analysis.result.latency : 0
+  const step = (n: number) => {
+    const pts = clip.ptsMs
+    if (!pts) return seek(time + (n * 1000) / clip.fps)
+    const i = pts.findLastIndex((t) => t <= time + 0.01)
+    seek(pts[Math.min(pts.length - 1, Math.max(0, i + n))] + 0.1)
+  }
+  function changeSource(next: boolean) {
+    if (next === cam) return
+    setSize({ width: 0, height: 0 })
+    source(next)
+    show(0)
+    flip(next && front)
+    stream(undefined)
+    clock(0)
+    play(false)
+    warn('')
+    rate(1)
+    length(0)
+  }
+  return (
+    <main className={'ml ' + (student ? 'ml-student' : '')}>
+      <header>
+        <div className="ml-row">
+          <Activity size={26} />
+          <strong>TaekLink</strong>
+          <span>Motion Lab</span>
+        </div>
+        <button
+          onClick={() => {
+            preview(!student)
+            show(0)
+          }}
+        >
+          {student ? 'Về phòng lab' : 'Học viên'}
+        </button>
+      </header>
+      <div className="ml-body">
+        {!student && (
+          <nav className="ml-row">
+            {['Video', 'Camera'].map((v, i) => (
+              <button
+                key={v}
+                disabled={locked}
+                aria-pressed={cam === !!i}
+                onClick={() => changeSource(!!i)}
+              >
+                {v}
+              </button>
+            ))}
+            <span>Chỉ trên máy · R&D 5.0</span>
+          </nav>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {!student && (
+          <div className="ml-select">
+            {!cam ? (
+              <label>
+                Video thử nghiệm
+                <select
+                  disabled={locked}
+                  value={clip.name}
+                  onChange={(e) => select(clips.find((c) => c.name === e.target.value)!)}
+                >
+                  {clips.map((c) => (
+                    <option key={c.name}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                Camera
+                <select
+                  disabled={locked}
+                  value={front ? 'front' : 'rear'}
+                  onChange={(e) => {
+                    face(e.target.value === 'front')
+                    flip(e.target.value === 'front')
+                  }}
+                >
+                  <option value="front">Trước</option>
+                  <option value="rear">Sau</option>
+                </select>
+              </label>
+            )}
+            <label>
+              Bài tập
+              <select
+                disabled={locked}
+                value={config.exercise}
+                onChange={(e) => {
+                  set(profile(e.target.value as Exercise, config.view))
+                  stream(undefined)
+                }}
+              >
+                {Object.entries(names).map(([k, n]) => (
+                  <option key={k} value={k}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Góc nhìn
+              <select
+                disabled={locked}
+                value={config.view}
+                onChange={(e) => {
+                  set(profile(config.exercise, e.target.value as View))
+                  stream(undefined)
+                }}
+              >
+                {Object.entries(views).map(([k, n]) => (
+                  <option key={k} value={k}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        {progress && (
+          <div className="ml-row">
+            <strong>Đang phân tích {progress}</strong>
+            <button onClick={() => task.current?.abort()}>Hủy</button>
+          </div>
+        )}
+        <div className="ml-grid">
+          <section className="ml-stage">
+            {student && <h2>{names[config.exercise]}</h2>}
+            {cam && (
+              <div className="ml-row">
+                <label>
+                  Khung hình{' '}
+                  <select
+                    value={format}
+                    onChange={(e) => {
+                      const next = e.target.value as Format
+                      setFormat(next)
+                      try {
+                        localStorage.setItem('motion.camera.format', next)
+                      } catch {
+                        /* Session only */
+                      }
+                    }}
+                  >
+                    {Object.keys(formats).map((f) => (
+                      <option key={f} value={f}>
+                        {f === 'Gốc' ? 'Gốc · tự động' : f}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {rotateButton}
+                {active && size.width > 0 && (
+                  <small>
+                    Camera {size.width} × {size.height}
+                    {Math.abs(display - aspect) > 0.001
+                      ? display < aspect
+                        ? ' · Cắt hai bên'
+                        : ' · Cắt trên dưới'
+                      : ''}
+                  </small>
+                )}
+              </div>
+            )}
+            <div ref={screen} className={expanded ? 'ml-screen ml-expanded' : 'ml-screen'}>
+              <div
+                style={{
+                  position: 'relative',
+                  overflow: 'hidden',
+                  aspectRatio: display,
+                  width: 'min(100%, ' + display * (expanded ? 100 : cam ? 68 : 56) + 'dvh)',
+                }}
+              >
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: '50%',
+                    top: '50%',
+                    transform: 'translate(-50%,-50%)',
+                    width: Math.max(1, aspect / display) * 100 + '%',
+                    height: Math.max(1, display / aspect) * 100 + '%',
+                  }}
+                >
+                  <video
+                    key={cam ? 'camera' : clip.name}
+                    ref={video}
+                    muted
+                    playsInline
+                    preload="auto"
+                    src={cam ? undefined : clip.url || undefined}
+                    style={{
+                      position: 'absolute',
+                      left: '50%',
+                      top: '50%',
+                      width: sideways ? 100 / aspect + '%' : '100%',
+                      height: sideways ? 100 * aspect + '%' : '100%',
+                      display: 'block',
+                      maxWidth: 'none',
+                      transform:
+                        'translate(-50%,-50%) scaleX(' +
+                        (mirror ? -1 : 1) +
+                        ') rotate(' +
+                        angle +
+                        'deg)',
+                    }}
+                    onLoadedMetadata={(e) => {
+                      const v = e.currentTarget
+                      measure(v)
+                      if (!cam) length(v.duration * 1000)
+                    }}
+                    onResize={(e) => {
+                      const v = e.currentTarget
+                      if (v.videoHeight) measure(v)
+                    }}
+                    onPlay={() => play(true)}
+                    onPause={(e) => {
+                      play(false)
+                      if (!cam) clock(e.currentTarget.currentTime * 1000)
+                    }}
+                    onEnded={() => {
+                      if (!cam) clock(duration)
+                    }}
+                  />
+                  <Overlay
+                    sample={cam && !active ? undefined : sample}
+                    frame={frame}
+                    options={
+                      preparing
+                        ? { ...options, target: false, skeleton: !student && options.skeleton }
+                        : student
+                          ? { ...initial, skeleton: false }
+                          : options
+                    }
+                    mirror={mirror}
+                  />
+                </div>
+              </div>
+              {cam && !active && (
+                <div className="ml-guide">
+                  <svg
+                    viewBox="0 0 100 180"
+                    width="94"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  >
+                    <circle cx="50" cy="23" r="13" />
+                    <path d="M50 40V96L30 157M50 96L70 157M13 89L30 51H70L87 89" />
+                  </svg>
+                </div>
+              )}
+              <button
+                className="ml-expand"
+                aria-label={expanded ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                onClick={fullscreen}
+              >
+                {expanded ? <Minimize /> : <Maximize />}
+              </button>
+              <div className="ml-flash" data-swing={config.exercise === 'swing'} role="status">
+                {preparing ? (
+                  <div className="ml-ready">
+                    {live?.countdown && <strong key={live.countdown}>{live.countdown}</strong>}
+                    <span>{live?.countdown ? 'Giữ yên để bắt đầu' : prompt}</span>
+                  </div>
+                ) : recent ? (
+                  <div key={recent.end} className={'ml-result ' + recent.status}>
+                    <strong>
+                      {recent.status === 'valid'
+                        ? '★ Đạt +1'
+                        : recent.status === 'invalid'
+                          ? 'Chưa đạt'
+                          : 'Chưa đo được'}
+                    </strong>
+                    {recent.status !== 'valid' && <span>{recent.reason}</span>}
+                  </div>
+                ) : (
+                  starting && (
+                    <div className="ml-result valid">
+                      <strong>Bắt đầu!</strong>
+                    </div>
+                  )
+                )}
+              </div>
+              {expanded && (
+                <div className="ml-tools">
+                  {rotateButton}
+                  <span>{error || progress || feedback}</span>
+                  {cam ? (
+                    <button onClick={() => (active ? task.current?.abort() : void begin())}>
+                      {active ? 'Dừng camera' : 'Mở camera'}
+                    </button>
+                  ) : (
+                    <button
+                      disabled={!duration || busy}
+                      onClick={() => (playing ? video.current!.pause() : void video.current!.play())}
+                    >
+                      {playing ? 'Tạm dừng' : 'Phát'}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="ml-count">
+                <b key={valid}>{valid}</b> đạt{' '}
+              </div>
+            </div>
+            <div className="ml-cue" data-lost={!!sample?.issue}>
+              {feedback}
+            </div>
+            {student && (
+              <>
+                <progress max={10} value={valid} />
+                <p>
+                  {complete
+                    ? 'Kết thúc · ' + valid + ' lần đạt'
+                    : 'Mục tiêu thử · 10 lần trong tầm thoải mái'}
+                </p>
+              </>
+            )}
+            {!cam && (
+              <>
+                <input
+                  aria-label="Tua video"
+                  type="range"
+                  min={0}
+                  max={duration}
+                  step={1}
+                  value={time}
+                  onChange={(e) => seek(+e.target.value)}
+                />
+                <div className="ml-row">
+                  <button
+                    className="ml-go"
+                    disabled={!duration || busy}
+                    aria-label={playing ? 'Tạm dừng' : 'Phát'}
+                    onClick={() => (playing ? video.current!.pause() : void video.current!.play())}
+                  >
+                    {playing ? <Pause /> : <Play />}
+                  </button>
+                  <button aria-label="Về đầu" onClick={() => seek(0)}>
+                    <RotateCcw />
+                  </button>
+                  {!student && (
+                    <>
+                      <button onClick={() => step(-1)}>−1f</button>
+                      <button onClick={() => step(1)}>+1f</button>
+                      <select
+                        aria-label="Tốc độ"
+                        value={speed}
+                        onChange={(e) => {
+                          rate(+e.target.value)
+                          video.current!.playbackRate = +e.target.value
+                        }}
+                      >
+                        {[0.25, 0.5, 1, 1.5, 2].map((n) => (
+                          <option key={n} value={n}>
+                            {n}×
+                          </option>
+                        ))}
+                      </select>
+                      <span>
+                        {seconds(time)} / {seconds(duration)} s
+                      </span>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+            <div className="ml-row">
+              {cam ? (
+                <button
+                  className="ml-go"
+                  onClick={() => (active ? task.current?.abort() : void begin())}
+                >
+                  <Camera />
+                  {active ? 'Dừng camera' : 'Mở camera'}
+                </button>
+              ) : (
+                (!student || !analysis) && (
+                  <button className="ml-go" disabled={locked || !clip.name} onClick={() => run([clip])}>
+                    {analysis ? 'Phân tích lại' : 'Phân tích video'}
+                  </button>
+                )
+              )}
+              <button
+                aria-label="Âm thanh"
+                aria-pressed={sound}
+                onClick={() => {
+                  if (!sound) {
+                    audio.current ??= new AudioContext()
+                    void audio.current.resume()
+                  }
+                  mute(!sound)
+                }}
+              >
+                {sound ? <Volume2 /> : <VolumeX />}
+              </button>
+              {!student && (
+                <label>
+                  <input type="checkbox" checked={mirror} onChange={() => flip(!mirror)} /> Gương
+                </label>
+              )}
+            </div>
+            {!student && (
+              <div className="ml-row">
+                {(Object.keys(initial) as (keyof Options)[]).map((k) => (
+                  <label key={k}>
+                    <input
+                      type="checkbox"
+                      checked={options[k]}
+                      onChange={() => toggle({ ...options, [k]: !options[k] })}
+                    />{' '}
+                    {optionsText[k]}
+                  </label>
+                ))}
+              </div>
+            )}
+            {cam && !active && (
+              <p>
+                Góc {views[config.view].toLowerCase()} · Đứng lệch hai bàn chân, giữ yên 3 giây. Chỉ nâng
+                trong tầm thoải mái.
+              </p>
+            )}
+          </section>
+          {!student && (
+            <section className="ml-panel">
+              <nav className="ml-row">
+                {tabs.map((v, i) =>
+                  cam && i >= 2 ? null : (
+                    <button key={v} aria-pressed={tab === i} onClick={() => show(i)}>
+                      {v}
+                    </button>
+                  ),
+                )}
+              </nav>
+              {tab === 0 && (
+                <>
+                  <h2>{names[config.exercise]}</h2>
+                  <p>
+                    {views[config.view]} ·{' '}
+                    {config.exercise === 'run'
+                      ? 'Một lần cho mỗi chân nâng · ' + countPairs(reps) + ' cặp luân phiên'
+                      : 'Nâng rồi hạ chân về tư thế ban đầu'}
+                  </p>
+                  <div className="ml-stats">
+                    {['Đã thử', 'Đạt', 'Chưa đạt', 'Thiếu dữ liệu'].map((v, i) => (
+                      <div key={v}>
+                        {v}
+                        <b>
+                          {i
+                            ? reps.filter((r) => r.status === Object.keys(status)[i - 1]).length
+                            : reps.length}
+                        </b>
+                      </div>
+                    ))}
+                  </div>
+                  <p>
+                    {['left', 'right']
+                      .map((s, i) => {
+                        const rr = reps.filter((r) => r.side === s)
+                        return (
+                          (i ? 'Phải' : 'Trái') +
+                          ' ' +
+                          rr.filter((r) => r.status === 'valid').length +
+                          '/' +
+                          rr.length +
+                          ' đạt'
+                        )
+                      })
+                      .join(' · ')}
+                  </p>
+                  {sample ? (
+                    <>
+                      <p>
+                        {sample.phase} · Tin cậy {Math.round(sample.confidence * 100)}% ·{' '}
+                        {fps?.toFixed(1)} FPS · {frame?.latency.toFixed(1)} ms
+                      </p>
+                      {!sample.issue && (
+                        <p>
+                          Độ cao {sample.height.toFixed(2)} / {config.target} thân · Gối{' '}
+                          {sample.angle.toFixed(0)}°
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p>
+                      {cam
+                        ? 'Giữ toàn thân trong khung.'
+                        : 'Chọn “Phân tích video” để quét từng khung hình, sau đó phát lại hoặc tua tới từng đỉnh.'}
+                    </p>
+                  )}
+                  {cam && live && (
+                    <p>
+                      {live.processed} khung đã đo · {live.dropped} bỏ qua
+                    </p>
+                  )}
+                  {!cam && analysis && (
+                    <Chart
+                      samples={analysis.samples}
+                      config={config}
+                      time={time}
+                      seek={seek}
+                      reps={all}
+                    />
+                  )}
+                  <h3>
+                    {cam ? 'Phiên camera' : 'Toàn video'} · {all.length} lần
+                  </h3>
+                  <Timeline reps={all} seek={cam ? undefined : seek} />
+                </>
+              )}
+              {tab === 1 && (
+                <fieldset disabled={locked}>
+                  <Profiles
+                    config={config}
+                    set={(c) => {
+                      set(c)
+                      stream(undefined)
+                    }}
+                  />
+                </fieldset>
+              )}
+              {tab === 2 && clip.name && <Annotations clip={clip} time={time} reps={all} seek={seek} />}
+              {tab === 3 && (
+                <Benchmark clips={clips} results={results} run={run} busy={busy} select={select} />
+              )}
+            </section>
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}

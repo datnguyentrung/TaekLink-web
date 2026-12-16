@@ -22,17 +22,29 @@ import { V7ClimbingScreen } from '../v7/screens/V7ClimbingScreen';
 import { V7BossGateScreen } from '../v7/screens/V7BossGateScreen';
 import { V7BossArenaScreen } from '../v7/screens/V7BossArenaScreen';
 import { V7CollectionScreen } from '../v7/screens/V7CollectionScreen';
+import { V7WalletScreen } from '../v7/screens/V7WalletScreen';
+import { V7CoachAttendanceScreen } from '../v7/screens/V7CoachAttendanceScreen';
 
 export function GameApp() {
   const screen = useGameStore((s) => s.screen);
   const v7Victory = useGameStore((s) => Boolean(s.v7VictoryInfo));
+  const v7HydrateProgress = useGameStore((s) => s.v7HydrateProgress);
+  const v7RetryPendingSync = useGameStore((s) => s.v7RetryPendingSync);
 
   useEffect(() => {
     void gameAudio.init();
+    void v7HydrateProgress();
+    const handleOnline = () => {
+      if (useGameStore.getState().v7PendingRecoveryCount > 0) {
+        void v7RetryPendingSync();
+      }
+    };
+    window.addEventListener('online', handleOnline);
     return () => {
+      window.removeEventListener('online', handleOnline);
       gameAudio.stopBgm();
     };
-  }, []);
+  }, [v7HydrateProgress, v7RetryPendingSync]);
 
   useEffect(() => {
     if (v7Victory) {
@@ -62,6 +74,10 @@ export function GameApp() {
         return <V7BossArenaScreen />;
       case 'V7_COLLECTION':
         return <V7CollectionScreen />;
+      case 'V7_COACH_ATTENDANCE':
+        return <V7CoachAttendanceScreen />;
+      case 'U35_SHOP':
+        return <V7WalletScreen />;
       case 'U05_MISSIONS':
         return <MissionsListScreen />;
       case 'U06_MISSION_DETAIL':

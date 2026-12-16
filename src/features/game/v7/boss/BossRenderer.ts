@@ -1,7 +1,18 @@
 import type { BossId, TechniqueId } from '../contracts/v7.types.ts';
 import { SPECIAL_TECHNIQUE_IDS, TECHNIQUE_CATALOG } from '../catalog/skills.ts';
-import { getCachedImageSync, loadCachedImage, prefersReducedMotion } from '../runtime/lifecycle.ts';
-import { resolveCombatAnimationState } from './animation-pipeline.ts';
+import {
+  getCachedImageSync,
+  loadCachedImage,
+  prefersReducedMotion,
+} from '../runtime/lifecycle.ts';
+import { ActionFrameBank, GridSpriteSheet } from '../runtime/sprite-frames.ts';
+import {
+  CombatAnimationController,
+  PLAYER_ATTACK_SHEET_PATH,
+  PLAYER_CLIMB_SHEET_PATH,
+  type BossActionName,
+  type PlayerPoseSample,
+} from './animation-pipeline.ts';
 import {
   ARENA_BOUNDS,
   ARENA_HEIGHT,
@@ -21,7 +32,6 @@ export const BOSS_SPRITE_URLS: Record<BossId, string> = {
   thach_vuong: `${BOSS_ASSET_FOLDERS.thach_vuong}/character.png`,
 };
 
-type BossActionName = 'idle' | 'attack' | 'special' | 'hit_light' | 'hit_heavy' | 'knockout';
 const BOSS_ACTION_NAMES: readonly BossActionName[] = [
   'idle',
   'attack',
@@ -64,6 +74,8 @@ export interface BossRenderOptions {
 const clamp = (v: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, v));
 
+const PLAYER_DRAW_HEIGHT = 52;
+
 /**
  * Canvas 2D renderer for Boss Arena V2.1.
  * Keeps all drawing logic isolated behind a single render(sim, opts) seam.
@@ -71,20 +83,31 @@ const clamp = (v: number, min: number, max: number): number =>
 export class BossRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly spriteUrl: string;
+  private readonly playerSheet: GridSpriteSheet;
+  private readonly attackSheet: GridSpriteSheet;
+  private readonly bossFrameBank: ActionFrameBank;
+  private readonly animator: CombatAnimationController;
+  private readonly preloadedBosses = new Set<BossId>();
+  private lastRenderMs: number | null = null;
+  private visualClockSec = 0;
+  private prevSimClock = 0;
 
-  constructor(ctx: CanvasRenderingContext2D, spriteUrl = '/game/v7/tbot.webp') {
+  constructor(
+    ctx: CanvasRenderingContext2D,
+    spriteUrl = '/game/v7/tbot.webp',
+    climbSheetUrl = PLAYER_CLIMB_SHEET_PATH,
+    attackSheetUrl = PLAYER_ATTACK_SHEET_PATH
+  ) {
     this.ctx = ctx;
     this.spriteUrl = spriteUrl;
+    this.playerSheet = new GridSpriteSheet(climbSheetUrl, 4, 3, 0);
+    this.attackSheet = new GridSpriteSheet(attackSheetUrl, 2, 1, 0);
+    this.bossFrameBank = new ActionFrameBank();
+    this.animator = new CombatAnimationController();
+
     void loadCachedImage(spriteUrl);
     for (const url of Object.values(BOSS_SPRITE_URLS)) {
       void loadCachedImage(url);
-    }
-    for (const folder of Object.values(BOSS_ASSET_FOLDERS)) {
-      for (const action of BOSS_ACTION_NAMES) {
-        for (let frame = 1; frame <= 4; frame++) {
-          void loadCachedImage(`${folder}/actions/${action}(${frame}).png`);
-        }
-      }
     }
     for (const url of Object.values(BOSS_FLOOR_URLS)) {
       void loadCachedImage(url);
@@ -96,7 +119,43 @@ export class BossRenderer {
     void loadCachedImage(SEAL_ORB_URL);
   }
 
+  private ensureBossFramesPreloaded(bossId: BossId): void {
+    if (this.preloadedBosses.has(bossId)) return;
+    this.preloadedBosses.add(bossId);
+    const folder = BOSS_ASSET_FOLDERS[bossId];
+    const urls: string[] = [];
+    for (const action of BOSS_ACTION_NAMES) {
+      for (let frame = 1; frame <= 4; frame += 1) {
+        urls.push(`${folder}/actions/${action}(${frame}).png`);
+      }
+    }
+    this.bossFrameBank.preload(urls);
+  }
+
+  private advanceRenderClock(sim: BossSimulation): number {
+    const nowMs =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const rawDt =
+      this.lastRenderMs === null ? 0 : (nowMs - this.lastRenderMs) / 1000;
+    this.lastRenderMs = nowMs;
+    const dtSec = clamp(rawDt, 0, 0.05);
+
+    if (sim.clock === 0 && this.prevSimClock > 0) {
+      this.animator.reset();
+    }
+    this.prevSimClock = sim.clock;
+
+    if (sim.mode !== 'paused') {
+      this.visualClockSec += dtSec;
+      return dtSec;
+    }
+    return 0;
+  }
+
   render(sim: BossSimulation, opts: BossRenderOptions): void {
+    const dtSec = this.advanceRenderClock(sim);
+    this.ensureBossFramesPreloaded(sim.boss.id);
+
     const g = this.ctx;
     g.fillStyle = '#162b38';
     g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
@@ -176,13 +235,25 @@ export class BossRenderer {
     // Y-depth sorted world entities (obstacles, loot seals, boss, player)
     const depthQueue: Array<{ y: number; draw: () => void }> = [];
     for (const o of sim.rocks) {
-      depthQueue.push({ y: o.y + o.r * 0.7, draw: () => this.drawSingleRock(sim, o) });
+      depthQueue.push({
+        y: o.y + o.r * 0.7,
+        draw: () => this.drawSingleRock(sim, o),
+      });
     }
     for (const l of sim.loot) {
-      depthQueue.push({ y: l.y + 10, draw: () => this.drawSingleLootSeal(sim, l) });
+      depthQueue.push({
+        y: l.y + 10,
+        draw: () => this.drawSingleLootSeal(l),
+      });
     }
-    depthQueue.push({ y: sim.boss.y + 14, draw: () => this.drawBoss(sim) });
-    depthQueue.push({ y: sim.player.y + 6, draw: () => this.drawPlayer(sim, opts) });
+    depthQueue.push({
+      y: sim.boss.y + sim.boss.r * 0.9,
+      draw: () => this.drawBoss(sim, dtSec),
+    });
+    depthQueue.push({
+      y: sim.player.y + 5,
+      draw: () => this.drawPlayer(sim, opts, dtSec),
+    });
     depthQueue.sort((a, b) => a.y - b.y);
     for (const item of depthQueue) {
       item.draw();
@@ -203,19 +274,33 @@ export class BossRenderer {
     if (tele.type === 'circle') {
       const r = sim.bossConfig.circleRadius;
       this.circle(tele.x, tele.y, r, '#ef665044', '#fb9270');
-      const progress = clamp(1 - tele.remaining / Math.max(0.01, tele.duration), 0, 1);
+      const progress = clamp(
+        1 - tele.remaining / Math.max(0.01, tele.duration),
+        0,
+        1
+      );
       this.circle(tele.x, tele.y, r * progress, '#fa745b38');
     } else {
       g.fillStyle = '#f47d5433';
       g.beginPath();
       g.moveTo(sim.boss.x, sim.boss.y);
-      g.arc(sim.boss.x, sim.boss.y, 490, tele.angle - 0.55, tele.angle + 0.55);
+      g.arc(
+        sim.boss.x,
+        sim.boss.y,
+        490,
+        tele.angle - 0.55,
+        tele.angle + 0.55
+      );
       g.closePath();
       g.fill();
     }
   }
 
-  private bandDistance(sim: BossSimulation, id: TechniqueId, d: number): number {
+  private bandDistance(
+    sim: BossSimulation,
+    id: TechniqueId,
+    d: number
+  ): number {
     return Math.max(
       TECHNIQUE_CATALOG[id].activationMin - d,
       0,
@@ -231,13 +316,16 @@ export class BossRenderer {
       (SPECIAL_TECHNIQUE_IDS as readonly string[]).includes(k)
     );
     const readySpecial = specials.find(
-      (k) => sim.inActivationBand(k, d) && !((sim.player.cooldowns[k] ?? 0) > 0)
+      (k) =>
+        sim.inActivationBand(k, d) && !((sim.player.cooldowns[k] ?? 0) > 0)
     );
     if (readySpecial) return readySpecial;
 
     const nearestSpecial = specials
       .slice()
-      .sort((a, b) => this.bandDistance(sim, a, d) - this.bandDistance(sim, b, d))[0];
+      .sort(
+        (a, b) => this.bandDistance(sim, a, d) - this.bandDistance(sim, b, d)
+      )[0];
     if (nearestSpecial) return nearestSpecial;
 
     const selected = sim.selectSkill(d);
@@ -259,7 +347,14 @@ export class BossRenderer {
     g.save();
     g.beginPath();
     g.arc(sim.boss.x, sim.boss.y, maxR + offset, 0, Math.PI * 2);
-    g.arc(sim.boss.x, sim.boss.y, spec.activationMin + offset, 0, Math.PI * 2, true);
+    g.arc(
+      sim.boss.x,
+      sim.boss.y,
+      spec.activationMin + offset,
+      0,
+      Math.PI * 2,
+      true
+    );
     g.fillStyle = sim.practice
       ? '#a4e6a82e'
       : id === 'shot'
@@ -279,16 +374,28 @@ export class BossRenderer {
     g.restore();
   }
 
-  private drawSingleRock(sim: BossSimulation, o: { x: number; y: number; r: number }): void {
+  private drawSingleRock(
+    sim: BossSimulation,
+    o: { x: number; y: number; r: number }
+  ): void {
     const g = this.ctx;
     const propUrl = BOSS_PROP_URLS[sim.boss.id];
-    const sprite = getCachedImageSync(propUrl) ?? getCachedImageSync(RESERVE_PILLAR_URL);
+    const sprite =
+      getCachedImageSync(propUrl) ?? getCachedImageSync(RESERVE_PILLAR_URL);
 
     // Grounded collision-base shadow
     g.save();
     g.fillStyle = '#07131aaa';
     g.beginPath();
-    g.ellipse(o.x, o.y + o.r * 0.68, o.r * 1.15, o.r * 0.45, 0, 0, Math.PI * 2);
+    g.ellipse(
+      o.x,
+      o.y + o.r * 0.68,
+      o.r * 1.15,
+      o.r * 0.45,
+      0,
+      0,
+      Math.PI * 2
+    );
     g.fill();
     g.restore();
 
@@ -309,10 +416,10 @@ export class BossRenderer {
     this.circle(o.x, o.y, o.r, baseFill, rimStroke);
   }
 
-  private drawSingleLootSeal(sim: BossSimulation, l: { x: number; y: number; r: number }): void {
+  private drawSingleLootSeal(l: { x: number; y: number; r: number }): void {
     const g = this.ctx;
     const reduced = prefersReducedMotion();
-    const t = sim.clock;
+    const t = this.visualClockSec;
     const bob = reduced ? 0 : Math.sin(t * 3.6 + l.x) * 3.5;
     const pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(t * 5.2);
     const rot = reduced ? 0 : Math.sin(t * 2.1 + l.y) * 0.08;
@@ -323,7 +430,15 @@ export class BossRenderer {
     g.save();
     g.fillStyle = '#07131a88';
     g.beginPath();
-    g.ellipse(l.x, l.y + 15, 13 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+    g.ellipse(
+      l.x,
+      l.y + 15,
+      13 * shadowScale,
+      5 * shadowScale,
+      0,
+      0,
+      Math.PI * 2
+    );
     g.fill();
     g.restore();
 
@@ -333,7 +448,7 @@ export class BossRenderer {
 
     // Orbiting golden particles
     if (!reduced) {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i += 1) {
         const ang = t * 2.8 + (i * Math.PI * 2) / 3;
         const px = l.x + Math.cos(ang) * 16;
         const py = sy + Math.sin(ang) * 10;
@@ -355,14 +470,54 @@ export class BossRenderer {
     }
   }
 
-  private drawBoss(sim: BossSimulation): void {
+  private drawBoss(sim: BossSimulation, dtSec: number): void {
     const g = this.ctx;
     const b = sim.boss;
     const cfg = sim.bossConfig;
+    const reduced = prefersReducedMotion();
 
-    this.circle(b.x, b.y + 10, 37, '#152a36aa');
+    const pose = this.animator.sampleBoss(
+      {
+        mode: sim.mode,
+        bossX: b.x,
+        bossY: b.y,
+        playerX: sim.player.x,
+        bossHp: b.hp,
+        bossFsm: b.fsm,
+        bossPhase: b.phase,
+        bossHitFlash: sim.bossHitFlash,
+        lastHit: sim.lastHit,
+        telegraph: sim.telegraph,
+        bossStateTimer: b.stateTimer,
+        recoverySec: cfg.recoverySec,
+        finishing: sim.finishing,
+        finisherTimer: sim.finisherTimer,
+        finisherDurationSec: sim.finisherDurationSec,
+      },
+      dtSec,
+      reduced
+    );
+
+    const footY = b.y + b.r * 0.9;
+
+    // Grounded shadow aligned with foot anchor
+    g.save();
+    g.fillStyle = '#152a36aa';
+    g.beginPath();
+    g.ellipse(
+      b.x + pose.transform.offsetX * 0.5,
+      footY - 3,
+      b.r * 1.12,
+      b.r * 0.42,
+      0,
+      0,
+      Math.PI * 2
+    );
+    g.fill();
+    g.restore();
+
     if (b.phase === 2) {
-      const pulse = 0.5 + 0.5 * Math.sin(sim.clock * 7);
+      const pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(this.visualClockSec * 7);
       this.circle(
         b.x,
         b.y,
@@ -377,139 +532,107 @@ export class BossRenderer {
       this.circle(b.x, b.y, b.r + 6, '#ff7d5e22', '#ff9f80aa');
     }
 
-    const dissolveAlpha = sim.finishing
-      ? clamp(sim.finisherTimer / Math.max(0.01, sim.finisherDurationSec), 0, 1)
+    const dissolveScale = sim.finishing
+      ? 1 + (1 - pose.transform.alpha) * 0.22
       : 1;
-    const dissolveScale = sim.finishing ? 1 + (1 - dissolveAlpha) * 0.22 : 1;
+
+    const folder = BOSS_ASSET_FOLDERS[b.id];
+    const actionUrl = `${folder}/actions/${pose.action}(${pose.frameNumber}).png`;
+    const refUrl = `${folder}/actions/idle(1).png`;
+    const targetH = b.r * 2.65;
 
     g.save();
-    g.globalAlpha = dissolveAlpha;
-    g.translate(b.x, b.y);
-    g.scale(dissolveScale, dissolveScale);
-    g.translate(-b.x, -b.y);
+    g.globalAlpha = pose.transform.alpha;
+    g.translate(b.x + pose.transform.offsetX, footY + pose.transform.offsetY);
+    g.rotate(pose.transform.rotation);
+    g.scale(
+      pose.facingScale * pose.transform.scaleX * dissolveScale,
+      pose.transform.scaleY * dissolveScale
+    );
 
-    const reduced = prefersReducedMotion();
-    const facing = sim.player.x < b.x - 4 ? -1 : 1;
-    let action: BossActionName = 'idle';
-    let frameNum = (Math.floor(sim.clock * 7) % 4) + 1;
-    let scaleX = 1;
-    let scaleY = 1;
-
-    if (sim.finishing || b.hp <= 0) {
-      action = 'knockout';
-      const progress = 1 - dissolveAlpha;
-      frameNum = clamp(Math.floor(progress * 4) + 1, 1, 4);
-      scaleX = 1.08;
-      scaleY = 0.9;
-    } else if (sim.bossHitFlash > 0) {
-      const isHeavyHit = sim.lastHit !== 'tolo' && sim.lastHit !== 'shot';
-      action = isHeavyHit ? 'hit_heavy' : 'hit_light';
-      frameNum = (Math.floor(sim.clock * 14) % 4) + 1;
-      scaleX = 1.1;
-      scaleY = 0.9;
-    } else if (b.fsm === 'TELEGRAPH') {
-      action = b.phase === 2 ? 'special' : 'attack';
-      frameNum = (Math.floor(sim.clock * 8) % 2) + 1;
-      if (!reduced) {
-        scaleX = 1.07;
-        scaleY = 0.93;
-      }
-    } else if (b.fsm === 'ATTACK' || b.fsm === 'RECOVERY') {
-      action = b.phase === 2 ? 'special' : 'attack';
-      frameNum = (Math.floor(sim.clock * 12) % 4) + 1;
-      if (!reduced) {
-        scaleX = 0.94;
-        scaleY = 1.08;
-      }
-    } else if (!reduced) {
-      const breath = Math.sin(sim.clock * 3.5);
-      scaleX = 1 + breath * 0.025;
-      scaleY = 1 - breath * 0.025;
+    if (sim.bossHitFlash > 0 || sim.finishing) {
+      g.filter = 'brightness(1.75) saturate(0.7)';
     }
 
-    const actionUrl = `${BOSS_ASSET_FOLDERS[b.id]}/actions/${action}(${frameNum}).png`;
-    const sprite =
-      getCachedImageSync(actionUrl) ?? getCachedImageSync(BOSS_SPRITE_URLS[b.id]);
+    const drewAction = this.bossFrameBank.drawFrame(
+      g,
+      actionUrl,
+      refUrl,
+      0,
+      0,
+      targetH,
+      1
+    );
 
-    if (sprite && sprite.naturalWidth > 0 && sprite.naturalHeight > 0) {
-      const targetH = b.r * 2.65;
-      const targetW = (targetH * sprite.naturalWidth) / sprite.naturalHeight;
-      g.save();
-      g.translate(b.x, b.y + 4);
-      g.scale(facing * scaleX, scaleY);
-      if (sim.bossHitFlash > 0 || sim.finishing) {
-        g.filter = 'brightness(1.75) saturate(0.7)';
+    if (!drewAction) {
+      const fallbackSprite = getCachedImageSync(BOSS_SPRITE_URLS[b.id]);
+      if (
+        fallbackSprite &&
+        fallbackSprite.naturalWidth > 0 &&
+        fallbackSprite.naturalHeight > 0
+      ) {
+        const targetW =
+          (targetH * fallbackSprite.naturalWidth) / fallbackSprite.naturalHeight;
+        g.drawImage(fallbackSprite, -targetW / 2, -targetH, targetW, targetH);
+      } else {
+        g.translate(0, -b.r * 0.9);
+        g.fillStyle =
+          sim.bossHitFlash > 0
+            ? '#fff0d6'
+            : b.id === 'vo_su_ho_phap'
+              ? '#7d6b56'
+              : b.id === 'ho_ve_truc_lam'
+                ? '#4b7361'
+                : '#85939b';
+        g.strokeStyle = '#43565e';
+        g.lineWidth = 3;
+
+        g.beginPath();
+        g.moveTo(-32, 19);
+        g.lineTo(-40, -18);
+        g.lineTo(-24, -37);
+        g.lineTo(24, -37);
+        g.lineTo(40, -18);
+        g.lineTo(32, 19);
+        g.lineTo(37, 33);
+        g.lineTo(9, 33);
+        g.lineTo(0, 23);
+        g.lineTo(-9, 33);
+        g.lineTo(-37, 33);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Shoulder / crest accents
+        g.fillStyle = '#aeb7b8';
+        g.beginPath();
+        g.moveTo(-25, -33);
+        g.lineTo(-36, -47);
+        g.lineTo(-38, -20);
+        g.moveTo(25, -33);
+        g.lineTo(36, -47);
+        g.lineTo(38, -20);
+        g.fill();
+
+        // Glowing eyes
+        g.strokeStyle = b.phase === 2 ? '#ff6f59' : cfg.themeColor;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(-17, -18);
+        g.lineTo(-6, -11);
+        g.moveTo(17, -18);
+        g.lineTo(6, -11);
+        g.stroke();
       }
-      g.drawImage(
-        sprite,
-        -targetW / 2,
-        -targetH / 2 - 4,
-        targetW,
-        targetH
-      );
-      g.restore();
-    } else {
-      g.save();
-      g.translate(b.x, b.y);
-      g.fillStyle =
-        sim.bossHitFlash > 0
-          ? '#fff0d6'
-          : b.id === 'vo_su_ho_phap'
-            ? '#7d6b56'
-            : b.id === 'ho_ve_truc_lam'
-              ? '#4b7361'
-              : '#85939b';
-      g.strokeStyle = '#43565e';
-      g.lineWidth = 3;
-
-      g.beginPath();
-      g.moveTo(-32, 19);
-      g.lineTo(-40, -18);
-      g.lineTo(-24, -37);
-      g.lineTo(24, -37);
-      g.lineTo(40, -18);
-      g.lineTo(32, 19);
-      g.lineTo(37, 33);
-      g.lineTo(9, 33);
-      g.lineTo(0, 23);
-      g.lineTo(-9, 33);
-      g.lineTo(-37, 33);
-      g.closePath();
-      g.fill();
-      g.stroke();
-
-      // Shoulder / crest accents
-      g.fillStyle = '#aeb7b8';
-      g.beginPath();
-      g.moveTo(-25, -33);
-      g.lineTo(-36, -47);
-      g.lineTo(-38, -20);
-      g.moveTo(25, -33);
-      g.lineTo(36, -47);
-      g.lineTo(38, -20);
-      g.fill();
-
-      // Glowing eyes
-      g.strokeStyle = b.phase === 2 ? '#ff6f59' : cfg.themeColor;
-      g.lineWidth = 5;
-      g.beginPath();
-      g.moveTo(-17, -18);
-      g.lineTo(-6, -11);
-      g.moveTo(17, -18);
-      g.lineTo(6, -11);
-      g.stroke();
-
-      g.restore();
     }
+    g.restore();
 
-    if (sim.bossHitFlash > 0) {
-      const alpha = clamp(sim.bossHitFlash / 0.14, 0, 1);
+    if (pose.hitFlashAlpha > 0) {
       g.save();
-      g.globalAlpha = alpha * 0.45;
+      g.globalAlpha = pose.hitFlashAlpha * 0.45;
       this.circle(b.x, b.y, b.r + 4, '#fff4cc');
       g.restore();
     }
-    g.restore();
   }
 
   private drawProjectiles(sim: BossSimulation): void {
@@ -523,68 +646,148 @@ export class BossRenderer {
     }
   }
 
-  private drawPlayer(sim: BossSimulation, opts: BossRenderOptions): void {
+  private drawPlayer(
+    sim: BossSimulation,
+    opts: BossRenderOptions,
+    dtSec: number
+  ): void {
     const p = sim.player;
     const g = this.ctx;
     const reduced = prefersReducedMotion();
-    const animState = resolveCombatAnimationState({
-      mode: sim.mode,
-      activeSkill: sim.activeTech,
-      isMoving: Boolean(opts.isMoving),
-      playerInvuln: p.invuln,
-      finishing: sim.finishing,
-    });
 
-    this.circle(p.x, p.y + 3, 15, '#142d36aa');
+    const pose = this.animator.samplePlayer(
+      {
+        mode: sim.mode,
+        playerX: p.x,
+        playerY: p.y,
+        bossX: sim.boss.x,
+        playerHp: p.hp,
+        playerInvuln: p.invuln,
+        playerAnim: p.anim,
+        activeTech: sim.activeTech,
+        action: sim.action,
+        telegraphActive: sim.telegraph !== null,
+        finishing: sim.finishing,
+        isMoving: Boolean(opts.isMoving),
+        joystickDx: opts.joystick?.dx,
+      },
+      dtSec,
+      reduced
+    );
 
-    if (p.invuln > 0 && Math.floor(p.invuln * 14) % 2 !== 0) {
-      return;
-    }
+    const footX = p.x;
+    const footY = p.y + 5;
+    const shadowScale = clamp(1 + pose.transform.offsetY * 0.03, 0.72, 1.05);
+
+    g.save();
+    g.fillStyle = '#142d36aa';
+    g.beginPath();
+    g.ellipse(
+      footX + pose.transform.offsetX * 0.4,
+      p.y + 3,
+      15 * shadowScale,
+      5.8 * shadowScale,
+      0,
+      0,
+      Math.PI * 2
+    );
+    g.fill();
+    g.restore();
 
     const mascotImg = getCachedImageSync(this.spriteUrl);
 
     // Subtle afterimage on slide lunge
-    if (animState === 'ATTACK_SLIDE' && sim.action && !reduced && mascotImg && mascotImg.naturalWidth > 0) {
-      const h = 51;
-      const w = (h * mascotImg.naturalWidth) / mascotImg.naturalHeight;
+    if (pose.showAfterimage && sim.action) {
       const fx = sim.action.from.x + (p.x - sim.action.from.x) * 0.45;
-      const fy = sim.action.from.y + (p.y - sim.action.from.y) * 0.45;
+      const fy = sim.action.from.y + (p.y - sim.action.from.y) * 0.45 + 5;
       g.save();
       g.globalAlpha = 0.28;
-      g.drawImage(mascotImg, fx - w / 2, fy - h + 5, w, h);
+      if (!this.drawPlayerSpriteFrame(g, pose, fx, fy, pose.facing) && mascotImg && mascotImg.naturalWidth > 0) {
+        const w =
+          (PLAYER_DRAW_HEIGHT * mascotImg.naturalWidth) /
+          mascotImg.naturalHeight;
+        g.translate(fx, fy);
+        g.scale(pose.facing, 1);
+        g.drawImage(
+          mascotImg,
+          -w / 2,
+          -PLAYER_DRAW_HEIGHT,
+          w,
+          PLAYER_DRAW_HEIGHT
+        );
+      }
       g.restore();
     }
 
-    let scaleX = 1;
-    let scaleY = 1;
-    if (!reduced) {
-      if (animState.startsWith('ATTACK_')) {
-        scaleX = 1.09;
-        scaleY = 0.92;
-      } else if (animState === 'WALK') {
-        const bob = Math.sin(sim.clock * 14);
-        scaleX = 1 + bob * 0.04;
-        scaleY = 1 - bob * 0.04;
+    g.save();
+    g.globalAlpha = pose.transform.alpha;
+    g.translate(footX + pose.transform.offsetX, footY + pose.transform.offsetY);
+    g.rotate(pose.transform.rotation);
+    g.scale(
+      pose.facing * pose.transform.scaleX,
+      pose.transform.scaleY
+    );
+
+    const drewSheetFrame = this.drawPlayerSpriteFrame(g, pose, 0, 0, 1);
+
+    if (!drewSheetFrame) {
+      if (mascotImg && mascotImg.naturalWidth > 0) {
+        const h = p.anim > 0 ? 55 : 51;
+        const w = (h * mascotImg.naturalWidth) / mascotImg.naturalHeight;
+        g.drawImage(mascotImg, -w / 2, -h, w, h);
+      } else {
+        g.translate(0, -5);
+        // Fallback TBot martial artist
+        this.circle(0, -12, 18, '#db4555');
+        this.circle(0, -9, 12, '#ffe2ca');
+        this.circle(-4, -10, 2, '#8e293b');
+        this.circle(4, -10, 2, '#8e293b');
+        g.fillStyle = '#fff5e4';
+        g.fillRect(-9, 1, 18, 13);
       }
     }
 
-    if (mascotImg && mascotImg.naturalWidth > 0) {
-      const h = p.anim > 0 ? 55 : 51;
-      const w = (h * mascotImg.naturalWidth) / mascotImg.naturalHeight;
-      g.save();
-      g.translate(p.x, p.y + 5);
-      g.scale(scaleX, scaleY);
-      g.drawImage(mascotImg, -w / 2, -h, w, h);
-      g.restore();
-    } else {
-      // Fallback TBot martial artist
-      this.circle(p.x, p.y - 12, 18, '#db4555');
-      this.circle(p.x, p.y - 9, 12, '#ffe2ca');
-      this.circle(p.x - 4, p.y - 10, 2, '#8e293b');
-      this.circle(p.x + 4, p.y - 10, 2, '#8e293b');
-      g.fillStyle = '#fff5e4';
-      g.fillRect(p.x - 9, p.y + 1, 18, 13);
+    g.restore();
+  }
+
+  private drawPlayerSpriteFrame(
+    g: CanvasRenderingContext2D,
+    pose: PlayerPoseSample,
+    footX: number,
+    footY: number,
+    facing: -1 | 1
+  ): boolean {
+    if (pose.atlasPath === PLAYER_ATTACK_SHEET_PATH) {
+      if (
+        this.attackSheet.drawFrame(
+          g,
+          pose.frameIndex,
+          footX,
+          footY,
+          PLAYER_DRAW_HEIGHT,
+          facing
+        )
+      ) {
+        return true;
+      }
+      // Graceful fallback to 4x3 crouch/lunge frames while 2x1 attack sheet loads
+      return this.playerSheet.drawFrame(
+        g,
+        pose.frameIndex === 1 ? 6 : 5,
+        footX,
+        footY,
+        PLAYER_DRAW_HEIGHT,
+        facing
+      );
     }
+    return this.playerSheet.drawFrame(
+      g,
+      pose.frameIndex,
+      footX,
+      footY,
+      PLAYER_DRAW_HEIGHT,
+      facing
+    );
   }
 
   private drawFx(sim: BossSimulation): void {
@@ -615,7 +818,10 @@ export class BossRenderer {
         for (let i = 0; i < 4; i += 1) {
           const a = (i * Math.PI) / 2;
           g.lineTo(Math.cos(a) * starR, Math.sin(a) * starR);
-          g.lineTo(Math.cos(a + Math.PI / 4) * (starR * 0.28), Math.sin(a + Math.PI / 4) * (starR * 0.28));
+          g.lineTo(
+            Math.cos(a + Math.PI / 4) * (starR * 0.28),
+            Math.sin(a + Math.PI / 4) * (starR * 0.28)
+          );
         }
         g.closePath();
         g.fill();

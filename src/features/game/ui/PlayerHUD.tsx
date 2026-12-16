@@ -80,7 +80,7 @@ export function PlayerHUD({ showPlaytimePill = false }: PlayerHUDProps) {
         <div className="flex max-w-full flex-wrap items-center gap-1">
           <button
             type="button"
-            onClick={() => navigate('U35_SHOP')}
+            onClick={() => navigate('U35_SHOP', { currency: 'GOLD' })}
             className="rpg-pill flex min-h-[44px] items-center gap-1 px-2 py-1 text-xs font-extrabold text-amber-200"
             aria-label={`Vàng ${wallet.goldG}`}
           >
@@ -89,7 +89,7 @@ export function PlayerHUD({ showPlaytimePill = false }: PlayerHUDProps) {
           </button>
           <button
             type="button"
-            onClick={() => navigate('U35_SHOP')}
+            onClick={() => navigate('U35_SHOP', { currency: 'ATTENDANCE' })}
             className="rpg-pill flex min-h-[44px] items-center gap-1 px-2 py-1 text-xs font-extrabold text-cyan-200"
             aria-label={`Điểm chuyên cần ${wallet.attendanceJ}`}
           >

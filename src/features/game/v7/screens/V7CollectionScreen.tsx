@@ -5,6 +5,7 @@ import { ULTIMATE_LIST } from '../catalog/ultimates';
 export function V7CollectionScreen() {
   const {
     wallet,
+    screenParams,
     v7Progress,
     v7ActiveSkinId,
     v7OwnedSkinIds,
@@ -13,7 +14,7 @@ export function V7CollectionScreen() {
     v7UnlockSkin,
   } = useGameStore();
 
-  const [tab, setTab] = useState<'ULTIMATE' | 'SKIN'>('ULTIMATE');
+  const [tab, setTab] = useState<'ULTIMATE' | 'SKIN'>(screenParams.tab === 'SKIN' ? 'SKIN' : 'ULTIMATE');
 
   return (
     <div className="space-y-3" data-testid="v7-collection-screen">

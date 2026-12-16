@@ -19,12 +19,15 @@ export function V7PauseOverlay({
 }: V7PauseOverlayProps) {
   return (
     <div className="v7-modal-backdrop" role="dialog" aria-modal="true" aria-label="Tạm dừng">
-      <div className="v7-modal-panel space-y-3 text-center" data-testid="v7-pause-overlay">
+      <div
+        className="v7-modal-panel min-w-0 overflow-x-hidden space-y-3 text-center"
+        data-testid="v7-pause-overlay"
+      >
         <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
           TẠM DỪNG
         </div>
-        <h2 className="text-lg font-extrabold text-white">{title}</h2>
-        {subtitle && <p className="text-xs text-slate-300">{subtitle}</p>}
+        <h2 className="break-words text-lg font-extrabold text-white">{title}</h2>
+        {subtitle && <p className="break-words text-xs text-slate-300">{subtitle}</p>}
 
         <div className="space-y-2 pt-1">
           <button

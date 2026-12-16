@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from 'recharts';
 import { FRIENDLY_PASSIVE_BY_KEY, ROLE_META } from '../assets/scene-registry';
 import { GAME_CATALOG } from '../catalog';
@@ -6,30 +6,57 @@ import { SubScreenHeader } from '../components/SubScreenHeader';
 import { XP_SOURCES, resolveAccountProgression } from '../progression/account-level';
 import { computeCompanionStatsV62 } from '../progression/curve.v62';
 import { useGameStore } from '../state/useGameStore';
-import type { AxisKey } from '../contracts/game.types';
+import type { StatAxis } from '../v7/contracts/v7-mission.contracts';
 import { GameBottomSheet } from '../ui/GameBottomSheet';
 import { IconCheck, IconLock } from '../ui/GameIcons';
 
-const AXIS_LABELS: Record<AxisKey, string> = {
-  STRENGTH: 'Sức mạnh',
-  SPEED: 'Tốc độ',
-  FLEXIBILITY: 'Độ dẻo',
-  ENDURANCE: 'Sức bền',
-  TECHNIQUE: 'Kỹ thuật',
-  DISCIPLINE: 'Kỷ luật',
+const STAT_AXIS_META: Record<
+  StatAxis,
+  { label: string; short: string; combatImpact: string }
+> = {
+  STR: { label: 'Sức mạnh', short: 'STR', combatImpact: 'Tăng sát thương kỹ năng leo tháp & đánh Boss' },
+  END: { label: 'Sức bền', short: 'END', combatImpact: 'Tăng máu tối đa (Max HP) trong trận Boss' },
+  SPD: { label: 'Tốc độ', short: 'SPD', combatImpact: 'Tăng tốc độ di chuyển trong đấu trường' },
+  REF: { label: 'Phản xạ', short: 'REF', combatImpact: 'Giảm thời gian hồi chiêu kỹ năng' },
+  ACC: { label: 'Chính xác', short: 'ACC', combatImpact: 'Tăng tỷ lệ chí mạng / độ chuẩn đòn' },
+  INT: { label: 'Trí tuệ', short: 'INT', combatImpact: 'Tăng tốc độ hồi năng lượng & hỗ trợ hồi chiêu' },
 };
 
+const STAT_AXES: StatAxis[] = ['STR', 'END', 'SPD', 'REF', 'ACC', 'INT'];
+
 export function CommanderScreen() {
-  const { profile, radarScores, navigate } = useGameStore();
+  const {
+    profile,
+    v7CharacterStats,
+    v7ActiveForm,
+    v7RecentClaims,
+    v7FetchCharacterStats,
+    navigate,
+  } = useGameStore();
+
+  useEffect(() => {
+    void v7FetchCharacterStats();
+  }, [v7FetchCharacterStats]);
+
   const prog = resolveAccountProgression(profile.accountXp);
-  const data = (Object.keys(AXIS_LABELS) as AxisKey[]).map((k) => ({
-    axis: AXIS_LABELS[k],
-    value: radarScores[k].confirmedScoreB ?? 20,
-    isMeasured: radarScores[k].confirmedScoreB !== null,
+  const axes = v7CharacterStats?.axes ?? {
+    STR: 0,
+    END: 0,
+    SPD: 0,
+    REF: 0,
+    ACC: 0,
+    INT: 0,
+  };
+  const unifiedForm = v7ActiveForm?.unifiedForm ?? 50;
+  const multipliers = v7ActiveForm?.effectiveCombatMultipliers;
+
+  const data = STAT_AXES.map((axis) => ({
+    axis: `${STAT_AXIS_META[axis].short}`,
+    value: Math.max(0, Math.min(100, Math.round(axes[axis] ?? 0))),
   }));
 
   return (
-    <div className="space-y-3" data-testid="commander-screen">
+    <div className="min-w-0 space-y-3 pb-24" data-testid="commander-screen">
       <div className="rounded-2xl border border-slate-700 bg-slate-800/70 p-3 space-y-2.5">
         <div className="flex items-center gap-3">
           <img
@@ -39,7 +66,7 @@ export function CommanderScreen() {
           />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="text-base font-extrabold">Chỉ huy Võ đường</h2>
+              <h2 className="text-base font-extrabold">Hồ sơ Võ sinh V7</h2>
               {prog.activeTitle && (
                 <span className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                   {prog.activeTitle}
@@ -56,17 +83,137 @@ export function CommanderScreen() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-300">
               <span>Tổng tích lũy: {prog.totalXp} XP</span>
-              {prog.nextTitleMilestone && (
-                <span className="text-amber-300">
-                  Mốc kế tiếp: Lv.{prog.nextTitleMilestone.level} · {prog.nextTitleMilestone.title}
+              {v7CharacterStats && (
+                <span className="text-emerald-300">
+                  Điểm hôm nay: {v7CharacterStats.dailyStatPointsUsed}/
+                  {v7CharacterStats.dailyStatPointsCap}
                 </span>
               )}
             </div>
           </div>
         </div>
-        <p className="text-[11px] text-amber-300">Biểu đồ phản ánh năng lực thật (các mục chưa đo dùng mức cơ bản 20).</p>
       </div>
 
+      {/* Single Unified Form Bar ([CHỐT]) */}
+      <div
+        data-testid="unified-form-card"
+        className="rounded-2xl border border-cyan-500/40 bg-slate-900/85 p-3 space-y-2"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+          <span className="text-cyan-200">Phong độ hiện tại (Unified Form)</span>
+          <span data-testid="unified-form-value" className="text-amber-300">
+            {Math.round(unifiedForm)}/100
+          </span>
+        </div>
+        <div className="h-3 w-full overflow-hidden rounded-full bg-slate-950">
+          <div
+            className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all"
+            style={{ width: `${Math.max(0, Math.min(100, unifiedForm))}%` }}
+          />
+        </div>
+        <p className="text-[11px] text-slate-300 leading-relaxed">
+          Tập luyện đều đặn giúp giữ Phong độ cao (tối đa +50% sức mạnh thực chiến). Nghỉ 2 ngày
+          liên tiếp không bị trừ; từ ngày thứ 3 mới giảm dần phần thưởng phong độ (sàn 50/100) và{' '}
+          <strong className="text-white">không bao giờ trừ điểm chỉ số tích lũy</strong>.
+        </p>
+        {v7ActiveForm && v7ActiveForm.restFreezeDates.length > 0 && (
+          <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-1 text-[11px] text-emerald-200">
+            Đang có ngày nghỉ phép/chấn thương được HLV xác nhận ({v7ActiveForm.restFreezeDates.length}{' '}
+            ngày).
+          </div>
+        )}
+      </div>
+
+      {/* 6-Axis Radar Chart (STR, END, SPD, REF, ACC, INT) */}
+      <div
+        data-testid="stat-radar-chart"
+        className="h-56 w-full min-w-0 rounded-2xl border border-slate-800 bg-slate-900/80 p-2"
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <RadarChart data={data}>
+            <PolarGrid stroke="#334155" />
+            <PolarAngleAxis dataKey="axis" tick={{ fill: '#cbd5e1', fontSize: 11 }} />
+            <Radar dataKey="value" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.35} />
+          </RadarChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Accumulated Stat Points & Gameplay Impact */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+        {STAT_AXES.map((axis) => {
+          const meta = STAT_AXIS_META[axis];
+          const val = Math.round((axes[axis] ?? 0) * 10) / 10;
+          const mult = multipliers?.[axis];
+          return (
+            <div
+              key={axis}
+              data-testid={`stat-axis-${axis}`}
+              className="rounded-xl border border-slate-800 bg-slate-800/60 p-2.5 space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-white">
+                  {meta.short} · {meta.label}
+                </span>
+                <span className="font-extrabold text-emerald-300">{val}/100</span>
+              </div>
+              <div className="text-[11px] text-slate-300">{meta.combatImpact}</div>
+              {mult !== undefined && (
+                <div className="text-[10px] font-semibold text-cyan-300">
+                  Hệ số thực chiến: ×{mult.toFixed(2)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Growth History (Recent RewardClaims) */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-extrabold uppercase tracking-wide text-amber-300">
+            Lịch sử tăng trưởng gần đây
+          </h3>
+          <button
+            type="button"
+            onClick={() => navigate('U13_ASSESSMENTS')}
+            className="text-[11px] font-bold text-cyan-300"
+          >
+            Xem tất cả →
+          </button>
+        </div>
+        {v7RecentClaims.length === 0 ? (
+          <div className="text-xs text-slate-400">
+            Chưa có lịch sử nhận thưởng V7. Hoàn thành nhiệm vụ ngày để tích lũy chỉ số!
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {v7RecentClaims.slice(0, 5).map((claim) => {
+              const deltas = Object.entries(claim.statDeltas ?? {})
+                .filter(([, v]) => (v ?? 0) > 0)
+                .map(([k, v]) => `${k} +${v}`)
+                .join(', ');
+              return (
+                <div
+                  key={claim.claimId}
+                  className="flex flex-wrap items-center justify-between gap-1 rounded-xl border border-slate-800 bg-slate-950/70 px-2.5 py-2 text-[11px]"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-100">{claim.source}</div>
+                    <div className="text-slate-400">
+                      +{claim.coinsDelta} G · +{claim.expDelta} XP{deltas ? ` · ${deltas}` : ''}
+                    </div>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    {new Date(claim.createdAt).toLocaleDateString('vi-VN')}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* XP Sources */}
       <div className="rounded-2xl border border-slate-700/80 bg-slate-900/80 p-3 space-y-2">
         <h3 className="text-xs font-extrabold uppercase tracking-wide text-amber-300">
           Cách tăng Kinh nghiệm (XP)
@@ -99,54 +246,40 @@ export function CommanderScreen() {
           ))}
         </div>
       </div>
-
-      <div className="h-56 w-full rounded-2xl border border-slate-800 bg-slate-900/80 p-2">
-        <ResponsiveContainer width="100%" height="100%">
-          <RadarChart data={data}>
-            <PolarGrid stroke="#334155" />
-            <PolarAngleAxis dataKey="axis" tick={{ fill: '#cbd5e1', fontSize: 11 }} />
-            <Radar dataKey="value" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.35} />
-          </RadarChart>
-        </ResponsiveContainer>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        {(Object.keys(AXIS_LABELS) as AxisKey[]).map((k) => {
-          const sc = radarScores[k].confirmedScoreB;
-          return (
-            <div key={k} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-800/60 px-3 py-2">
-              <span>{AXIS_LABELS[k]}</span>
-              <span className={sc === null ? 'text-slate-400' : 'font-bold text-emerald-300'}>
-                {sc === null ? 'Chưa đánh giá' : `${sc}/100`}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
-      <button type="button" onClick={() => navigate('U13_ASSESSMENTS')} className="min-h-[44px] w-full rounded-xl bg-slate-800 text-xs font-bold">
-        Lịch sử đánh giá &amp; Bằng chứng
-      </button>
     </div>
   );
 }
 
 export function AssessmentHistoryScreen() {
-  const { assessmentHistory } = useGameStore();
+  const { v7RecentClaims } = useGameStore();
   return (
-    <div className="space-y-3">
-      <SubScreenHeader title="Lịch sử đánh giá" fallback="U12_COMMANDER" />
-      {assessmentHistory.length === 0 ? (
+    <div className="min-w-0 space-y-3" data-testid="assessment-history-screen">
+      <SubScreenHeader title="Lịch sử tăng trưởng" fallback="U12_COMMANDER" />
+      {v7RecentClaims.length === 0 ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-center text-xs text-slate-400">
-          Chưa có phép đo xác nhận từ HLV. Các mục hiện hiển thị “Chưa đánh giá” (mức cơ bản 20).
+          Chưa có lịch sử nhận thưởng V7.
         </div>
       ) : (
-        assessmentHistory.map((ev) => (
-          <div key={ev.id} className="rounded-xl border border-slate-800 bg-slate-800/60 p-3 text-xs">
-            <div className="font-bold">{ev.axis} · Nguồn {ev.source} · {ev.score}/100</div>
-            <div className="text-slate-400">{ev.protocol} · {ev.date}</div>
-          </div>
-        ))
+        v7RecentClaims.map((claim) => {
+          const deltas = Object.entries(claim.statDeltas ?? {})
+            .filter(([, v]) => (v ?? 0) > 0)
+            .map(([k, v]) => `${k} +${v}`)
+            .join(', ');
+          return (
+            <div
+              key={claim.claimId}
+              className="rounded-xl border border-slate-800 bg-slate-800/60 p-3 text-xs space-y-1"
+            >
+              <div className="font-bold text-white">
+                {claim.source} · +{claim.coinsDelta} G · +{claim.expDelta} XP
+              </div>
+              {deltas && <div className="text-emerald-300">Chỉ số: {deltas}</div>}
+              <div className="text-[11px] text-slate-400">
+                Phong độ +{claim.formDelta} · {new Date(claim.createdAt).toLocaleString('vi-VN')}
+              </div>
+            </div>
+          );
+        })
       )}
     </div>
   );

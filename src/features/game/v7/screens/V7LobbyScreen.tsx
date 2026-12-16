@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { gameAudio } from '../../audio/GameAudioDirector';
 import { V7_SKINS, useGameStore } from '../../state/useGameStore';
 import { CHAPTER_LIST } from '../catalog/chapters';
 import { getUltimateSpec } from '../catalog/ultimates';
+import { V7LobbyMascotStage } from '../components/V7LobbyMascotStage';
 
 const TBOT_LINES = [
   'Sẵn sàng leo Võ Đạo Tháp!',
@@ -17,8 +18,13 @@ export function V7LobbyScreen() {
     v7Progress,
     v7SelectedChapterId,
     v7ActiveSkinId,
+    v7Syncing,
+    v7SyncNotice,
+    v7PendingRecoveryCount,
     v7SelectChapter,
     v7StartOrContinueRun,
+    v7RetryPendingSync,
+    v7DismissSyncNotice,
     navigate,
   } = useGameStore();
 
@@ -36,21 +42,21 @@ export function V7LobbyScreen() {
         : 'TIẾP TỤC LEO THÁP'
     : 'LEO THÁP NGAY';
 
-  const handleMascotTap = () => {
+  const handleMascotTap = useCallback(() => {
     gameAudio.unlockOnGesture();
     gameAudio.playCue('UI_SELECT');
     const line = TBOT_LINES[Math.floor(Math.random() * TBOT_LINES.length)];
     setSpeechLine(line);
-  };
+  }, []);
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col justify-between px-2.5 pb-1.5 pt-1"
+      className="flex h-full min-h-0 min-w-0 max-w-full flex-col justify-between overflow-hidden px-2.5 pb-1.5 pt-1"
       data-testid="v7-lobby"
     >
       {/* Top Dojo Title & Mascot Stage */}
-      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-between gap-1 overflow-hidden py-0.5">
-        <div className="relative z-20 flex w-full shrink-0 items-center justify-between gap-2">
+      <div className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col items-center justify-between gap-1 overflow-hidden py-0.5">
+        <div className="relative z-20 flex w-full min-w-0 shrink-0 items-center justify-between gap-2">
           <div className="rpg-pill whitespace-nowrap px-3 py-1 text-[11px] font-extrabold tracking-wider text-amber-200">
             VÕ ĐẠO THÁP
           </div>
@@ -58,48 +64,67 @@ export function V7LobbyScreen() {
             type="button"
             data-testid="v7-lobby-collection-btn"
             onClick={() => navigate('V7_COLLECTION')}
-            className="rpg-pill min-h-[40px] max-w-[60%] truncate border-sky-400/50 bg-sky-950/75 px-3 py-1 text-[11px] font-bold text-sky-200"
+            className="rpg-pill min-h-[40px] min-w-0 max-w-[60%] truncate border-sky-400/50 bg-sky-950/75 px-3 py-1 text-[11px] font-bold text-sky-200"
           >
             Tuyệt kỹ: {equippedUlt.name}
           </button>
         </div>
 
-        {/* Mascot TBot */}
-        <div className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden">
+        {v7SyncNotice && (
+          <div
+            role="status"
+            data-testid="v7-sync-notice"
+            className="z-20 flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-xl border border-amber-400/40 bg-amber-950/85 px-2.5 py-1.5 text-[11px] text-amber-100"
+          >
+            <span className="min-w-0 flex-1 break-words">{v7SyncNotice}</span>
+            <div className="flex shrink-0 items-center gap-1">
+              {v7PendingRecoveryCount > 0 && (
+                <button
+                  type="button"
+                  disabled={v7Syncing}
+                  onClick={() => void v7RetryPendingSync()}
+                  className="rounded-lg bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-slate-950"
+                >
+                  Đồng bộ
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={v7DismissSyncNotice}
+                className="rounded-lg border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-bold text-amber-200"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Interactive Isometric Mascot Stage */}
+        <div className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col items-center justify-center overflow-hidden">
           {speechLine && (
-            <div className="rpg-hero-bubble pointer-events-none z-20 mb-0.5 shrink-0" role="status">
+            <div
+              className="rpg-hero-bubble pointer-events-none absolute z-20 max-w-[92%] break-words text-center"
+              style={{ top: 2, left: '50%', transform: 'translateX(-50%)' }}
+              role="status"
+            >
               {speechLine}
             </div>
           )}
-          <button
-            type="button"
-            onClick={handleMascotTap}
-            aria-label="Chạm TBot để tương tác"
-            className="relative z-10 flex min-h-0 w-full flex-1 items-center justify-center bg-transparent"
+          <V7LobbyMascotStage
+            skinFilter={activeSkin.filter}
+            onMascotTap={handleMascotTap}
+          />
+          <div
+            className="rpg-pill pointer-events-none absolute z-20 max-w-[60%] truncate px-2.5 py-0.5 text-[10px] font-bold text-amber-200"
+            style={{ bottom: 4, right: 4 }}
           >
-            <img
-              src="/game/v7/tbot.webp"
-              alt="TBot"
-              onError={(e) => {
-                e.currentTarget.src = '/images/chibi/goat-chatbot.png';
-              }}
-              className="object-contain"
-              style={{
-                height: 'clamp(48px, 13dvh, 150px)',
-                maxHeight: 'calc(100% - 22px)',
-                width: 'auto',
-                filter: `${activeSkin.filter === 'none' ? '' : `${activeSkin.filter} `}drop-shadow(0 8px 14px rgba(2, 6, 23, 0.75))`,
-              }}
-            />
-          </button>
-          <div className="rpg-pill shrink-0 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
             {activeSkin.name}
           </div>
         </div>
       </div>
 
       {/* Bottom Control Deck: Chapters, Primary CTA, Missions & Physical Profile */}
-      <div className="z-10 shrink-0 space-y-2">
+      <div className="z-10 shrink-0 space-y-1.5">
         {/* 3 Chapters Progress Strip */}
         <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Chọn chương">
           {CHAPTER_LIST.map((ch) => {
@@ -113,7 +138,7 @@ export function V7LobbyScreen() {
                 disabled={!unlocked}
                 data-testid={`v7-chapter-${ch.id}`}
                 onClick={() => v7SelectChapter(ch.id)}
-                className={`flex min-h-[52px] flex-col items-center justify-center rounded-xl border px-1.5 py-1 text-center transition ${
+                className={`flex min-h-[46px] flex-col items-center justify-center rounded-xl border px-1.5 py-1 text-center transition ${
                   selected
                     ? 'border-amber-400 bg-amber-500/20 text-amber-100'
                     : unlocked
@@ -135,7 +160,7 @@ export function V7LobbyScreen() {
           type="button"
           data-testid="v7-play-cta"
           onClick={() => v7StartOrContinueRun(v7SelectedChapterId)}
-          className="rpg-btn-primary rpg-cta-shimmer flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl text-base font-extrabold tracking-wide shadow-lg"
+          className="rpg-btn-primary rpg-cta-shimmer flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl text-base font-extrabold tracking-wide shadow-lg"
         >
           <span>{ctaLabel}</span>
         </button>
@@ -146,7 +171,7 @@ export function V7LobbyScreen() {
             type="button"
             data-testid="v7-lobby-missions-btn"
             onClick={() => navigate('U05_MISSIONS')}
-            className="rpg-hud-bar flex min-h-[54px] min-w-0 flex-col justify-center px-2.5 py-1.5 text-left"
+            className="rpg-hud-bar flex min-h-[48px] min-w-0 flex-col justify-center px-2.5 py-1 text-left"
           >
             <div className="flex items-center justify-between gap-1.5">
               <span className="truncate text-[11px] font-extrabold text-emerald-300">Nhiệm vụ</span>
@@ -161,7 +186,7 @@ export function V7LobbyScreen() {
             type="button"
             data-testid="v7-lobby-profile-btn"
             onClick={() => navigate('U12_COMMANDER')}
-            className="rpg-hud-bar flex min-h-[54px] min-w-0 flex-col justify-center px-2.5 py-1.5 text-left"
+            className="rpg-hud-bar flex min-h-[48px] min-w-0 flex-col justify-center px-2.5 py-1 text-left"
           >
             <div className="flex items-center justify-between gap-1.5">
               <span className="truncate text-[11px] font-extrabold text-amber-300">Hồ sơ</span>

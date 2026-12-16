@@ -11,6 +11,7 @@ export interface V7VictorySequenceProps {
   coins: number;
   exp: number;
   accountXp: number;
+  leveledUp?: boolean;
   nextChapterId: ChapterDefinition['id'] | null;
   onNextChapter: (chapterId: ChapterDefinition['id']) => void;
   onExitToLobby: () => void;
@@ -34,6 +35,7 @@ export function V7VictorySequence({
   coins,
   exp,
   accountXp,
+  leveledUp: serverLeveledUp,
   nextChapterId,
   onNextChapter,
   onExitToLobby,
@@ -54,7 +56,10 @@ export function V7VictorySequence({
     () => resolveAccountProgression(Math.max(0, accountXp - exp)),
     [accountXp, exp]
   );
-  const leveledUp = exp > 0 && progAfter.level > progBefore.level;
+  const leveledUp =
+    typeof serverLeveledUp === 'boolean'
+      ? serverLeveledUp
+      : exp > 0 && progAfter.level > progBefore.level;
   const nextChapterName = useMemo(
     () => (nextChapterId ? getChapterDefinition(nextChapterId).name : null),
     [nextChapterId]

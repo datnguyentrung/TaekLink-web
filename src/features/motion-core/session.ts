@@ -1,0 +1,236 @@
+import { createEngine, mapRepToMotionEvent } from './engine'
+import type {
+  LiveMotionStatus,
+  LiveMotionUpdate,
+  MotionEvent,
+  MotionSessionHandle,
+  MotionSessionOptions,
+  Rep,
+} from './types'
+
+export function startMotionSession(options: MotionSessionOptions): MotionSessionHandle {
+  const {
+    video,
+    config,
+    pose,
+    facingMode = 'user',
+    calibrationMs = 3000,
+    onUpdate,
+    signal: externalSignal,
+    getRotation = () => 0,
+  } = options
+
+  const controller = new AbortController()
+  const onExternalAbort = () => controller.abort(externalSignal?.reason)
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason)
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+  }
+
+  const finished = runSession(controller.signal).finally(() => {
+    externalSignal?.removeEventListener('abort', onExternalAbort)
+  })
+
+  return {
+    stop: () => controller.abort(),
+    finished,
+  }
+
+  async function runSession(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return
+    if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Camera cần HTTPS hoặc localhost.')
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode },
+      audio: false,
+    })
+    let streamStopped = false
+    const stopStream = () => {
+      if (streamStopped) return
+      streamStopped = true
+      stream.getTracks().forEach((t) => t.stop())
+    }
+    if (signal.aborted) {
+      stopStream()
+      return
+    }
+    signal.addEventListener('abort', stopStream, { once: true })
+
+    let engine = createEngine(config)
+    let rotation = getRotation()
+    let startedAt: number | undefined
+    let readySince: number | undefined
+    let active = false
+    let previous = -1
+    let processed = 0
+    let dropped = 0
+    let first = 0
+    let shown = 0
+    let reps: Rep[] = []
+    let events: MotionEvent[] = []
+    let latest: LiveMotionUpdate | undefined
+    const canvas = document.createElement('canvas')
+
+    try {
+      video.srcObject = stream
+      await video.play()
+      signal.throwIfAborted()
+
+      await new Promise<void>((resolve, reject) => {
+        let id = 0
+        const useVideo = !!video.requestVideoFrameCallback
+        const schedule = () => {
+          id = useVideo
+            ? video.requestVideoFrameCallback(tick)
+            : requestAnimationFrame(() => tick(0))
+        }
+        signal.addEventListener(
+          'abort',
+          () => {
+            if (useVideo) video.cancelVideoFrameCallback(id)
+            else cancelAnimationFrame(id)
+            resolve()
+          },
+          { once: true },
+        )
+        const videoTrack = stream.getVideoTracks()[0]
+        if (videoTrack) {
+          videoTrack.onended = () => reject(new Error('Camera đã ngắt kết nối.'))
+        }
+
+        function tick(_: number, meta?: VideoFrameCallbackMetadata) {
+          if (signal.aborted) return
+          try {
+            const t = (meta?.mediaTime ?? video.currentTime) * 1000
+            if (t > previous && video.readyState >= 2) {
+              const nextRotation = getRotation()
+              if (rotation !== nextRotation) {
+                rotation = nextRotation
+                engine = createEngine(config)
+                readySince = startedAt = undefined
+                active = false
+                reps = []
+                events = []
+              }
+              if (rotation) {
+                const sideways = rotation % 180 !== 0
+                const w = sideways ? video.videoHeight : video.videoWidth
+                const h = sideways ? video.videoWidth : video.videoHeight
+                if (canvas.width !== w || canvas.height !== h) {
+                  canvas.width = w
+                  canvas.height = h
+                }
+                const ctx = canvas.getContext('2d')!
+                ctx.setTransform(1, 0, 0, 1, w / 2, h / 2)
+                ctx.rotate((rotation * Math.PI) / 180)
+                ctx.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2)
+              }
+
+              const frame = pose.detect(rotation ? canvas : video, t)
+              if (!processed) {
+                first = t
+              } else {
+                dropped += Math.max(
+                  0,
+                  meta
+                    ? meta.presentedFrames - shown - 1
+                    : Math.round(
+                        ((t - previous) * (videoTrack?.getSettings().frameRate || 30)) / 1000,
+                      ) - 1,
+                )
+              }
+              shown = meta?.presentedFrames ?? 0
+              const frameGap = t - previous
+              previous = t
+              processed++
+
+              const sample = engine.push(frame)
+              let countdown: number | undefined
+              let prompt = ''
+              let status: LiveMotionStatus
+
+              if (!active) {
+                if (sample.issue || sample.phase !== 'ready' || frameGap > 300) {
+                  readySince = undefined
+                } else {
+                  readySince ??= t
+                }
+                const left =
+                  readySince === undefined
+                    ? Infinity
+                    : Math.ceil((calibrationMs - (t - readySince)) / 1000)
+                if (left <= 0) {
+                  active = true
+                  startedAt = t
+                  engine = createEngine(config)
+                  engine.push(frame)
+                  prompt = 'Bắt đầu!'
+                  status = 'active'
+                } else {
+                  status = sample.issue ? 'tracking_lost' : 'calibrating'
+                  prompt =
+                    sample.issue ||
+                    (Number.isFinite(left) ? 'Giữ yên · ' + left : 'Đứng thẳng, hai chân chạm đất')
+                  if (Number.isFinite(left)) countdown = left
+                }
+              } else {
+                status = sample.issue ? 'tracking_lost' : 'active'
+                if (sample.events.length) {
+                  reps = reps.concat(sample.events)
+                  const baseMs = startedAt ?? t
+                  const mapped = sample.events.map((rep, idx) =>
+                    mapRepToMotionEvent(rep, events.length + idx, baseMs, config),
+                  )
+                  events = events.concat(mapped)
+                }
+              }
+
+              onUpdate(
+                (latest = {
+                  status,
+                  frame,
+                  sample,
+                  reps,
+                  events,
+                  prompt,
+                  countdown,
+                  startedAt,
+                  processed,
+                  dropped,
+                  fps: (1000 * (processed - 1)) / Math.max(1, t - first),
+                }),
+              )
+            }
+            schedule()
+          } catch (error) {
+            reject(error)
+          }
+        }
+
+        schedule()
+      })
+
+      if (active) {
+        const end = engine.finish()
+        if (end.length && latest) {
+          const baseMs = startedAt ?? latest.frame.t
+          const mapped = end.map((rep, idx) =>
+            mapRepToMotionEvent(rep, events.length + idx, baseMs, config),
+          )
+          onUpdate({
+            ...latest,
+            reps: reps.concat(end),
+            events: events.concat(mapped),
+          })
+        }
+      }
+    } finally {
+      stopStream()
+      if (video.srcObject === stream) video.srcObject = null
+    }
+  }
+}

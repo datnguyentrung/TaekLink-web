@@ -259,6 +259,7 @@ export class BossSimulation {
   damageDone = 0;
   nextAttack = 1.7;
   nextShot = 0.35;
+  nextBasicShot = 0.35;
   telegraph: BossTelegraph | null = null;
   action: ActiveSkillAction | null = null;
   activeTech: TechniqueId | null = null;
@@ -385,6 +386,7 @@ export class BossSimulation {
     this.damageDone = 0;
     this.nextAttack = 1.7;
     this.nextShot = 0.35;
+    this.nextBasicShot = 0.35;
     this.telegraph = null;
     this.action = null;
     this.activeTech = null;
@@ -420,6 +422,7 @@ export class BossSimulation {
     this.resolvePlayerCollisions();
     this.player.cooldowns = {};
     this.nextShot = 0;
+    this.nextBasicShot = 0;
     this.action = null;
     this.activeTech = null;
     this.shots = [];
@@ -457,6 +460,7 @@ export class BossSimulation {
     this.finisherTimer = 0;
     this.phase2Triggered = false;
     this.nextShot = 0.35;
+    this.nextBasicShot = 0.35;
     this.nextAttack = 1.7;
     this.telegraph = null;
     this.shots = [];
@@ -603,16 +607,17 @@ export class BossSimulation {
       return 'tolo';
     }
 
-    if (
-      this.inActivationBand('shot', d) &&
-      (!this.blocked(this.player, this.boss, 3) ||
-        this.player.pierce ||
-        (this.player.homing && this.route(this.player, this.boss) !== null))
-    ) {
+    if (this.canFireBasicShot(d)) {
       return 'shot';
     }
 
     return null;
+  }
+
+  private canFireBasicShot(d = this.gap()): boolean {
+    return this.inActivationBand('shot', d) &&
+      (!this.blocked(this.player, this.boss, 3) || this.player.pierce ||
+        (this.player.homing && this.route(this.player, this.boss) !== null));
   }
 
   canCastUltimate(): { ok: boolean; reason: string | null } {
@@ -741,9 +746,11 @@ export class BossSimulation {
 
     const mag = Math.hypot(input.moveX, input.moveY);
     if (mag > 0.12) {
-      // Moving cancels any wind-up immediately (no phantom hit or energy)
-      this.action = null;
-      this.activeTech = null;
+      // Movement cancels melee wind-up; ranged attacks can fire while moving.
+      if (this.action) {
+        this.action = null;
+        this.activeTech = null;
+      }
       const scale = Math.max(1, mag);
       this.movePlayer(dt, input.moveX / scale, input.moveY / scale);
     } else if (this.action) {
@@ -751,10 +758,16 @@ export class BossSimulation {
     }
 
     this.nextShot -= dt;
-    if (mag <= 0.12 && !this.action && this.nextShot <= 0) {
-      const id = this.selectSkill();
-      if (id) {
-        this.beginSkill(id);
+    this.nextBasicShot -= dt;
+    if (!this.action && !this.finishing && (this.mode === 'combat' || this.mode === 'practice')) {
+      const selected = mag <= 0.12 ? this.selectSkill() : null;
+      if (selected && selected !== 'shot' && this.nextShot <= 0) {
+        this.beginSkill(selected);
+      } else if (
+        this.nextBasicShot <= 0 && this.canFireBasicShot() &&
+        (!this.practice || this.guideTarget === 'shot')
+      ) {
+        this.beginSkill('shot');
       }
     }
 
@@ -828,7 +841,11 @@ export class BossSimulation {
 
   private beginSkill(id: TechniqueId): void {
     const spec: TechniqueSpec = TECHNIQUE_CATALOG[id];
-    this.nextShot = spec.rate * this.player.rate;
+    if (id === 'shot') {
+      this.nextBasicShot = spec.rate * this.player.rate;
+    } else {
+      this.nextShot = spec.rate * this.player.rate;
+    }
     this.player.anim = 0.23;
     this.activeTech = id;
     this.player.lastSkill = id;

@@ -8,6 +8,9 @@ import { V7TechniqueIcon } from './V7TechniqueIcon';
 export interface V7CombatSkillHudProps {
   skillStates: SkillHudEntry[];
   nextSkillId?: TechniqueId | null;
+  selectedSkillId?: TechniqueId | null;
+  disabled?: boolean;
+  onSelectSkill?: (skillId: TechniqueId) => void;
   className?: string;
 }
 
@@ -35,6 +38,9 @@ function getStatusBadge(status: SkillHudEntry['status']): string | null {
 export function V7CombatSkillHud({
   skillStates,
   nextSkillId,
+  selectedSkillId = null,
+  disabled = false,
+  onSelectSkill,
   className = '',
 }: V7CombatSkillHudProps) {
   const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
@@ -43,13 +49,14 @@ export function V7CombatSkillHud({
 
   return (
     <div
-      className={`pointer-events-none flex flex-wrap items-center gap-1.5 select-none ${className}`}
+      className={`pointer-events-none flex min-w-0 max-w-full flex-wrap items-center gap-1.5 select-none ${className}`}
       data-testid="v7-combat-skill-hud"
       aria-label="Trạng thái kỹ thuật"
     >
       {skillStates.map((entry) => {
         const spec = TECHNIQUE_CATALOG[entry.id];
         const visual = TECHNIQUE_VISUALS[entry.id];
+        const displayName = visual?.displayName ?? spec?.name ?? entry.id;
         const color = visual?.themeColor ?? spec?.color ?? '#a9e3c0';
         const isReady = entry.status === 'READY';
         const isCooldown = entry.status === 'COOLDOWN';
@@ -58,6 +65,8 @@ export function V7CombatSkillHud({
           entry.status === 'TOO_FAR' ||
           entry.status === 'BLOCKED';
         const isNext = nextSkillId === entry.id && isReady;
+        const isSelected = selectedSkillId === entry.id;
+        const isInteractive = Boolean(onSelectSkill);
         const badge = getStatusBadge(entry.status);
         const showFallbackIcon = !visual?.thumbnailPath || failedImgs[entry.id];
 
@@ -67,39 +76,44 @@ export function V7CombatSkillHud({
             : 0;
         const dashOffset = CIRCUMFERENCE * (1 - cdRatio);
 
-        return (
-          <div
-            key={entry.id}
-            data-testid={`v7-skill-hud-${entry.id}`}
-            data-status={entry.status}
-            title={visual?.displayName ?? spec?.name ?? entry.id}
-            className={[
-              'relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border-2 bg-slate-950/90 transition-transform duration-150',
-              entry.active ? 'scale-110 border-white ring-2 ring-white/80' : '',
-              isNext && !entry.active ? 'ring-2 ring-amber-300/80' : '',
-              isReady && !entry.active ? 'border-emerald-300/65' : '',
-              isCooldown ? 'border-slate-600/80' : '',
-              isDimmed ? 'border-slate-700/70' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            style={{
-              width: 44,
-              height: 44,
-              minWidth: 44,
-              maxWidth: 44,
-              overflow: 'hidden',
-              flexShrink: 0,
-              ...(isReady || entry.active
-                ? {
-                    borderColor: entry.active ? '#ffffff' : color,
-                    boxShadow: entry.active
-                      ? `0 0 14px ${color}cc`
-                      : `0 0 10px ${color}55`,
-                  }
-                : {}),
-            }}
-          >
+        const tileClassName = [
+          'relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border-2 bg-slate-950/90 transition-transform duration-150',
+          isInteractive
+            ? 'pointer-events-auto cursor-pointer touch-manipulation hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-default disabled:active:scale-100'
+            : '',
+          entry.active ? 'scale-110 border-white ring-2 ring-white/80' : '',
+          isSelected ? 'ring-2 ring-amber-300 border-amber-300' : '',
+          isNext && !entry.active && !isSelected ? 'ring-2 ring-amber-300/80' : '',
+          isReady && !entry.active && !isSelected ? 'border-emerald-300/65' : '',
+          isCooldown ? 'border-slate-600/80' : '',
+          isDimmed ? 'border-slate-700/70' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        const tileStyle = {
+          width: 44,
+          height: 44,
+          minWidth: 44,
+          maxWidth: 44,
+          overflow: 'hidden' as const,
+          flexShrink: 0,
+          ...(isReady || entry.active || isSelected
+            ? {
+                borderColor: entry.active
+                  ? '#ffffff'
+                  : isSelected
+                    ? '#fcd34d'
+                    : color,
+                boxShadow: entry.active
+                  ? `0 0 14px ${color}cc`
+                  : `0 0 10px ${color}55`,
+              }
+            : {}),
+        };
+
+        const tileContent = (
+          <>
             {showFallbackIcon ? (
               <div className={isCooldown || isDimmed ? 'opacity-40' : 'opacity-100'}>
                 <V7TechniqueIcon id={entry.id} size={22} color={color} />
@@ -160,6 +174,39 @@ export function V7CombatSkillHud({
                 {badge}
               </span>
             )}
+          </>
+        );
+
+        if (onSelectSkill) {
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              disabled={disabled}
+              data-testid={`v7-skill-hud-${entry.id}`}
+              data-status={entry.status}
+              title={`Xem thông tin: ${displayName}`}
+              aria-label={`Xem thông tin kỹ thuật ${displayName}`}
+              aria-pressed={isSelected}
+              onClick={() => onSelectSkill(entry.id)}
+              className={tileClassName}
+              style={tileStyle}
+            >
+              {tileContent}
+            </button>
+          );
+        }
+
+        return (
+          <div
+            key={entry.id}
+            data-testid={`v7-skill-hud-${entry.id}`}
+            data-status={entry.status}
+            title={displayName}
+            className={tileClassName}
+            style={tileStyle}
+          >
+            {tileContent}
           </div>
         );
       })}

@@ -1,0 +1,83 @@
+.mv-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #00173366);
+}
+.mv-overlay text {
+  paint-order: stroke;
+  font-weight: 700;
+  fill: white;
+  stroke: #092236;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.mv-chart {
+  margin: 1rem 0;
+  color: #476078;
+  font-size: 0.8rem;
+  min-width: 0;
+}
+.mv-chart figcaption,
+.mv-key,
+.mv-axis {
+  display: flex;
+  gap: 0.25rem 1rem;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.mv-chart figcaption span {
+  color: #007970;
+}
+.mv-chart figcaption span:nth-child(2) {
+  color: #a35503;
+}
+.mv-chart figcaption span:nth-child(3) {
+  color: #6555b5;
+}
+.mv-chart figcaption span::before {
+  content: '';
+  display: inline-block;
+  width: 1rem;
+  vertical-align: middle;
+  margin-right: 0.25rem;
+  border-top: 2px solid currentColor;
+}
+.mv-chart figcaption span:nth-child(2)::before {
+  border-top-style: dashed;
+}
+.mv-plot {
+  display: grid;
+  grid-template-columns: 3.3em minmax(0, 1fr);
+  margin-top: 0.9rem;
+}
+.mv-plot svg {
+  width: 100%;
+  height: 14em;
+  cursor: crosshair;
+}
+.mv-plot div {
+  position: relative;
+  font-size: 0.9em;
+}
+.mv-plot span {
+  position: absolute;
+  right: 0.4em;
+  transform: translateY(-50%);
+}
+.mv-plot span:nth-child(2) {
+  top: 68%;
+}
+.mv-plot span:nth-child(3) {
+  top: 79%;
+}
+.mv-plot span:nth-child(4) {
+  top: 97%;
+}
+.mv-axis {
+  justify-content: space-between;
+  margin: 0.25em 0 0.5em 3.3em;
+  font-weight: 400;
+}

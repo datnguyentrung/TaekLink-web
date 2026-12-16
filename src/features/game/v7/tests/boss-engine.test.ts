@@ -6,10 +6,17 @@ import {
 } from '../catalog/skills.ts';
 import type { TechniqueId } from '../contracts/v7.types.ts';
 import {
+  BOSS_ANIMATION_PROFILES,
   COMBAT_ANIMATION_PROFILES,
+  CombatAnimationController,
+  PLAYER_ATTACK_SHEET_PATH,
+  PLAYER_CLIMB_SHEET_PATH,
   getAnimationProfile,
+  resolveBossAnimationState,
   resolveCombatAnimationState,
+  type BossAnimInput,
   type CombatAnimationState,
+  type PlayerAnimInput,
 } from '../boss/animation-pipeline.ts';
 import { BossSimulation } from '../boss/BossSimulation.ts';
 
@@ -418,5 +425,289 @@ describe('BossSimulation — Boss Arena V2.1', () => {
         finishing: false,
       })
     ).toBe('IDLE');
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'combat',
+        activeSkill: null,
+        isMoving: true,
+        playerInvuln: 0,
+        finishing: false,
+        isDodging: true,
+      })
+    ).toBe('DODGE');
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'defeat',
+        activeSkill: null,
+        isMoving: false,
+        playerInvuln: 0,
+        finishing: false,
+      })
+    ).toBe('DEFEAT');
+
+    expect(
+      resolveCombatAnimationState({
+        mode: 'combat',
+        activeSkill: 'shot',
+        playerAnim: 0,
+        isMoving: false,
+        playerInvuln: 0,
+        finishing: false,
+      })
+    ).toBe('IDLE');
+  });
+
+  it('drives smooth sprite-sheet frame sequences and transitions for player and boss actors', () => {
+    const animator = new CombatAnimationController();
+
+    const makePlayerInput = (
+      overrides: Partial<PlayerAnimInput> = {}
+    ): PlayerAnimInput => ({
+      mode: 'combat',
+      playerX: 180,
+      playerY: 452,
+      bossX: 180,
+      playerHp: 100,
+      playerInvuln: 0,
+      playerAnim: 0,
+      activeTech: null,
+      action: null,
+      telegraphActive: false,
+      finishing: false,
+      isMoving: false,
+      ...overrides,
+    });
+
+    const makeBossInput = (
+      overrides: Partial<BossAnimInput> = {}
+    ): BossAnimInput => ({
+      mode: 'combat',
+      bossX: 180,
+      bossY: 157,
+      playerX: 180,
+      bossHp: 540,
+      bossFsm: 'IDLE',
+      bossPhase: 1,
+      bossHitFlash: 0,
+      lastHit: null,
+      telegraph: null,
+      bossStateTimer: 0,
+      recoverySec: 0.65,
+      finishing: false,
+      finisherTimer: 0,
+      finisherDurationSec: 0.85,
+      ...overrides,
+    });
+
+    // 0. Initial IDLE pose establishes position
+    const initPose = animator.samplePlayer(makePlayerInput(), 0.016, false);
+    expect(initPose.state).toBe('IDLE');
+    expect(initPose.frameIndex).toBe(0);
+
+    // 1. Player WALK cycles through 4x3 stride frames [1, 2, 1, 3] and flips facing
+    const walkFrames = new Set<number>();
+    let x = 180;
+    for (let i = 0; i < 12; i += 1) {
+      x -= 4;
+      const pose = animator.samplePlayer(
+        makePlayerInput({ playerX: x, isMoving: true }),
+        0.05,
+        false
+      );
+      expect(pose.state).toBe('WALK');
+      expect(pose.facing).toBe(-1);
+      walkFrames.add(pose.frameIndex);
+    }
+    expect(walkFrames.has(1)).toBe(true);
+    expect(walkFrames.has(2)).toBe(true);
+    expect(walkFrames.has(3)).toBe(true);
+
+    // 2. Player technique attacks use 2x1 Dollyo Chagi sheet ([0, 1, 0]) and return cleanly to IDLE (4x3)
+    for (const atkState of [
+      'ATTACK_TOLO',
+      'ATTACK_COMBO',
+      'ATTACK_SPIN',
+      'ATTACK_SIDE',
+      'ATTACK_SLIDE',
+      'ATTACK_SHOT',
+    ] as const) {
+      expect(COMBAT_ANIMATION_PROFILES[atkState].atlasPath).toBe(PLAYER_ATTACK_SHEET_PATH);
+      expect(COMBAT_ANIMATION_PROFILES[atkState].frameSequence).toEqual([0, 1, 0]);
+    }
+
+    const slideStart = animator.samplePlayer(
+      makePlayerInput({
+        activeTech: 'slide',
+        action: { id: 'slide', elapsed: 0.01, duration: 0.23 },
+      }),
+      0.016,
+      false
+    );
+    expect(slideStart.state).toBe('ATTACK_SLIDE');
+    expect(slideStart.atlasPath).toBe(PLAYER_ATTACK_SHEET_PATH);
+    expect(slideStart.frameIndex).toBe(0);
+    expect(slideStart.showAfterimage).toBe(true);
+
+    const slidePeak = animator.samplePlayer(
+      makePlayerInput({
+        activeTech: 'slide',
+        action: { id: 'slide', elapsed: 0.12, duration: 0.23 },
+      }),
+      0.016,
+      false
+    );
+    expect(slidePeak.atlasPath).toBe(PLAYER_ATTACK_SHEET_PATH);
+    expect(slidePeak.frameIndex).toBe(1);
+
+    const slideRecover = animator.samplePlayer(
+      makePlayerInput({
+        activeTech: 'slide',
+        action: { id: 'slide', elapsed: 0.21, duration: 0.23 },
+      }),
+      0.016,
+      false
+    );
+    expect(slideRecover.atlasPath).toBe(PLAYER_ATTACK_SHEET_PATH);
+    expect(slideRecover.frameIndex).toBe(0);
+
+    const postAttackIdle = animator.samplePlayer(
+      makePlayerInput({ activeTech: null, action: null }),
+      0.016,
+      false
+    );
+    expect(postAttackIdle.state).toBe('IDLE');
+    expect(postAttackIdle.atlasPath).toBe(PLAYER_CLIMB_SHEET_PATH);
+    expect(postAttackIdle.frameIndex).toBe(0);
+
+    // 3. Dodge/jump transition triggers when moving to cancel a skill or evade a telegraph
+    const dodgeStart = animator.samplePlayer(
+      makePlayerInput({
+        playerX: 184,
+        isMoving: true,
+        action: null,
+        telegraphActive: true,
+      }),
+      0.02,
+      false
+    );
+    expect(dodgeStart.state).toBe('DODGE');
+    expect(dodgeStart.frameIndex).toBe(5);
+
+    const dodgeLeap = animator.samplePlayer(
+      makePlayerInput({
+        playerX: 192,
+        isMoving: true,
+        telegraphActive: true,
+      }),
+      0.1,
+      false
+    );
+    expect(dodgeLeap.state).toBe('DODGE');
+    expect(dodgeLeap.frameIndex).toBe(4);
+    expect(dodgeLeap.transform.offsetY).toBeLessThan(0);
+
+    // 4. Transition from DODGE -> IDLE briefly settles through crouch frame 5 then frame 0
+    const idleSettle = animator.samplePlayer(makePlayerInput(), 0.016, false);
+    expect(idleSettle.state).toBe('IDLE');
+    expect(idleSettle.frameIndex).toBe(5);
+    const idleCalm = animator.samplePlayer(makePlayerInput(), 0.12, false);
+    expect(idleCalm.frameIndex).toBe(0);
+
+    // 5. Player HIT uses hit shock frames [7, 8, 9] and visible alpha during remaining invuln
+    const hitPose = animator.samplePlayer(
+      makePlayerInput({ playerInvuln: 0.8 }),
+      0.016,
+      false
+    );
+    expect(hitPose.state).toBe('HIT');
+    expect([7, 8, 9]).toContain(hitPose.frameIndex);
+
+    // 6. Boss facing & action pipeline: natural artwork faces left (facingScale 1 when player < boss)
+    const bossWalkLeft = animator.sampleBoss(
+      makeBossInput({ bossX: 200, playerX: 120 }),
+      0.05,
+      false
+    );
+    expect(bossWalkLeft.facingScale).toBe(1);
+    const bossWalkStep = animator.sampleBoss(
+      makeBossInput({ bossX: 196, playerX: 260 }),
+      0.05,
+      false
+    );
+    expect(bossWalkStep.state).toBe('WALK');
+    expect(bossWalkStep.facingScale).toBe(-1);
+
+    // 7. Boss TELEGRAPH -> RECOVERY -> HIT_HEAVY -> KNOCKOUT progression
+    const telePose = animator.sampleBoss(
+      makeBossInput({
+        bossFsm: 'TELEGRAPH',
+        bossPhase: 2,
+        telegraph: { remaining: 0.2, duration: 0.9 },
+      }),
+      0.016,
+      false
+    );
+    expect(telePose.state).toBe('TELEGRAPH');
+    expect(telePose.action).toBe('special');
+    expect(telePose.frameNumber).toBe(2);
+
+    const recPose = animator.sampleBoss(
+      makeBossInput({
+        bossFsm: 'RECOVERY',
+        bossPhase: 1,
+        bossStateTimer: 0.6,
+        recoverySec: 0.65,
+      }),
+      0.016,
+      false
+    );
+    expect(recPose.state).toBe('ATTACK_RECOVERY');
+    expect(recPose.action).toBe('attack');
+    expect(recPose.frameNumber).toBe(3);
+
+    expect(
+      resolveBossAnimationState({
+        bossHp: 300,
+        finishing: false,
+        bossHitFlash: 0.1,
+        lastHit: 'spin',
+        fsm: 'IDLE',
+        isMoving: false,
+      })
+    ).toBe('HIT_HEAVY');
+
+    const koPose = animator.sampleBoss(
+      makeBossInput({
+        bossHp: 0,
+        finishing: true,
+        finisherTimer: 0.05,
+        finisherDurationSec: 0.85,
+      }),
+      0.016,
+      false
+    );
+    expect(koPose.state).toBe('KNOCKOUT');
+    expect(koPose.action).toBe('knockout');
+    expect(koPose.frameNumber).toBe(4);
+    expect(Object.keys(BOSS_ANIMATION_PROFILES)).toHaveLength(8);
+
+    // 8. Pause freezes state progression & reducedMotion suppresses squash/stretch
+    const prePause = animator.samplePlayer(
+      makePlayerInput({ isMoving: true, playerX: 200 }),
+      0.016,
+      true
+    );
+    expect(prePause.transform.scaleX).toBe(1);
+    expect(prePause.transform.scaleY).toBe(1);
+    expect(prePause.transform.offsetY).toBe(0);
+
+    const paused = animator.samplePlayer(
+      makePlayerInput({ mode: 'paused', isMoving: true, playerX: 200 }),
+      0.5,
+      true
+    );
+    expect(paused.frameIndex).toBe(prePause.frameIndex);
   });
 });

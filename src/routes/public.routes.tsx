@@ -9,6 +9,10 @@ import LoginPage from '@/pages/auth/LoginPage';
 import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
 
 export const publicRoutes: RouteObject[] = [
+  ...(import.meta.env.DEV ? [{
+    path: '/support/motion-lab',
+    lazy: async () => ({ Component: (await import('@/features/motion-assessment/MotionLab')).default }),
+  }] : []),
   {
     path: ROUTES.ROOT,
     element: <Navigate to={ROUTES.GAME} replace />,

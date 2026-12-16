@@ -3,11 +3,15 @@ import { useGameStore } from '../../state/useGameStore';
 import { GameFullscreenButton } from '../../ui/GameFullscreenButton';
 import { BossEngine } from '../boss/BossEngine';
 import type { BossHudSnapshot, UltimateCastRecord } from '../boss/BossSimulation';
+import { useBossPauseController } from '../boss/useBossPauseController';
 import { getChapterDefinition } from '../catalog/chapters';
+import { getBossSkillInfo } from '../catalog/skill-info';
 import { TECHNIQUE_CATALOG } from '../catalog/skills';
 import { getUltimateSpec } from '../catalog/ultimates';
 import { V7CombatSkillHud } from '../components/V7CombatSkillHud';
+import { V7CountdownOverlay } from '../components/V7CountdownOverlay';
 import { V7PauseOverlay } from '../components/V7PauseOverlay';
+import { V7SkillInfoModal } from '../components/V7SkillInfoModal';
 import { V7UltimateCutIn } from '../components/V7UltimateCutIn';
 import { V7UltimateRadialButton } from '../components/V7UltimateRadialButton';
 import { V7UpgradeModal } from '../components/V7UpgradeModal';
@@ -45,9 +49,10 @@ export function V7BossArenaScreen() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<BossEngine | null>(null);
   const resolvedCastIdRef = useRef<string | null>(null);
+  const ultimateCastsRef = useRef<Array<{ castId: string; ultimateId: string; damage: number; clockSec: number }>>([]);
+  const latestHudRef = useRef<BossHudSnapshot | null>(null);
 
   const [hud, setHud] = useState<BossHudSnapshot | null>(null);
-  const [paused, setPaused] = useState(false);
   const [outcome, setOutcome] = useState<'victory' | 'defeat' | null>(null);
   const [activeCast, setActiveCast] = useState<UltimateCastRecord | null>(null);
   const [showRanges, setShowRanges] = useState(true);
@@ -65,6 +70,25 @@ export function V7BossArenaScreen() {
   const [inPractice, setInPractice] = useState(shouldPractice);
 
   const pendingOffer = activeRun?.pendingOffer ?? null;
+
+  const pauseFlow = useBossPauseController({
+    engineRef,
+    hasPendingOffer: Boolean(pendingOffer),
+    hasActiveCast: Boolean(activeCast),
+    hasOutcome: Boolean(outcome),
+  });
+  const pauseBlockedByOverlay = pauseFlow.phase.kind !== 'running';
+
+  const inspectedSkillInfo = useMemo(() => {
+    if (pauseFlow.phase.kind !== 'skill_info') return null;
+    const skillId = pauseFlow.phase.skillId;
+    const hudEntry = hud?.skillStates.find((entry) => entry.id === skillId) ?? null;
+    return getBossSkillInfo(skillId, {
+      build: activeRun?.activeBuild,
+      stats: activeRun?.statSnapshot,
+      hudEntry,
+    });
+  }, [pauseFlow.phase, hud?.skillStates, activeRun?.activeBuild, activeRun?.statSnapshot]);
 
   // Background preload for Victory rewards & next chapter so transitions are instant
   useEffect(() => {
@@ -88,17 +112,6 @@ export function V7BossArenaScreen() {
     setActiveCast(null);
     engineRef.current?.resolveUltimate(castId);
   }, []);
-
-  // Sync pendingOffer / pause / cut-in
-  useEffect(() => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    if (pendingOffer || paused || activeCast || outcome) {
-      engine.pause();
-    } else {
-      engine.resume();
-    }
-  }, [pendingOffer, paused, activeCast, outcome]);
 
   // Sync activeBuild when Boss Loot upgrade is applied
   useEffect(() => {
@@ -125,6 +138,7 @@ export function V7BossArenaScreen() {
       spriteUrl: '/game/v7/tbot.webp',
       callbacks: {
         onHudSnapshot: (snap) => {
+          latestHudRef.current = snap;
           setHud(snap);
         },
         onLootPicked: (threshold) => {
@@ -145,18 +159,30 @@ export function V7BossArenaScreen() {
         },
         onUltimateCast: (cast) => {
           resolvedCastIdRef.current = null;
+          ultimateCastsRef.current.push({
+            castId: cast.castId,
+            ultimateId: cast.ultimateId,
+            damage: cast.damage,
+            clockSec: latestHudRef.current?.clockSec ?? 0,
+          });
           setActiveCast(cast);
         },
         onOutcome: (res) => {
           setOutcome(res);
+          const snap = latestHudRef.current;
+          const telemetry = {
+            clockSec: snap?.clockSec ?? 0,
+            damageDone: snap?.damageDone ?? 0,
+            ultimateCasts: [...ultimateCastsRef.current],
+          };
           if (res === 'victory') {
-            v7ResolveBossVictory();
+            void v7ResolveBossVictory(telemetry);
           } else {
-            v7ResolveBossDefeat();
+            void v7ResolveBossDefeat(telemetry);
           }
         },
         onAutoPause: () => {
-          setPaused(true);
+          pauseFlow.handleAutoPause();
         },
       },
     });
@@ -187,13 +213,15 @@ export function V7BossArenaScreen() {
 
   const handleRetry = () => {
     setOutcome(null);
-    setPaused(false);
-    v7StartBossAttempt();
-    const freshRun = useGameStore.getState().v7Progress.activeRun;
-    if (freshRun && engineRef.current) {
-      engineRef.current.resetForRetry(freshRun.climbingBuild, freshRun.seed);
-      engineRef.current.beginCombat();
-    }
+    ultimateCastsRef.current = [];
+    pauseFlow.reset();
+    void v7StartBossAttempt().then(() => {
+      const freshRun = useGameStore.getState().v7Progress.activeRun;
+      if (freshRun && engineRef.current) {
+        engineRef.current.resetForRetry(freshRun.climbingBuild, freshRun.seed);
+        engineRef.current.beginCombat();
+      }
+    });
   };
 
   const handleToggleRanges = () => {
@@ -203,7 +231,12 @@ export function V7BossArenaScreen() {
   };
 
   const showArenaHud = Boolean(
-    hud && hud.mode === 'combat' && !activeCast && !outcome && !hud.finishing
+    hud &&
+      !inPractice &&
+      (hud.mode === 'combat' || (hud.mode === 'paused' && !pendingOffer)) &&
+      !activeCast &&
+      !outcome &&
+      !hud.finishing
   );
 
   const bossHp = Math.max(0, Math.ceil(hud?.bossHp ?? chapter.boss.maxHp));
@@ -273,7 +306,7 @@ export function V7BossArenaScreen() {
               type="button"
               aria-label="Tạm dừng"
               data-testid="v7-boss-pause-btn"
-              onClick={() => setPaused(true)}
+              onClick={pauseFlow.openPauseMenu}
               className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-xs font-extrabold text-slate-100"
             >
               Ⅱ
@@ -292,7 +325,7 @@ export function V7BossArenaScreen() {
         />
 
         {/* Practice FTUE Banner */}
-        {inPractice && !paused && !outcome && (
+        {inPractice && !pauseBlockedByOverlay && !outcome && (
           <div
             className="pointer-events-none absolute inset-x-3 top-2 z-20 flex items-center justify-between gap-2 rounded-xl border border-sky-400/60 bg-slate-950/90 px-3 py-2"
             data-testid="v7-boss-practice-banner"
@@ -336,13 +369,13 @@ export function V7BossArenaScreen() {
         )}
 
         {/* Pause Overlay */}
-        {paused && !pendingOffer && !outcome && !activeCast && (
+        {pauseFlow.phase.kind === 'pause_menu' && !pendingOffer && !outcome && !activeCast && (
           <V7PauseOverlay
             title={chapter.boss.name}
             subtitle={`HP Boss: ${bossHp}/${bossMaxHp}`}
-            onResume={() => setPaused(false)}
+            onResume={pauseFlow.resumeFromPauseMenu}
             onReplayTutorial={() => {
-              setPaused(false);
+              pauseFlow.reset();
               v7ReplayBossPractice();
               setInPractice(true);
               setPracticeIdx(0);
@@ -350,7 +383,7 @@ export function V7BossArenaScreen() {
             }}
             replayLabel="Tập lại kỹ thuật"
             onReturnToGate={() => {
-              setPaused(false);
+              pauseFlow.reset();
               navigate('V7_BOSS_GATE');
             }}
             onExitToLobby={v7AbandonRunToLobby}
@@ -361,10 +394,15 @@ export function V7BossArenaScreen() {
 
       {/* Row 3 (shrink-0): Dedicated Bottom Combat Skill Strip + Radial Ultimate Button */}
       {showArenaHud && hud && (
-        <div className="v7-arena-hud-bar">
+        <div className="v7-arena-hud-bar min-w-0">
           <V7CombatSkillHud
             skillStates={hud.skillStates}
             nextSkillId={hud.nextSkillId}
+            selectedSkillId={
+              pauseFlow.phase.kind === 'skill_info' ? pauseFlow.phase.skillId : null
+            }
+            disabled={Boolean(pendingOffer) || pauseBlockedByOverlay}
+            onSelectSkill={pauseFlow.inspectSkill}
             className="min-w-0 flex-1"
           />
           <div className="shrink-0">
@@ -375,7 +413,7 @@ export function V7BossArenaScreen() {
               ultimateName={ultSpec.name}
               reason={hud.ultimateReason}
               onCast={() => {
-                if (hud.ultimateReady) {
+                if (hud.ultimateReady && !pauseBlockedByOverlay && !pendingOffer) {
                   engineRef.current?.castUltimate();
                 }
               }}
@@ -386,20 +424,38 @@ export function V7BossArenaScreen() {
 
       {/* Bottom Hint (desktop keyboard only) */}
       <div className="hidden sm:block shrink-0 bg-slate-950 py-1 text-center text-[10px] text-slate-400">
-        Kéo vùng trống để di chuyển · Thả tay đứng yên tự ra đòn · WASD / Phím mũi tên · Space: Tuyệt kỹ
+        Kéo để di chuyển · Nội lực tự bắn trong tầm khi di chuyển · Thả tay dùng kỹ thuật · WASD / Phím mũi tên · Space: Tuyệt kỹ
       </div>
+
+      {/* Skill Info Modal (covers full stage and immediately pauses battle) */}
+      {pauseFlow.phase.kind === 'skill_info' && inspectedSkillInfo && !pendingOffer && !outcome && !activeCast && (
+        <V7SkillInfoModal
+          info={inspectedSkillInfo}
+          onClose={pauseFlow.closeSkillInfo}
+        />
+      )}
+
+      {/* Fast 3-2-1 Countdown Overlay before resuming */}
+      {pauseFlow.phase.kind === 'countdown' && !pendingOffer && !outcome && !activeCast && (
+        <V7CountdownOverlay step={pauseFlow.phase.step} />
+      )}
 
       {/* Victory Sequence (Stages 2-4, unified full-stage backdrop) */}
       {outcome === 'victory' && (
         <V7VictorySequence
           chapterName={chapter.name}
           bossName={chapter.boss.name}
-          coins={v7VictoryInfo?.coins ?? chapter.victoryCoins}
-          exp={v7VictoryInfo?.exp ?? chapter.victoryExp}
+          coins={v7VictoryInfo?.coins ?? 0}
+          exp={v7VictoryInfo?.exp ?? 0}
           accountXp={profile.accountXp}
+          leveledUp={v7VictoryInfo?.leveledUp}
           nextChapterId={v7VictoryInfo?.nextChapterId ?? null}
-          onNextChapter={(nextId) => v7StartOrContinueRun(nextId, true)}
-          onExitToLobby={v7AbandonRunToLobby}
+          onNextChapter={(nextId) => {
+            void v7StartOrContinueRun(nextId, true);
+          }}
+          onExitToLobby={() => {
+            void v7AbandonRunToLobby();
+          }}
         />
       )}
 

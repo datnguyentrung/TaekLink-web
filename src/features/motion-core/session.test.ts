@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaults } from './engine'
+import { startMotionSession } from './session'
+import type { Frame, LiveMotionUpdate, PoseDetector } from './types'
+
+function readyFrame(t: number, left = -0.8, right = -0.8): Frame {
+  const p = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.1, visibility: 1 }))
+  for (const [i, h] of [left, right].entries()) {
+    const x = 0.44 + 0.12 * i
+    p[11 + i] = { x, y: 0.3, visibility: 1 }
+    p[23 + i] = { x, y: 0.5, visibility: 1 }
+    p[25 + i] = { x, y: 0.5 - h * 0.2, visibility: 1 }
+    p[27 + i] = { x, y: 0.68 - h * 0.2, visibility: 1 }
+  }
+  return { t, people: [p], aspect: 1, latency: 1 }
+}
+
+describe('motion-core startMotionSession', () => {
+  let trackStop: ReturnType<typeof vi.fn>
+  let frameQueue: Frame[]
+  let callbacks: Array<(_: number, meta?: VideoFrameCallbackMetadata) => void>
+
+  beforeEach(() => {
+    trackStop = vi.fn()
+    frameQueue = []
+    callbacks = []
+
+    vi.stubGlobal('isSecureContext', true)
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => ({
+          getTracks: () => [{ stop: trackStop }],
+          getVideoTracks: () => [{ getSettings: () => ({ frameRate: 30 }), onended: null }],
+        })),
+      },
+    })
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({ setTransform: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() }),
+      }),
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+  })
+
+  it('enforces 3s ready-gate calibration, tracks active reps, handles tracking loss, and cleans up', async () => {
+    // Continuous ready frames every 250ms (<= 300ms gap) from 100ms to 3100ms -> active at 3100ms
+    const calibrationFrames = Array.from({ length: 13 }, (_, i) => readyFrame(100 + i * 250))
+    frameQueue = [
+      ...calibrationFrames,
+      { t: 3200, aspect: 1, people: [], latency: 1 }, // tracking lost
+      readyFrame(3300, -0.8),
+      readyFrame(3400, -0.3),
+      readyFrame(3500, 0.1),
+      readyFrame(3600, -0.4),
+      readyFrame(3700, -0.8),
+    ]
+
+    const pose: PoseDetector = {
+      detect: (_src, tMs) => {
+        const next = frameQueue.shift()
+        if (!next) throw new Error('No more frames')
+        return { ...next, t: tMs }
+      },
+      close: vi.fn(),
+    }
+
+    const video = {
+      srcObject: null as unknown,
+      readyState: 2,
+      videoWidth: 480,
+      videoHeight: 640,
+      currentTime: 0,
+      play: vi.fn(async () => {}),
+      requestVideoFrameCallback: vi.fn((cb) => {
+        callbacks.push(cb)
+        return callbacks.length
+      }),
+      cancelVideoFrameCallback: vi.fn(),
+    } as unknown as HTMLVideoElement
+
+    const updates: LiveMotionUpdate[] = []
+    const handle = startMotionSession({
+      video,
+      config: { ...defaults('raise', 'front'), smoothing: 0 },
+      pose,
+      facingMode: 'user',
+      calibrationMs: 3000,
+      onUpdate: (u) => updates.push(u),
+    })
+
+    // Wait for getUserMedia + video.play + first schedule
+    await new Promise((r) => setTimeout(r, 10))
+
+    for (const f of [...frameQueue]) {
+      const cb = callbacks.shift()
+      if (!cb) break
+      cb(f.t, { mediaTime: f.t / 1000, presentedFrames: updates.length + 1 } as VideoFrameCallbackMetadata)
+    }
+
+    handle.stop()
+    await handle.finished
+
+    expect(updates[0].status).toBe('calibrating')
+    expect(updates[12].status).toBe('active')
+    expect(updates[12].startedAt).toBe(3100)
+    expect(updates[12].prompt).toBe('Bắt đầu!')
+    expect(updates[13].status).toBe('tracking_lost')
+    expect(updates[14].status).toBe('active')
+
+    const lastUpdate = updates.at(-1)!
+    expect(lastUpdate.reps).toHaveLength(1)
+    expect(lastUpdate.events).toHaveLength(1)
+    expect(lastUpdate.events[0]).toMatchObject({
+      eventIndex: 0,
+      side: 'LEFT',
+      outcome: 'HIT',
+      timestampMs: 600,
+    })
+
+    expect(trackStop).toHaveBeenCalledOnce()
+    expect(video.srcObject).toBeNull()
+  })
+})
