@@ -1386,6 +1386,34 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           });
           return null;
         }
+        if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
+          try {
+            await get().fetchAdventureMissions();
+            const refreshed = get().adventureMissionOverview;
+            const refreshedSlot = refreshed?.assignment.slots.find((s) => s.slotId === slotId);
+            if (refreshed && refreshedSlot) {
+              const retryRes = await adventureMissionClient.startMissionAttempt({
+                dailyAssignmentId: refreshedSlot.dailyAssignmentId,
+                slotId,
+                entitlementIndex,
+                difficulty,
+                deviceId: getOrCreateDeviceId(),
+                expectedRevision: refreshed.assignment.revision ?? 0,
+                idempotencyKey: createIdempotencyKey(`start:${slotId}:${entitlementIndex}`),
+              });
+              set({
+                adventureActiveAttempt: { attempt: retryRes.attempt, challengeConfig: retryRes.challengeConfig },
+                adventureLastMissionResult: null,
+                adventureMissionLoading: false,
+              });
+              return retryRes;
+            }
+          } catch (retryErr) {
+            const retryMsg = isApiError(retryErr) ? retryErr.detail : 'Không thể bắt đầu nhiệm vụ.';
+            set({ adventureMissionLoading: false, adventureMissionError: retryMsg, inlineError: retryMsg });
+            return null;
+          }
+        }
         const msg = isApiError(err) ? err.detail : 'Không thể bắt đầu nhiệm vụ.';
         set({ adventureMissionLoading: false, adventureMissionError: msg, inlineError: msg });
         return null;
