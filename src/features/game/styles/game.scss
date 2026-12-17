@@ -82,6 +82,10 @@ body.tk-game-immersive *,
     gap: clamp(10px, 3cqw, 22px);
   }
 
+  .boss-playfield .boss-action-controls[data-over-fighter] {
+    opacity: 0.66;
+  }
+
   .boss-playfield .boss-skill-stack {
     display: grid;
     gap: 10px;
@@ -163,6 +167,12 @@ body.tk-game-immersive *,
 
   .boss-playfield .boss-hud-player {
     max-width: 32%;
+  }
+
+  .boss-playfield .boss-hud-player > :first-child,
+  .boss-playfield .boss-hud-boss {
+    background: rgba(13, 26, 34, 0.84);
+    border-color: #d9e8ea56;
   }
 
   .boss-playfield .boss-hud-boss {

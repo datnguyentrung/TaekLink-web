@@ -62,10 +62,10 @@ export function BossGateScreen() {
     try {
       // Best-effort fullscreen + landscape lock (gracefully ignored on iOS Safari / unsupported browsers)
       const orient = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
+      }
       if (!isLandscape && orient?.lock) {
-        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-          await document.documentElement.requestFullscreen().catch(() => undefined);
-        }
         await orient.lock('landscape').catch(() => undefined);
       }
     } catch {

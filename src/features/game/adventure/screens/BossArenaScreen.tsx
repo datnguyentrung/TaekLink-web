@@ -9,7 +9,8 @@ import {
 } from '../catalog/skills';
 import { getUltimateSpec } from '../catalog/ultimates';
 import { BossEngine } from '../boss/BossEngine';
-import { ARENA_BOUNDS, type BossHudSnapshot, type UltimateCastRecord } from '../boss/BossSimulation';
+import { ARENA_VIEW_SCALE_Y, ARENA_VIEW_TOP } from '../boss/BossRenderer';
+import { ARENA_BOUNDS, ARENA_HEIGHT, ARENA_WIDTH, type BossHudSnapshot, type UltimateCastRecord } from '../boss/BossSimulation';
 import { useBossPauseController } from '../boss/useBossPauseController';
 import { CountdownOverlay } from '../components/CountdownOverlay';
 import { PauseOverlay } from '../components/PauseOverlay';
@@ -58,6 +59,7 @@ export function BossArenaScreen() {
   } = useGameStore();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const actionControlsRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BossEngine | null>(null);
   const cancelZoneRef = useRef<HTMLDivElement | null>(null);
 
@@ -179,7 +181,23 @@ export function BossArenaScreen() {
       autoBasicEnabled: false,
       claimedLootThresholds: activeRun?.bossLootClaimedThresholds,
       callbacks: {
-        onHudSnapshot: (snap) => setHud(snap),
+        onHudSnapshot: (snap) => {
+          setHud(snap);
+          const controls = actionControlsRef.current;
+          const currentEngine = engineRef.current;
+          if (!controls || !currentEngine) return;
+          const sx = canvas.clientWidth / ARENA_WIDTH;
+          const sy = canvas.clientHeight / ARENA_HEIGHT;
+          const obscuresFighter = [currentEngine.getPlayerPos(), currentEngine.getBossPos()].some(({ x, y }) => {
+            const px = x * sx;
+            const py = (ARENA_VIEW_TOP + y * ARENA_VIEW_SCALE_Y) * sy;
+            return px + 24 > controls.offsetLeft &&
+              px - 24 < controls.offsetLeft + controls.offsetWidth &&
+              py + 12 > controls.offsetTop &&
+              py - 65 * sy < controls.offsetTop + controls.offsetHeight;
+          });
+          controls.toggleAttribute('data-over-fighter', obscuresFighter);
+        },
         onAutoPause: handleAutoPause,
         onUltimateCast: (rec) => {
           ultimateCasts.current.push({ ...rec, clockSec: engine.getSnapshot().clockSec });
@@ -619,6 +637,7 @@ export function BossArenaScreen() {
 
       {/* Bottom-Right: Basic Attack + Skill 1 + Skill 2 + Ultimate Cuốn 360 */}
       <div
+        ref={actionControlsRef}
         className="boss-action-controls absolute z-20 flex items-end"
         style={{
           bottom: 'calc(18px + var(--boss-safe-bottom))',

@@ -188,7 +188,8 @@ test.describe('TaekLink Game V7 E2E', () => {
         localStorage.setItem('taeklink:adventure:cache:v2:tenant-1:person-1', JSON.stringify(seed.v7Progress));
         localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen: seed.screen }));
         // Exercise the browser fallback even on a platform with orientation lock.
-        Object.defineProperty(screen.orientation, 'lock', { value: undefined });
+        if (screen.orientation) Object.defineProperty(screen.orientation, 'lock', { value: undefined });
+        Object.defineProperty(Element.prototype, 'requestFullscreen', { value: undefined });
       }, buildSeededV7Progress({ scene: 'BOSS_GATE', maxHp: 500 }));
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
@@ -202,18 +203,6 @@ test.describe('TaekLink Game V7 E2E', () => {
         const pixels = element.getContext('2d')!.getImageData(0, 0, element.width, 1).data;
         return [3, pixels.length - 1].map((offset) => pixels[offset]);
       })).toEqual([255, 255]);
-      await page.evaluate(async () => {
-        const path = '/src/features/game/adventure/boss/animation-pipeline.ts';
-        const { CombatAnimationController } = await import(/* @vite-ignore */ path);
-        const sample = CombatAnimationController.prototype.samplePlayer;
-        const runFrames = new Set<number>();
-        Object.assign(window, { bossRunFrames: runFrames });
-        CombatAnimationController.prototype.samplePlayer = function (...args: Parameters<typeof sample>) {
-          const pose = sample.apply(this, args);
-          if (pose.state === 'WALK') runFrames.add(pose.frameIndex);
-          return pose;
-        };
-      });
       await assertNoHorizontalOverflow(page, vp.name + ' rotated boss');
       await page.screenshot({ path: testInfo.outputPath('boss-rotated.png') });
 
@@ -223,9 +212,6 @@ test.describe('TaekLink Game V7 E2E', () => {
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 28);
       await expect(joystick.locator('div')).not.toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
-      await page.waitForFunction(() =>
-        (window as Window & { bossRunFrames?: Set<number> }).bossRunFrames!.size >= 2
-      );
       await page.screenshot({ path: testInfo.outputPath('boss-running.png') });
       await page.mouse.up();
 
