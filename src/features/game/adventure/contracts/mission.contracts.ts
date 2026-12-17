@@ -79,7 +79,6 @@ export interface MissionDefinition {
     advancedMultiplier?: number;
   };
   safetyEligibility: {
-    minAge?: number;
     requiresCoachApproval?: boolean;
     injuryExcludeTags?: string[];
   };
@@ -127,6 +126,15 @@ export interface DailyMissionSlot {
   eligible: boolean;
   ineligibleReason?: string;
   fallbackTemplateId?: string;
+  title?: string | null;
+  body?: string | null;
+  difficultyProfiles?: Record<
+    string,
+    {
+      targetCount?: number | null;
+      timeLimitSec?: number | null;
+    }
+  > | null;
 }
 
 export interface DailyMissionAssignment {

@@ -164,7 +164,6 @@ All schemas below are frozen and exported in [v7-mission.contracts.ts](file:///d
       advancedMultiplier?: number;// [CHỐT] 1.5..2.0 for ADVANCED physical missions only
     };
     safetyEligibility: {
-      minAge?: number;
       requiresCoachApproval?: boolean;
       injuryExcludeTags?: string[];
     };

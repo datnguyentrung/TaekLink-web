@@ -26,6 +26,7 @@ import type {
   RunContext,
   UpgradeOffer,
   SceneState,
+  TechniqueId,
 } from '../contracts/adventure.types';
 
 export const _PROGRESS_SCHEMA_VERSION = 2;

@@ -158,6 +158,7 @@ function createMockApi(overrides: Partial<GameApiClient> = {}): GameApiClient {
     abandonRun: vi.fn().mockResolvedValue({ abandoned: true }),
     equipUltimate: vi.fn().mockResolvedValue(defaultProgress),
     equipSkin: vi.fn().mockResolvedValue(defaultProgress),
+    purchaseTechnique: vi.fn().mockResolvedValue(defaultProgress),
     unlockSkin: vi.fn().mockResolvedValue(
       makeProgressDto({
         coins: 130,
@@ -269,6 +270,12 @@ describe('useGameStore  server-authoritative sync flows', () => {
     expect(useGameStore.getState().profile.accountLevel).toBe(3);
 
     await useGameStore.getState().adventureStartOrContinueRun('ch1_dojo', true);
+    expect(useGameStore.getState().screen).toBe('_LOADOUT');
+    expect(mockApi.startRun).not.toHaveBeenCalled();
+    useGameStore.getState().goBack();
+    expect(useGameStore.getState().screen).toBe('U04_HUB');
+    await useGameStore.getState().adventureStartOrContinueRun('ch1_dojo', true);
+    await useGameStore.getState().adventureStartRun('ch1_dojo');
     expect(mockApi.startRun).toHaveBeenCalledWith({
       chapterId: 'ch1_dojo',
       catalogVersion: _CATALOG_VERSION,
@@ -291,9 +298,9 @@ describe('useGameStore  server-authoritative sync flows', () => {
     expect(useGameStore.getState().screen).toBe('_BOSS_GATE');
     expect(mockApi.enterBossGate).toHaveBeenCalledWith('3a24222d-59f7-4d86-8130-9058f11cffac', { expectedRevision: 2 });
 
-    const uuidV4Re = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const attemptId = '21114245-345d-427a-a962-a4b2c4b36a15';
     await useGameStore.getState().adventureStartBossAttempt();
-    expect(useGameStore.getState().adventureProgress.activeRun?.bossAttemptId).toMatch(uuidV4Re);
+    expect(useGameStore.getState().adventureProgress.activeRun?.bossAttemptId).toBe(attemptId);
     expect(mockApi.startBossAttempt).toHaveBeenCalledTimes(1);
 
     await useGameStore.getState().adventureResolveBossVictory({
@@ -304,7 +311,7 @@ describe('useGameStore  server-authoritative sync flows', () => {
 
     expect(mockApi.finishBossAttempt).toHaveBeenCalledWith(
       '3a24222d-59f7-4d86-8130-9058f11cffac',
-      expect.stringMatching(uuidV4Re),
+      attemptId,
       expect.objectContaining({
         collectedSealIds: ['ch1_seal_1'],
         offerSelections: [
@@ -347,7 +354,7 @@ describe('useGameStore  server-authoritative sync flows', () => {
     const cache = new LocalCacheRepository(createMemoryStorage());
     setApiClientForTesting(mockApi, cache);
 
-    await useGameStore.getState().adventureStartOrContinueRun('ch1_dojo', true);
+    await useGameStore.getState().adventureStartRun('ch1_dojo');
     await useGameStore.getState().adventureStartBossAttempt();
     await useGameStore.getState().adventureResolveBossVictory();
 
@@ -366,7 +373,7 @@ describe('useGameStore  server-authoritative sync flows', () => {
     setApiClientForTesting(mockApi, new LocalCacheRepository(createMemoryStorage()));
 
     await useGameStore.getState().adventureHydrateProgress();
-    await useGameStore.getState().adventureStartOrContinueRun('ch1_dojo', true);
+    await useGameStore.getState().adventureStartRun('ch1_dojo');
     await useGameStore.getState().adventureStartBossAttempt();
     await useGameStore.getState().adventureResolveBossVictory({ clockSec: 19.342, damageDone: 539.99 });
 
@@ -384,7 +391,7 @@ describe('useGameStore  server-authoritative sync flows', () => {
     setApiClientForTesting(mockApi, cache);
 
     await useGameStore.getState().adventureHydrateProgress();
-    await useGameStore.getState().adventureStartOrContinueRun('ch1_dojo', true);
+    await useGameStore.getState().adventureStartRun('ch1_dojo');
     expect(useGameStore.getState().adventureProgress.tutorialFlags).toEqual({
       climbDone: true,
       bossPracticeDone: true,

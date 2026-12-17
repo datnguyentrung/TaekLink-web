@@ -182,6 +182,25 @@ function buildSeededV7Progress(opts: {
 
 test.describe('TaekLink Game V7 E2E', () => {
   for (const vp of VIEWPORTS) {
+    test(`loadout opens and returns to the lobby at ${vp.name}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(vp);
+      await seedDemoAuth(page);
+      await page.addInitScript(() => {
+        localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen: 'U04_HUB' }));
+      });
+      await page.goto('/game');
+      await page.getByTestId('play-cta').click();
+      const loadout = page.getByTestId('technique-loadout-screen');
+      await expect(loadout.getByTestId('loadout-slot-ultimate')).toBeVisible();
+      await expect(loadout.getByTestId('start-climb-from-loadout-btn')).toBeEnabled();
+      await assertNoHorizontalOverflow(page, vp.name + ' loadout');
+      await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+      await assertNoHorizontalOverflow(page, vp.name + ' loadout with larger text');
+      await page.screenshot({ path: testInfo.outputPath('loadout.png') });
+      await loadout.getByRole('button', { name: 'Quay lại' }).click();
+      await expect(page.getByTestId('lobby')).toBeVisible();
+    });
+
     test(`boss plays before and after rotating at ${vp.name}`, async ({ page }, testInfo) => {
       await page.setViewportSize(vp);
       await seedDemoAuth(page);

@@ -330,36 +330,6 @@ export class BossRenderer {
     }
   }
 
-  private drawBands(sim: BossSimulation): void {
-    const id = sim.player.activeTechniqueId;
-    const spec = TECHNIQUE_CATALOG[id] ?? TECHNIQUE_CATALOG.tolo;
-    const resolved = resolveTechniqueStats(
-      id,
-      sim.build,
-      sim.combatStats.damageMult,
-      sim.combatStats.cadenceMult
-    );
-    const g = this.ctx;
-    const canCounter = sim.isBossVulnerable();
-
-    g.save();
-    g.setLineDash([5, 5]);
-    g.strokeStyle = canCounter ? '#99e6aeaa' : '#d7bd7455';
-    g.lineWidth = canCounter ? 1.8 : 1.1;
-    g.beginPath();
-    g.arc(sim.boss.x, sim.boss.y, HYBRID_COMBAT_CONFIG.counter.meleeRangeWorld, 0, Math.PI * 2);
-    g.stroke();
-
-    g.setLineDash([3, 6]);
-    g.strokeStyle = spec.color + (sim.practice ? 'dd' : '66');
-    g.lineWidth = sim.practice ? 2.0 : 1.2;
-    g.beginPath();
-    g.arc(sim.player.x, sim.player.y, resolved.range, 0, Math.PI * 2);
-    g.stroke();
-    g.setLineDash([]);
-    g.restore();
-  }
-
   private drawSingleRock(
     sim: BossSimulation,
     o: { x: number; y: number; r: number }

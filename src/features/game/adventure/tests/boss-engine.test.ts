@@ -164,7 +164,7 @@ describe('BossSimulation — Boss Arena V2.1', () => {
 
   it('drops loot seals once at 72% and 36% HP and resets attempt buffs on defeat/retry', () => {
     const climbBuild = createInitialRunBuild(100);
-    climbBuild.techniques = ['tolo', 'slide', 'shot'];
+    climbBuild.techniques = ['tolo', 'slide'];
 
     const sim = new BossSimulation({
       boss: CHAPTER_CATALOG.ch1_dojo.boss, // maxHp 540

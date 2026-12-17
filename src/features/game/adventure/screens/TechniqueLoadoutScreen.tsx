@@ -158,7 +158,7 @@ export function TechniqueLoadoutScreen() {
               <TechniqueIcon id="cuon360" size={32} />
             </div>
             <div className="w-full truncate text-xs font-extrabold text-amber-100">
-              {ULTIMATE_VISUALS.cuon360?.name ?? 'Cuốn 360'}
+              {ULTIMATE_VISUALS.cuon360?.displayName ?? 'Cuốn 360'}
             </div>
             <div className="mt-0.5 text-[10px] font-semibold text-amber-400/90">
               Cố định
@@ -245,7 +245,7 @@ export function TechniqueLoadoutScreen() {
                   >
                     <div
                       className="flex h-11 w-11 items-center justify-center rounded-full"
-                      style={{ background: `${visual?.accent ?? tech.color}22` }}
+                      style={{ background: `${visual?.themeColor ?? tech.color}22` }}
                     >
                       <TechniqueIcon id={tid} size={28} />
                     </div>

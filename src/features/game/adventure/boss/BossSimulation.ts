@@ -679,9 +679,7 @@ export class BossSimulation {
         hitOut: false,
         hitBack: false,
         returning: false,
-        hitstopSec: 0.03,
-        color: spec.color,
-        done: false,
+        way: [],
       });
     }
 

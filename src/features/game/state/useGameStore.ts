@@ -3,6 +3,7 @@ import { useAuthStore } from '@/features/auth/stores/auth.store';
 import type {
   ChapterDefinition,
   RunContext,
+  TechniqueId,
 } from '../adventure/contracts/adventure.types';
 import {
   isApiError,
@@ -478,7 +479,8 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         adventureSelectedChapterId: targetChapter,
         adventureVictoryInfo: null,
         screen: '_LOADOUT',
-        navHistory: ['U04_HUB'],
+        screenParams: {},
+        navHistory: [{ screen: 'U04_HUB', params: {} }],
       });
     },
 
@@ -527,7 +529,6 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     adventurePurchaseTechnique: async (techniqueId) => {
-      const s = get();
       set({ adventureSyncing: true, inlineError: null });
       try {
         const dto = await adventureGameApi.purchaseTechnique(techniqueId);

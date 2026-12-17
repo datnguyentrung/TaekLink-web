@@ -50,7 +50,7 @@ const SLOT_LABELS: Record<string, string> = {
 };
 
 function getSlotDisplayTitle(slot: DailyMissionSlot): string {
-  return SLOT_LABELS[slot.templateId] ?? `${slot.templateId}`;
+  return slot.title?.trim() || SLOT_LABELS[slot.templateId] || `${slot.templateId}`;
 }
 
 function getNextAvailableEntitlement(slot: DailyMissionSlot): RewardEntitlement | undefined {
@@ -575,6 +575,19 @@ export function MissionDetailScreen() {
             {slot.slotType}
           </span>
         </div>
+        {slot.body && (
+          <p className="text-xs leading-relaxed text-slate-200">{slot.body}</p>
+        )}
+        {slot.difficultyProfiles?.[selectedDifficulty] && (
+          <div className="flex flex-wrap gap-3 pt-1 text-xs font-bold text-emerald-300">
+            {slot.difficultyProfiles[selectedDifficulty].targetCount != null && (
+              <span>Mục tiêu: {slot.difficultyProfiles[selectedDifficulty].targetCount} lần</span>
+            )}
+            {slot.difficultyProfiles[selectedDifficulty].timeLimitSec != null && (
+              <span>Thời gian: {slot.difficultyProfiles[selectedDifficulty].timeLimitSec} giây</span>
+            )}
+          </div>
+        )}
         {quota && (
           <p className="text-xs text-slate-300">
             Đã hoàn thành có thưởng hôm nay: {quota.completedRewardedCount}/

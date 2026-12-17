@@ -120,6 +120,7 @@ describe('getBossSkillInfo', () => {
         status: 'COOLDOWN',
         cooldownRemaining: 1.4,
         cooldownTotal: 3.1,
+        range: 390,
         active: false,
       },
     });

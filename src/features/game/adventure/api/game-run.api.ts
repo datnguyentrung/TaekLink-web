@@ -6,6 +6,7 @@ import type {
   EnhancementSpec,
   RunBuild,
   StudentPhysicalSnapshot,
+  TechniqueId,
   TechniqueSpec,
   UltimateSpec,
   UpgradeOption,

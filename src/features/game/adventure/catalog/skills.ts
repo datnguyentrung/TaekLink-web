@@ -744,18 +744,6 @@ function isEnhancementEligible(
   return countCompatibleTechniquesInLoadout(id, activePool) > 0;
 }
 
-function toTechniqueOption(id: SpecialTechniqueId): UpgradeOption {
-  const t = TECHNIQUE_CATALOG[id];
-  return {
-    id: t.id,
-    category: 'technique',
-    name: t.name,
-    description: `Kỹ thuật • Tầm ${t.range} • ${t.damage} DMG`,
-    currentStacks: 0,
-    maxStacks: 1,
-  };
-}
-
 function toEnhancementOption(
   id: EnhancementId,
   build: RunBuild,
