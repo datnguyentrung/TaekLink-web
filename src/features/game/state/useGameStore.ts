@@ -1388,8 +1388,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         }
         if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
           try {
-            await get().fetchAdventureMissions();
-            const refreshed = get().adventureMissionOverview;
+            const refreshed = await get().adventureFetchDailyMissions();
             const refreshedSlot = refreshed?.assignment.slots.find((s) => s.slotId === slotId);
             if (refreshed && refreshedSlot) {
               const retryRes = await adventureMissionClient.startMissionAttempt({

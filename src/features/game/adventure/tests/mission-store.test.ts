@@ -366,6 +366,30 @@ describe(' Mission Store & MockMotionRunnerAdapter', () => {
     expect(useGameStore.getState().adventureActiveAttempt?.attempt.attemptId).toBe('att-1');
   });
 
+  it('refreshes daily missions and retries with the latest revision on 409 REVISION_CONFLICT', async () => {
+    const store = useGameStore.getState();
+    const daily = (await store.adventureFetchDailyMissions())!;
+    const revision = daily.assignment.revision ?? 0;
+    vi.mocked(mockApi.getDailyMissions).mockResolvedValueOnce({
+      ...daily,
+      assignment: { ...daily.assignment, revision: revision + 1 },
+    });
+    const start = vi.mocked(mockApi.startMissionAttempt).mockRejectedValueOnce(
+      new ApiError({ code: 'REVISION_CONFLICT', status: 409, detail: 'Stale revision' })
+    );
+
+    const started = await store.adventureStartMissionAttempt('PHY_1', 0, 'EASY');
+
+    expect(mockApi.getDailyMissions).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenNthCalledWith(1, expect.objectContaining({ expectedRevision: revision }));
+    expect(start).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      slotId: 'PHY_1',
+      expectedRevision: revision + 1,
+    }));
+    expect(started?.attempt.attemptId).toBe('att-1');
+  });
+
   it('handles 409 ATTEMPT_LEASE_CONFLICT on startMissionAttempt', async () => {
     vi.mocked(mockApi.startMissionAttempt).mockRejectedValueOnce(
       new ApiError({
