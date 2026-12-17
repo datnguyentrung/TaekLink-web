@@ -363,7 +363,7 @@ export default function MotionLab() {
             <span>Chỉ trên máy · R&D 5.0</span>
           </nav>
         )}
-        {error && <p role="alert">{error}</p>}
+        {!cam && error && <p role="alert">{error}</p>}
         {!student && (
           <div className="ml-select">
             {!cam ? (
@@ -618,8 +618,8 @@ export default function MotionLab() {
                 <b key={valid}>{valid}</b> đạt{' '}
               </div>
             </div>
-            <div className="ml-cue" data-lost={!!sample?.issue}>
-              {feedback}
+            <div className="ml-cue" data-lost={!!sample?.issue || (cam && !!error)}>
+              {cam && error ? <span role="alert">{error}</span> : feedback}
             </div>
             {student && (
               <>

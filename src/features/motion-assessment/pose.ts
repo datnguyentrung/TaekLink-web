@@ -1,11 +1,11 @@
 import { createMediaPipePoseAdapter } from '../motion-core/pose'
+import { resolveProductionPoseAssets } from '../game/adventure/motion/production-pose-assets'
 import type { Clip, Frame } from './types'
 
-/** DEV-only Motion Lab pose adapter pointing to /__motion/pose.task. */
+/** Motion Lab uses the same bundled pose assets as the game. */
 export async function openPose() {
   return createMediaPipePoseAdapter({
-    modelAssetPath: '/__motion/pose.task',
-    wasmRoot: '/node_modules/@mediapipe/tasks-vision/wasm',
+    ...resolveProductionPoseAssets(),
     numPoses: 2,
     delegate: 'CPU',
   })
