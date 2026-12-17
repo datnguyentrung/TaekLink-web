@@ -82,13 +82,15 @@ export class BossEngine {
   constructor(options: BossEngineOptions) {
     this.autoBasicEnabled = Boolean(options.autoBasicEnabled);
     this.canvas = options.canvas;
-    this.canvas.width = ARENA_WIDTH;
-    this.canvas.height = ARENA_HEIGHT;
+    const pixelRatio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    this.canvas.width = Math.round(ARENA_WIDTH * pixelRatio);
+    this.canvas.height = Math.round(ARENA_HEIGHT * pixelRatio);
 
     const ctx = this.canvas.getContext('2d');
     if (!ctx) {
       throw new Error('BossEngine requires a 2D canvas context');
     }
+    ctx.scale(this.canvas.width / ARENA_WIDTH, this.canvas.height / ARENA_HEIGHT);
 
     this.sim = new BossSimulation({
       boss: options.boss,

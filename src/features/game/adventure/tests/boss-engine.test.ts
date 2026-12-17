@@ -566,12 +566,21 @@ describe('BossSimulation — Boss Arena V2.1', () => {
 
     // 5. Player HIT uses hit shock frames [7, 8, 9] and visible alpha during remaining invuln
     const hitPose = animator.samplePlayer(
-      makePlayerInput({ playerInvuln: 0.8 }),
+      makePlayerInput({ playerInvuln: 0.65, isMoving: true }),
       0.016,
       false
     );
     expect(hitPose.state).toBe('HIT');
     expect([7, 8, 9]).toContain(hitPose.frameIndex);
+    const runningAfterHit = animator.samplePlayer(
+      makePlayerInput({ playerInvuln: 0.25, isMoving: true }),
+      0.016
+    );
+    expect(runningAfterHit.state).toBe('WALK');
+    expect(runningAfterHit.transform.alpha).toBe(1);
+    const down = makePlayerInput({ mode: 'defeat', playerHp: 0 });
+    animator.samplePlayer(down, 0.016);
+    expect(animator.samplePlayer(down, 0.2).frameIndex).toBe(10);
 
     // 6. Boss facing & action pipeline: natural artwork faces left (facingScale 1 when player < boss)
     const bossWalkLeft = animator.sampleBoss(
