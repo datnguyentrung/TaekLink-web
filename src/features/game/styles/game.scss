@@ -46,7 +46,7 @@ body.tk-game-immersive *,
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    object-fit: fill;
     touch-action: none;
   }
 
@@ -68,6 +68,9 @@ body.tk-game-immersive *,
   .boss-playfield .boss-joystick {
     width: 80px;
     height: 80px;
+    border: 2px solid #d3eee5a8;
+    background: #14272488;
+    box-shadow: inset 0 0 18px #0b171a88;
   }
 
   .boss-playfield .boss-hud {
@@ -75,15 +78,87 @@ body.tk-game-immersive *,
     right: 0;
   }
 
+  .boss-playfield .boss-action-controls {
+    gap: clamp(10px, 3cqw, 22px);
+  }
+
+  .boss-playfield .boss-skill-stack {
+    display: grid;
+    gap: 10px;
+    padding-bottom: 3px;
+  }
+
+  .boss-playfield .boss-skill,
+  .boss-playfield .boss-basic-attack {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    color: #fff8e7;
+  }
+
   .boss-playfield .boss-skill {
-    width: 56px;
-    min-height: 48px;
+    --boss-skill-rim: #ffc471;
+    width: clamp(70px, 9cqh, 78px);
+    padding: 8px 6px;
+    border: 2px solid #f9e9c15c;
+    background: conic-gradient(var(--boss-skill-rim) 0turn 1turn);
+    box-shadow: 0 3px 10px #07131b90;
+  }
+
+  .boss-playfield .boss-skill[data-slot='2'] {
+    --boss-skill-rim: #85dcf7;
+  }
+
+  .boss-playfield .boss-skill[data-cooling='true'] {
+    background: conic-gradient(var(--boss-skill-rim) var(--boss-cooldown), #314250 var(--boss-cooldown));
+  }
+
+  .boss-playfield .boss-skill::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    z-index: -1;
+    border-radius: inherit;
+    background: radial-gradient(circle at 50% 28%, #2d4355, #0b1524 76%);
+  }
+
+  .boss-playfield .boss-skill[data-aiming='true'] {
+    box-shadow: 0 0 14px var(--boss-skill-rim);
+  }
+
+  .boss-playfield .boss-skill-number {
+    position: absolute;
+    top: 5px;
+    left: 7px;
+    min-width: 16px;
+    border-radius: 50%;
+    background: var(--boss-skill-rim);
+    color: #101b27;
+    font: 800 10px/16px system-ui, sans-serif;
   }
 
   .boss-playfield .boss-control-label {
-    position: static;
-    white-space: normal;
+    max-width: 100%;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.1;
     overflow-wrap: anywhere;
+  }
+
+  .boss-playfield .boss-basic-attack {
+    width: 76px;
+    border: 2px solid #f6d58d;
+    background: radial-gradient(circle at 45% 25%, #634924, #1b2128 80%);
+    box-shadow: 0 3px 12px #07131b90;
+  }
+
+  .boss-playfield .boss-basic-attack[data-held='true'] {
+    background: radial-gradient(circle at 45% 25%, #99713a, #352822 80%);
   }
 
   .boss-playfield .boss-hud-player {
@@ -97,8 +172,19 @@ body.tk-game-immersive *,
   .boss-playfield .boss-defeat {
     inset: 0;
     z-index: 40;
-    background: rgba(2, 6, 23, 0.92);
+    background: rgba(2, 6, 23, 0.86);
     overflow-y: auto;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .boss-playfield .boss-defeat {
+      animation: boss-show-defeat 180ms ease-out 600ms both;
+    }
+  }
+
+  @keyframes boss-show-defeat {
+    from { opacity: 0; visibility: hidden; }
+    to { opacity: 1; visibility: visible; }
   }
 
   img, a {

@@ -499,7 +499,7 @@ export function BossArenaScreen() {
         style={{
           paddingTop: 'max(8px, var(--boss-safe-top))',
           paddingLeft: 'max(12px, var(--boss-safe-left))',
-          paddingRight: 'calc(22px + var(--boss-safe-right))',
+          paddingRight: 'max(12px, var(--boss-safe-right))',
         }}
       >
         {/* Top-Left: TBot HP + Active Skill Buffs */}
@@ -622,7 +622,7 @@ export function BossArenaScreen() {
         className="boss-action-controls absolute z-20 flex items-end"
         style={{
           bottom: 'calc(18px + var(--boss-safe-bottom))',
-          right: 'max(12px, var(--boss-safe-right))',
+          right: 'calc(22px + var(--boss-safe-right))',
           touchAction: 'none',
         }}
       >
