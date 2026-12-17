@@ -196,6 +196,24 @@ test.describe('TaekLink Game V7 E2E', () => {
       await page.getByTestId('enter-boss-arena-btn').click();
       const arena = page.getByTestId('boss-arena-screen');
       await expect(arena).toHaveAttribute('data-rotated', 'true');
+      const canvas = page.getByTestId('boss-arena-canvas');
+      await expect(canvas).toHaveCSS('object-fit', 'fill');
+      await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => {
+        const pixels = element.getContext('2d')!.getImageData(0, 0, element.width, 1).data;
+        return [3, pixels.length - 1].map((offset) => pixels[offset]);
+      })).toEqual([255, 255]);
+      await page.evaluate(async () => {
+        const path = '/src/features/game/adventure/boss/animation-pipeline.ts';
+        const { CombatAnimationController } = await import(/* @vite-ignore */ path);
+        const sample = CombatAnimationController.prototype.samplePlayer;
+        const runFrames = new Set<number>();
+        Object.assign(window, { bossRunFrames: runFrames });
+        CombatAnimationController.prototype.samplePlayer = function (...args: Parameters<typeof sample>) {
+          const pose = sample.apply(this, args);
+          if (pose.state === 'WALK') runFrames.add(pose.frameIndex);
+          return pose;
+        };
+      });
       await assertNoHorizontalOverflow(page, vp.name + ' rotated boss');
       await page.screenshot({ path: testInfo.outputPath('boss-rotated.png') });
 
@@ -205,6 +223,10 @@ test.describe('TaekLink Game V7 E2E', () => {
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 28);
       await expect(joystick.locator('div')).not.toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+      await page.waitForFunction(() =>
+        (window as Window & { bossRunFrames?: Set<number> }).bossRunFrames!.size >= 2
+      );
+      await page.screenshot({ path: testInfo.outputPath('boss-running.png') });
       await page.mouse.up();
 
       await page.setViewportSize({ width: vp.height, height: vp.width });
@@ -225,6 +247,7 @@ test.describe('TaekLink Game V7 E2E', () => {
       await page.screenshot({ path: testInfo.outputPath('boss-landscape.png') });
 
       await page.getByTestId('boss-skill-2-btn').click();
+      await expect(page.getByTestId('boss-skill-2-btn')).toHaveAttribute('data-cooling', 'true');
       await page.evaluate(async () => {
         // Open a real boss loot offer without having to win the preceding phases.
         const path = '/src/features/game/state/useGameStore.ts';
