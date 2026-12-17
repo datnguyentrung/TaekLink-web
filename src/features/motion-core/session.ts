@@ -9,6 +9,10 @@ import type {
   Sample,
 } from './types'
 
+const FRAME_CALLBACK_TIMEOUT_MS = 300
+const FRAME_STALL_TIMEOUT_MS = 3000
+const MAX_CANVAS_FRAME_EDGE = 640
+
 // A standing pose can have a different knee-to-torso ratio from the scoring reset threshold.
 function isStandingForCalibration(sample: Sample, aspect: number): boolean {
   if (sample.issue) return false
@@ -90,6 +94,8 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
     let events: MotionEvent[] = []
     let latest: LiveMotionUpdate | undefined
     const canvas = document.createElement('canvas')
+    const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent ?? '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
     try {
       video.srcObject = stream
@@ -98,31 +104,65 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
 
       await new Promise<void>((resolve, reject) => {
         let id = 0
-        const useVideo = !!video.requestVideoFrameCallback
+        let watchdog: ReturnType<typeof setTimeout> | undefined
+        let useVideo = !appleMobile && !!video.requestVideoFrameCallback
+        let copyFrames = appleMobile
+        let lastFreshAt = performance.now()
+        let lastMediaTime = -1
+        let lastPresentedFrames = 0
+        const cancelScheduledFrame = () => {
+          clearTimeout(watchdog)
+          if (useVideo) video.cancelVideoFrameCallback(id)
+          else cancelAnimationFrame(id)
+        }
+        const fail = (error: unknown) => {
+          cancelScheduledFrame()
+          reject(error)
+        }
         const schedule = () => {
-          id = useVideo
-            ? video.requestVideoFrameCallback(tick)
-            : requestAnimationFrame(() => tick(0))
+          if (signal.aborted) return
+          if (!useVideo) {
+            id = requestAnimationFrame(tick)
+            return
+          }
+          id = video.requestVideoFrameCallback(tick)
+          watchdog = setTimeout(switchToPreviewFrames, FRAME_CALLBACK_TIMEOUT_MS)
+        }
+        function switchToPreviewFrames() {
+          if (signal.aborted || !useVideo) return
+          cancelScheduledFrame()
+          useVideo = false
+          copyFrames = true
+          schedule()
         }
         signal.addEventListener(
           'abort',
           () => {
-            if (useVideo) video.cancelVideoFrameCallback(id)
-            else cancelAnimationFrame(id)
+            cancelScheduledFrame()
             resolve()
           },
           { once: true },
         )
         const videoTrack = stream.getVideoTracks()[0]
         if (videoTrack) {
-          videoTrack.onended = () => reject(new Error('Camera đã ngắt kết nối.'))
+          videoTrack.onended = () => fail(new Error('Camera đã ngắt kết nối.'))
         }
 
         function tick(_: number, meta?: VideoFrameCallbackMetadata) {
           if (signal.aborted) return
+          clearTimeout(watchdog)
           try {
-            const t = (meta?.mediaTime ?? video.currentTime) * 1000
-            if (t > previous && video.readyState >= 2) {
+            const mediaTime = (meta?.mediaTime ?? video.currentTime) * 1000
+            const now = performance.now()
+            const quality = useVideo ? undefined : video.getVideoPlaybackQuality?.()
+            const presentedFrames = quality ? quality.totalVideoFrames - quality.droppedVideoFrames : 0
+            const hasNewFrame = mediaTime > lastMediaTime || presentedFrames > lastPresentedFrames
+            if (hasNewFrame && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+              // The preview may keep presenting frames even when its media clock stalls.
+              const t = mediaTime > previous ? mediaTime : previous + Math.max(1, now - lastFreshAt)
+              if (mediaTime > lastMediaTime) lastMediaTime = mediaTime
+              lastPresentedFrames = presentedFrames
+              lastFreshAt = now
               const nextRotation = getRotation()
               if (rotation !== nextRotation) {
                 rotation = nextRotation
@@ -132,10 +172,15 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
                 reps = []
                 events = []
               }
-              if (rotation) {
+              if (rotation || copyFrames) {
+                const scale = copyFrames
+                  ? Math.min(1, MAX_CANVAS_FRAME_EDGE / Math.max(video.videoWidth, video.videoHeight))
+                  : 1
+                const sourceWidth = Math.max(1, Math.round(video.videoWidth * scale))
+                const sourceHeight = Math.max(1, Math.round(video.videoHeight * scale))
                 const sideways = rotation % 180 !== 0
-                const w = sideways ? video.videoHeight : video.videoWidth
-                const h = sideways ? video.videoWidth : video.videoHeight
+                const w = sideways ? sourceHeight : sourceWidth
+                const h = sideways ? sourceWidth : sourceHeight
                 if (canvas.width !== w || canvas.height !== h) {
                   canvas.width = w
                   canvas.height = h
@@ -143,10 +188,10 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
                 const ctx = canvas.getContext('2d')!
                 ctx.setTransform(1, 0, 0, 1, w / 2, h / 2)
                 ctx.rotate((rotation * Math.PI) / 180)
-                ctx.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2)
+                ctx.drawImage(video, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight)
               }
 
-              const frame = pose.detect(rotation ? canvas : video, t)
+              const frame = pose.detect(rotation || copyFrames ? canvas : video, t)
               if (!processed) {
                 first = t
               } else {
@@ -221,10 +266,16 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
                   fps: (1000 * (processed - 1)) / Math.max(1, t - first),
                 }),
               )
+            } else if (useVideo && now - lastFreshAt >= FRAME_CALLBACK_TIMEOUT_MS) {
+              switchToPreviewFrames()
+              return
+            } else if (!useVideo && now - lastFreshAt >= FRAME_STALL_TIMEOUT_MS) {
+              fail(new Error('Camera đang mở nhưng nhận diện không nhận được khung hình mới. Hãy thử mở lại camera.'))
+              return
             }
             schedule()
           } catch (error) {
-            reject(error)
+            fail(error)
           }
         }
 

@@ -44,8 +44,65 @@ describe('motion-core startMotionSession', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
+  })
+
+  it.each([
+    { appleMobile: true, frozenMediaClock: true },
+    { appleMobile: true, frozenMediaClock: false },
+    { appleMobile: false, frozenMediaClock: false },
+  ])('recovers preview frames with Apple mobile $appleMobile and frozen media clock $frozenMediaClock', async ({ appleMobile, frozenMediaClock }) => {
+    vi.useFakeTimers()
+    let wallNow = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => wallNow)
+    Object.defineProperty(navigator, 'userAgent', { value: appleMobile ? 'iPhone' : 'Desktop' })
+    const animationFrames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
+      animationFrames.push(callback)
+      return animationFrames.length
+    }))
+    const cancelAnimation = vi.fn()
+    vi.stubGlobal('cancelAnimationFrame', cancelAnimation)
+
+    let presentedFrames = 0
+    const video = {
+      srcObject: null,
+      readyState: 2,
+      videoWidth: 720,
+      videoHeight: 1280,
+      currentTime: 0,
+      play: vi.fn(async () => {}),
+      requestVideoFrameCallback: vi.fn(() => 1), // The browser never calls back.
+      cancelVideoFrameCallback: vi.fn(),
+      getVideoPlaybackQuality: () => ({ totalVideoFrames: presentedFrames, droppedVideoFrames: 0 }),
+    }
+    const detect = vi.fn((_source, t: number) => readyFrame(t))
+    const updates: LiveMotionUpdate[] = []
+    const handle = startMotionSession({
+      video: video as unknown as HTMLVideoElement,
+      config: defaults('raise', 'front'),
+      pose: { detect, close: vi.fn() },
+      onUpdate: (update) => updates.push(update),
+    })
+    await vi.advanceTimersByTimeAsync(350)
+    expect(video.requestVideoFrameCallback).toHaveBeenCalledTimes(appleMobile ? 0 : 1)
+    expect(video.cancelVideoFrameCallback).toHaveBeenCalledTimes(appleMobile ? 0 : 1)
+
+    for (const t of [0.1, 0.1, 1 / 5, 0.3]) {
+      presentedFrames = Math.round(t * 10)
+      wallNow = t * 1000
+      video.currentTime = frozenMediaClock ? 0.1 : t
+      animationFrames.shift()!(t * 1000)
+    }
+    expect(updates.map((update) => update.frame.t)).toEqual([100, 200, 300])
+    expect(detect).toHaveBeenLastCalledWith(expect.objectContaining({ width: 360, height: 640 }), 300)
+    handle.stop()
+    await handle.finished
+    expect(cancelAnimation).toHaveBeenCalledOnce()
+    expect(trackStop).toHaveBeenCalledOnce()
   })
 
   it.each([
