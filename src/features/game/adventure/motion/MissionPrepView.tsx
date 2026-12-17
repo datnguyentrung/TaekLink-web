@@ -1,3 +1,4 @@
+import { MotionFeedback } from '../../../motion-core/MotionFeedback';
 import type { ReactNode } from 'react';
 
 export type PrepFramingStatus =
@@ -96,7 +97,7 @@ export function MissionPrepView({
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
             Chuẩn bị tư thế
           </div>
-          <h2 className="truncate text-sm font-black text-white">{missionTitle}</h2>
+          <h2 className="break-words text-sm font-black text-white">{missionTitle}</h2>
         </div>
         <button
           type="button"
@@ -110,7 +111,7 @@ export function MissionPrepView({
 
       {/* Large Camera Preview + Framing Guide */}
       <div
-        className={`relative min-w-0 w-full overflow-hidden rounded-2xl border-2 bg-slate-900 aspect-[3/4] max-h-[62vh] ${cfg.borderClass}`}
+        className={`motion-camera-viewport relative min-w-0 w-full overflow-hidden rounded-2xl border-2 bg-slate-900 aspect-[3/4] max-h-[62vh] ${cfg.borderClass}`}
       >
         {cameraSlot ? (
           <div className="relative h-full w-full">{cameraSlot}</div>
@@ -158,26 +159,13 @@ export function MissionPrepView({
           </div>
         )}
 
-        {/* 3-2-1 Countdown Overlay */}
-        {framingStatus === 'COUNTDOWN' && typeof countdownValue === 'number' && countdownValue > 0 && (
-          <div
-            data-testid="mission-prep-countdown"
-            role="status"
-            aria-live="assertive"
-            className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-slate-950/55 px-4 text-center"
-          >
-            <span className="text-xs font-extrabold uppercase tracking-widest text-amber-300">
-              Bắt đầu sau
-            </span>
-            <div
-              key={countdownValue}
-              className={`mt-2 flex h-24 w-24 items-center justify-center rounded-full border-2 border-amber-300 bg-slate-950/90 text-5xl font-black text-amber-200 shadow-[0_0_28px_rgba(251,191,36,0.55)] ${
-                reducedMotion ? '' : 'animate-pulse'
-              }`}
-            >
-              {countdownValue}
-            </div>
-          </div>
+        {framingStatus === 'COUNTDOWN' && countdownValue != null && countdownValue > 0 && (
+          <MotionFeedback
+            preparing
+            countdown={countdownValue}
+            reducedMotion={reducedMotion}
+            countdownTestId="mission-prep-countdown"
+          />
         )}
       </div>
 

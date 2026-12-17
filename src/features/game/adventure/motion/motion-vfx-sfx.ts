@@ -1,3 +1,4 @@
+import { playMotionSuccessTone } from '../../../motion-core/motion-feedback-audio';
 import { gameAudio } from '../../audio/GameAudioDirector';
 import { prefersReducedMotion } from '../runtime/lifecycle';
 
@@ -98,6 +99,12 @@ export class MotionSfxController {
     } catch {
       this.playSynthFallback(cue);
     }
+  }
+
+  playRepSuccess(): void {
+    const { muted, masterVolume, sfxVolume } = gameAudio.getSettings();
+    if (this.muted || muted) return;
+    if (this.audioCtx) playMotionSuccessTone(this.audioCtx, masterVolume * sfxVolume);
   }
 
   private playSynthFallback(cue: MotionSfxCue): void {

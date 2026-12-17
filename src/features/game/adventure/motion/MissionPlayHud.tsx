@@ -91,12 +91,12 @@ export function MissionPlayHud({
     >
       {/* Top Controls Row (wraps cleanly on 320px) */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xs font-extrabold uppercase tracking-wider text-amber-300">
+        <div className="min-w-0 flex-1" style={{ flexBasis: '7rem' }}>
+          <h2 className="break-words text-xs font-extrabold uppercase tracking-wider text-amber-300">
             {missionTitle}
           </h2>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid="hud-mute-toggle"
@@ -175,7 +175,7 @@ export function MissionPlayHud({
       </div>
 
       {/* Camera-Centric Arena */}
-      <div className="relative min-w-0 w-full overflow-hidden rounded-2xl border-2 border-slate-700/80 bg-slate-900 aspect-[3/4] max-h-[58vh]">
+      <div className="motion-camera-viewport relative min-w-0 w-full overflow-hidden rounded-2xl border-2 border-slate-700/80 bg-slate-900 aspect-[3/4] max-h-[58vh]">
         {cameraSlot ? (
           <div className="relative h-full w-full">{cameraSlot}</div>
         ) : (

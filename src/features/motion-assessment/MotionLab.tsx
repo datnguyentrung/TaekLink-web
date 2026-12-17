@@ -17,6 +17,8 @@ import { profile, names, views } from './profile'
 import { Annotations, Benchmark } from './Review'
 import { Chart, Overlay, type Options } from './Visual'
 import type { Clip, Config, Exercise, Rep, View } from './types'
+import { MotionFeedback } from '../motion-core/MotionFeedback'
+import { playMotionSuccessTone } from '../motion-core/motion-feedback-audio'
 import './lab.css'
 
 const formats = { '9:16': 9 / 16, '3:4': 3 / 4, '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9, Gốc: 0 }
@@ -296,15 +298,7 @@ export default function MotionLab() {
       (cam ? active : playing) &&
       audio.current
     ) {
-      const ctx = audio.current
-      const osc = ctx.createOscillator(),
-        gain = ctx.createGain()
-      osc.frequency.value = 780
-      gain.gain.value = 0.07
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14)
-      osc.connect(gain).connect(ctx.destination)
-      osc.start()
-      osc.stop(ctx.currentTime + 0.15)
+      playMotionSuccessTone(audio.current)
     }
     priorConfig.current = config
     prior.current = valid
@@ -571,31 +565,14 @@ export default function MotionLab() {
               >
                 {expanded ? <Minimize /> : <Maximize />}
               </button>
-              <div className="ml-flash" data-swing={config.exercise === 'swing'} role="status">
-                {preparing ? (
-                  <div className="ml-ready">
-                    {live?.countdown && <strong key={live.countdown}>{live.countdown}</strong>}
-                    <span>{live?.countdown ? 'Giữ yên để bắt đầu' : prompt}</span>
-                  </div>
-                ) : recent ? (
-                  <div key={recent.end} className={'ml-result ' + recent.status}>
-                    <strong>
-                      {recent.status === 'valid'
-                        ? '★ Đạt +1'
-                        : recent.status === 'invalid'
-                          ? 'Chưa đạt'
-                          : 'Chưa đo được'}
-                    </strong>
-                    {recent.status !== 'valid' && <span>{recent.reason}</span>}
-                  </div>
-                ) : (
-                  starting && (
-                    <div className="ml-result valid">
-                      <strong>Bắt đầu!</strong>
-                    </div>
-                  )
-                )}
-              </div>
+              <MotionFeedback
+                preparing={preparing}
+                countdown={live?.countdown}
+                prompt={prompt}
+                result={recent && { id: recent.end, status: recent.status, reason: recent.reason }}
+                starting={starting}
+                swing={config.exercise === 'swing'}
+              />
               {expanded && (
                 <div className="ml-tools">
                   {rotateButton}

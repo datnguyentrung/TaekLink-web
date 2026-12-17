@@ -1,3 +1,4 @@
+import { MotionFeedback, type MotionFeedbackResult } from '../../../motion-core/MotionFeedback';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   createMediaPipePoseAdapter,
@@ -27,10 +28,7 @@ import {
 } from './challenge-engine';
 import {
   MotionSfxController,
-  createMotionPopup,
   getDefaultReducedMotion,
-  pruneMotionPopups,
-  type MotionFeedbackPopup,
   type TargetVisualState,
 } from './motion-vfx-sfx';
 import { resolveProductionPoseAssets } from './production-pose-assets';
@@ -45,19 +43,22 @@ export interface MotionSessionLauncherExtendedProps extends MotionSessionLaunche
   rewardPreview?: { coins?: number; exp?: number };
 }
 
+const CAMERA_FIT = 'contain';
+
 function mapIssueToFramingStatus(
   update: LiveMotionUpdate | null,
   hasCountdown: boolean
 ): PrepFramingStatus {
   if (hasCountdown) return 'COUNTDOWN';
   if (!update) return 'SEARCHING';
-  if (update.status === 'calibrating' && !update.sample.issue) return 'READY';
+  if (update.status === 'calibrating' && !update.sample.issue && update.sample.phase === 'ready') return 'READY';
   const issue = (update.sample.issue || '').toLowerCase();
-  if (issue.includes('close') || issue.includes('gần')) return 'TOO_CLOSE';
-  if (issue.includes('far') || issue.includes('xa')) return 'TOO_FAR';
+  if (issue.includes('close') || issue.includes('lùi lại')) return 'TOO_CLOSE';
+  if (issue.includes('far') || issue.includes('đến gần')) return 'TOO_FAR';
   if (issue.includes('front') || issue.includes('xoay') || issue.includes('side')) {
     return 'FACE_FRONT';
   }
+  if (!update.frame.people.length) return 'SEARCHING';
   if (issue) return 'UNCLEAR';
   return 'SEARCHING';
 }
@@ -98,7 +99,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
   const [snapshot, setSnapshot] = useState<ChallengeSnapshot | null>(null);
   const [latestUpdate, setLatestUpdate] = useState<LiveMotionUpdate | null>(null);
   const [targetVisualState, setTargetVisualState] = useState<TargetVisualState>('IDLE');
-  const [popups, setPopups] = useState<MotionFeedbackPopup[]>([]);
+  const [repFeedback, setRepFeedback] = useState<MotionFeedbackResult & { shownAt: number }>();
   const [muted, setMuted] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() => getDefaultReducedMotion());
 
@@ -106,13 +107,18 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
   const [finishError, setFinishError] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
+  const launcherRef = useRef<HTMLDivElement>(null);
+  const rotationRef = useRef(0);
+  const [rotation, setRotation] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // Keep the same decoder and video frame callbacks when PREP switches to PLAY.
   const mountVideo = useCallback((host: HTMLDivElement | null) => {
     if (!host) return;
     const video = videoRef.current ?? document.createElement('video');
     video.muted = video.autoplay = video.playsInline = true;
-    video.className = 'h-full w-full -scale-x-100 object-cover';
+    video.className = 'motion-camera-preview';
+    video.style.objectFit = CAMERA_FIT;
     videoRef.current = video;
     host.appendChild(video);
     if (video.srcObject) void video.play().catch(() => {});
@@ -145,6 +151,10 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
 
   const stopCameraRuntime = useCallback(() => {
     window.clearTimeout(flashTimer.current);
+    if (launcherRef.current && document.fullscreenElement === launcherRef.current) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    setFullscreen(false);
     engineRef.current = null;
     try {
       sessionRef.current?.stop();
@@ -165,6 +175,52 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
       videoEl.srcObject = null;
     }
   }, []);
+
+  useEffect(() => {
+    const syncFullscreen = () => setFullscreen(document.fullscreenElement === launcherRef.current);
+    const exitFallback = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.fullscreenElement) setFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('keydown', exitFallback);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('keydown', exitFallback);
+    };
+  }, []);
+
+  const toggleFullscreen = async () => {
+    const launcher = launcherRef.current;
+    if (!launcher) return;
+    if (fullscreen) {
+      if (document.fullscreenElement === launcher) {
+        await document.exitFullscreen().catch(() => {});
+      } else {
+        setFullscreen(false);
+      }
+      return;
+    }
+    try {
+      if (launcher.requestFullscreen) {
+        await launcher.requestFullscreen();
+        return;
+      }
+    } catch {
+      // Keep the same controls available on browsers that reject element fullscreen.
+    }
+    if (engineRef.current) setFullscreen(true);
+  };
+
+  const rotateCamera = () => {
+    rotationRef.current = (rotationRef.current + 90) % 360;
+    setRotation(rotationRef.current);
+    setLatestUpdate(null);
+    setCountdownValue(null);
+    setReadyProgress(0);
+    setGuidanceText(undefined);
+    setFramingStatus('SEARCHING');
+    prevCountdownRef.current = null;
+  };
 
   const submitFinishWithGuard = useCallback(
     async (payload: FinishMissionAttemptRequest) => {
@@ -284,7 +340,6 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
       const nextSnap = engine.tick(now);
       setSnapshot(nextSnap);
       setElapsedMs(nextSnap.elapsedMs);
-      setPopups((prev) => pruneMotionPopups(prev, Date.now()));
 
       if (nextSnap.status === 'PASSED' || nextSnap.status === 'FAILED') {
         finalizePlaySession(nextSnap);
@@ -303,6 +358,8 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
     pendingPayloadRef.current = null;
     finishIdempotencyKeyRef.current = createIdempotencyKey(`finish:${attempt.attemptId}`);
     processedEventsRef.current = 0;
+    setRepFeedback(undefined);
+    setLatestUpdate(null);
     prevCountdownRef.current = null;
     sessionStartMsRef.current = Date.now();
 
@@ -342,6 +399,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
         pose,
         facingMode: 'user',
         calibrationMs: 3000,
+        getRotation: () => rotationRef.current,
         onUpdate: (update) => {
           if (engineRef.current !== engine) return;
           setLatestUpdate(update);
@@ -357,6 +415,7 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
               setCountdownValue(update.countdown ?? null);
               sfxRef.current?.play('COUNTDOWN_TICK');
             } else if (!hasCountdown) {
+              prevCountdownRef.current = null;
               setCountdownValue(null);
               setReadyProgress(nextFraming === 'READY' ? 0.75 : 0.2);
             }
@@ -377,24 +436,21 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
               for (const ev of fresh) {
                 const step = engine.pushEvent(ev, performance.now());
                 setSnapshot(step.snapshot);
+                const feedback = { id: ev.eventIndex, shownAt: update.frame.t, reason: ev.reason };
                 if (step.feedback === 'HIT') {
-                  const isPerfect = ev.qualityScore >= 0.85;
-                  const isCombo = step.snapshot.combo >= 3;
                   setTargetVisualState('HIT_BURST');
                   clearFlashSoon();
-                  setPopups((p) => [
-                    ...p.slice(-3),
-                    createMotionPopup(
-                      isPerfect ? 'PERFECT' : isCombo ? 'COMBO' : 'PLUS_ONE',
-                      step.snapshot.combo
-                    ),
-                  ]);
-                  sfxRef.current?.play(isPerfect ? 'PERFECT' : isCombo ? 'COMBO' : 'HIT');
+                  setRepFeedback({ ...feedback, status: 'valid' });
+                  sfxRef.current?.playRepSuccess();
                 } else if (step.feedback === 'MISS' || step.feedback === 'FALSE_START') {
                   setTargetVisualState('MISS_FLASH');
                   clearFlashSoon();
-                  setPopups((p) => [...p.slice(-3), createMotionPopup('MISS')]);
+                  setRepFeedback({ ...feedback, status: 'invalid' });
                   sfxRef.current?.play('MISS');
+                } else if (step.feedback === 'UNSCORABLE') {
+                  setRepFeedback({ ...feedback, status: 'unscorable' });
+                } else if (step.feedback === 'INVALID' || step.feedback === 'WRONG_SIDE' || step.feedback === 'OUT_OF_ZONE') {
+                  setRepFeedback({ ...feedback, status: 'invalid' });
                 }
                 if (step.snapshot.status === 'PASSED' || step.snapshot.status === 'FAILED') {
                   finalizePlaySession(step.snapshot);
@@ -460,27 +516,52 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
     onFallbackQuiz?.();
   };
 
+  const frameTime = latestUpdate?.frame.t ?? 0;
+  const visibleRep = repFeedback && frameTime - repFeedback.shownAt < 850 ? repFeedback : undefined;
+  const startedAt = latestUpdate?.startedAt;
+  const starting = startedAt !== undefined && frameTime - startedAt < 900;
+  const rawWidth = videoRef.current?.videoWidth || 720;
+  const rawHeight = videoRef.current?.videoHeight || 1280;
+  const sideways = rotation % 180 !== 0;
   const cameraSlotNode = useMemo(
     () => (
-      <div className="relative h-full w-full overflow-hidden bg-slate-950">
-        <div ref={mountVideo} className="h-full w-full" />
+      <div className="relative h-full w-full overflow-hidden bg-slate-950" style={{ isolation: 'isolate' }}>
+        <div
+          ref={mountVideo}
+          className="motion-camera-preview-frame"
+          data-sideways={sideways}
+          style={{ '--camera-rotation': `${rotation}deg` } as React.CSSProperties}
+        />
         <MotionOverlayCanvas
-          landmarks={latestUpdate?.sample.points ?? latestUpdate?.frame.people[0]}
-          videoWidth={videoRef.current?.videoWidth || 720}
-          videoHeight={videoRef.current?.videoHeight || 1280}
+          landmarks={latestUpdate?.sample.points.length
+            ? latestUpdate.sample.points
+            : latestUpdate?.frame.people[0]}
+          videoWidth={sideways ? rawHeight : rawWidth}
+          videoHeight={sideways ? rawWidth : rawHeight}
           mirror={true}
-          fit="cover"
+          fit={CAMERA_FIT}
           targetY={latestUpdate?.sample.targetY ?? challengeConfig.targetZone ?? null}
           reached={latestUpdate?.sample.reached ?? false}
           activeJoint={latestUpdate?.sample.joint}
           phase={latestUpdate?.sample.phase}
           hasIssue={Boolean(latestUpdate?.sample.issue)}
           reducedMotion={reducedMotion}
-          className="pointer-events-none absolute inset-0 h-full w-full"
+          className="z-10"
         />
+        {stage === 'PLAY' && (
+          <div className="absolute inset-0 z-20 pointer-events-none">
+            <MotionFeedback
+              result={visibleRep}
+              starting={starting}
+              swing={challengeConfig.motionId === 'HIGH_LEG_SWING'}
+              reducedMotion={reducedMotion}
+            />
+          </div>
+        )}
       </div>
     ),
-    [challengeConfig.targetZone, latestUpdate, reducedMotion, mountVideo]
+    [challengeConfig.motionId, challengeConfig.targetZone, latestUpdate, reducedMotion, mountVideo, stage,
+      starting, visibleRep, rotation, sideways, rawWidth, rawHeight]
   );
 
   // Feature-flag gate: render safe fallback quiz notice when AI camera is disabled
@@ -499,11 +580,25 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
 
   return (
     <div
+      ref={launcherRef}
       data-testid="motion-session-launcher"
+      data-fullscreen={fullscreen}
       data-frame-ms={latestUpdate?.frame.t}
       data-inference-ms={latestUpdate?.frame.latency}
-      className="min-w-0 w-full max-w-full overflow-x-clip"
+      className="motion-session-launcher min-w-0 w-full max-w-full overflow-x-clip"
     >
+      {(stage === 'PREP' || stage === 'PLAY') && (
+        <div className="motion-camera-toolbar">
+          {stage === 'PREP' && (
+            <button type="button" onClick={rotateCamera} aria-label="Xoay camera 90 độ">
+              ↻ {rotation}°
+            </button>
+          )}
+          <button type="button" onClick={() => void toggleFullscreen()}>
+            {fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+          </button>
+        </div>
+      )}
       {cameraBlockedNotice && stage === 'INTRO' && (
         <div
           role="alert"
@@ -559,7 +654,6 @@ export function MotionSessionLauncher(props: MotionSessionLauncherExtendedProps)
           qualityStatus={mapQualityStatus(latestUpdate)}
           feedbackText={latestUpdate?.sample.feedback ?? latestUpdate?.prompt ?? null}
           targetVisualState={targetVisualState}
-          popups={popups}
           muted={muted}
           reducedMotion={reducedMotion}
           onToggleMute={() => {

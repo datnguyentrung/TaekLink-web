@@ -48,17 +48,23 @@ describe('motion-core startMotionSession', () => {
     vi.clearAllMocks()
   })
 
-  it('enforces 3s ready-gate calibration, tracks active reps, handles tracking loss, and cleans up', async () => {
-    // Continuous ready frames every 250ms (<= 300ms gap) from 100ms to 3100ms -> active at 3100ms
-    const calibrationFrames = Array.from({ length: 13 }, (_, i) => readyFrame(100 + i * 250))
+  it.each([
+    { spacingMs: 250, standingKneeHeight: -0.8 },
+    { spacingMs: 400, standingKneeHeight: -0.5 },
+  ])('calibrates a standing pose with frames every $spacingMs ms', async ({ spacingMs, standingKneeHeight }) => {
+    const calibrationSteps = Math.ceil(3000 / spacingMs)
+    const startedAt = 100 + calibrationSteps * spacingMs
+    const calibrationFrames = Array.from({ length: calibrationSteps + 1 }, (_, i) =>
+      readyFrame(100 + i * spacingMs, standingKneeHeight, standingKneeHeight)
+    )
     frameQueue = [
       ...calibrationFrames,
-      { t: 3200, aspect: 1, people: [], latency: 1 }, // tracking lost
-      readyFrame(3300, -0.8),
-      readyFrame(3400, -0.3),
-      readyFrame(3500, 0.1),
-      readyFrame(3600, -0.4),
-      readyFrame(3700, -0.8),
+      { t: startedAt + 100, aspect: 1, people: [], latency: 1 },
+      readyFrame(startedAt + 200, -0.8),
+      readyFrame(startedAt + 300, -0.3),
+      readyFrame(startedAt + 400, 0.1),
+      readyFrame(startedAt + 500, -0.4),
+      readyFrame(startedAt + 600, -0.8),
     ]
 
     const pose: PoseDetector = {
@@ -107,11 +113,10 @@ describe('motion-core startMotionSession', () => {
     await handle.finished
 
     expect(updates[0].status).toBe('calibrating')
-    expect(updates[12].status).toBe('active')
-    expect(updates[12].startedAt).toBe(3100)
-    expect(updates[12].prompt).toBe('Bắt đầu!')
-    expect(updates[13].status).toBe('tracking_lost')
-    expect(updates[14].status).toBe('active')
+    expect([...new Set(updates.flatMap((update) => update.countdown ?? []))]).toEqual([3, 2, 1])
+    expect(updates[calibrationSteps]).toMatchObject({ status: 'active', startedAt, prompt: 'Bắt đầu!' })
+    expect(updates[calibrationSteps + 1].status).toBe('tracking_lost')
+    expect(updates[calibrationSteps + 2].status).toBe('active')
 
     const lastUpdate = updates.at(-1)!
     expect(lastUpdate.reps).toHaveLength(1)

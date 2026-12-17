@@ -1,4 +1,4 @@
-import { createEngine, mapRepToMotionEvent } from './engine'
+import { angle, createEngine, mapRepToMotionEvent } from './engine'
 import type {
   LiveMotionStatus,
   LiveMotionUpdate,
@@ -6,7 +6,23 @@ import type {
   MotionSessionHandle,
   MotionSessionOptions,
   Rep,
+  Sample,
 } from './types'
+
+// A standing pose can have a different knee-to-torso ratio from the scoring reset threshold.
+function isStandingForCalibration(sample: Sample, aspect: number): boolean {
+  if (sample.issue) return false
+  if (sample.phase === 'ready') return true
+  if (sample.phase !== 'prepare') return false
+
+  const p = sample.points
+  const torsoHeight = (p[23].y + p[24].y - p[11].y - p[12].y) / 2
+  return torsoHeight > 0 &&
+    Math.abs(p[27].y - p[28].y) <= torsoHeight * 0.25 &&
+    [0, 1].every((i) => p[23 + i].y < p[25 + i].y &&
+      p[25 + i].y < p[27 + i].y &&
+      angle(p[23 + i], p[25 + i], p[27 + i], aspect) >= 150)
+}
 
 export function startMotionSession(options: MotionSessionOptions): MotionSessionHandle {
   const {
@@ -154,7 +170,8 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
               let status: LiveMotionStatus
 
               if (!active) {
-                if (sample.issue || sample.phase !== 'ready' || frameGap > 300) {
+                // Allow slower inference during setup while still dropping the hold on tracking gaps.
+                if (!isStandingForCalibration(sample, frame.aspect) || frameGap > 500) {
                   readySince = undefined
                 } else {
                   readySince ??= t
