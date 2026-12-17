@@ -19,6 +19,7 @@ import {
   SettingsParentAdminScreen,
 } from '../screens/CampaignEconomyAdminScreens';
 import { LobbyScreen } from '../adventure/screens/LobbyScreen';
+import { TechniqueLoadoutScreen } from '../adventure/screens/TechniqueLoadoutScreen';
 import { ClimbingScreen } from '../adventure/screens/ClimbingScreen';
 import { BossGateScreen } from '../adventure/screens/BossGateScreen';
 import { BossArenaScreen } from '../adventure/screens/BossArenaScreen';
@@ -118,6 +119,8 @@ export function GameApp() {
         return <ConsentScreen />;
       case 'U04_HUB':
         return <LobbyScreen />;
+      case '_LOADOUT':
+        return <TechniqueLoadoutScreen />;
       case '_CLIMBING':
         return <ClimbingScreen />;
       case '_BOSS_GATE':

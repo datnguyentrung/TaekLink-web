@@ -224,18 +224,26 @@ export const COMBAT_ANIMATION_PROFILES: Record<
   },
 };
 
-const SKILL_TO_ANIM_STATE: Record<TechniqueId, CombatAnimationState> = {
+type AnimatedTechniqueId = TechniqueId | 'shot';
+
+const SKILL_TO_ANIM_STATE: Record<AnimatedTechniqueId, CombatAnimationState> = {
   tolo: 'ATTACK_TOLO',
+  bande: 'ATTACK_SIDE',
   combo: 'ATTACK_COMBO',
   spin: 'ATTACK_SPIN',
   side: 'ATTACK_SIDE',
   slide: 'ATTACK_SLIDE',
+  glide_axe: 'ATTACK_SLIDE',
+  heel_hook: 'ATTACK_SPIN',
+  axe_kick: 'ATTACK_SIDE',
   shot: 'ATTACK_SHOT',
 };
 
+const HIT_REACTION_END_INVULN = 0.35;
+
 export interface ResolveAnimationParams {
   mode: BossArenaMode;
-  activeSkill: TechniqueId | null;
+  activeSkill: AnimatedTechniqueId | null;
   isMoving: boolean;
   playerInvuln: number;
   finishing: boolean;
@@ -259,7 +267,7 @@ export function resolveCombatAnimationState(
   if (params.mode === 'victory' || params.finishing) {
     return 'VICTORY';
   }
-  if (params.playerInvuln > 0.6) {
+  if (params.playerInvuln > HIT_REACTION_END_INVULN) {
     return 'HIT';
   }
   if (
@@ -270,7 +278,7 @@ export function resolveCombatAnimationState(
       params.playerAnim <= 0
     )
   ) {
-    return SKILL_TO_ANIM_STATE[params.activeSkill];
+    return SKILL_TO_ANIM_STATE[params.activeSkill] ?? 'ATTACK_TOLO';
   }
   if (params.isMoving && params.isDodging) {
     return 'DODGE';
@@ -370,7 +378,7 @@ export interface ResolveBossAnimationParams {
   bossHp: number;
   finishing: boolean;
   bossHitFlash: number;
-  lastHit: TechniqueId | null;
+  lastHit: AnimatedTechniqueId | null;
   fsm: BossFsmState;
   isMoving: boolean;
 }
@@ -622,10 +630,7 @@ export class CombatAnimationController {
       }
     }
 
-    const isDodging =
-      input.isMoving &&
-      (this.dodgeTimerSec > 0 ||
-        (input.playerInvuln > 0 && input.playerInvuln <= 0.6));
+    const isDodging = input.isMoving && this.dodgeTimerSec > 0;
 
     const effectiveActiveSkill = input.action
       ? input.action.id
@@ -754,7 +759,7 @@ export class CombatAnimationController {
         targetOffsetY = -Math.sin(progress * Math.PI) * 6;
       }
     } else if (state === 'HIT') {
-      const progress = clamp((0.85 - input.playerInvuln) / 0.25, 0, 1);
+      const progress = this.playerStateElapsedSec / 0.3;
       frameIndex = sampleProgressFrame(profile.frameSequence, progress);
       targetScaleX = 1.08;
       targetScaleY = 0.92;
@@ -777,18 +782,11 @@ export class CombatAnimationController {
       );
       targetOffsetY = -Math.abs(Math.sin(this.playerStateElapsedSec * 5.2)) * 4;
     } else if (state === 'DEFEAT') {
-      frameIndex = 10;
+      frameIndex = !reducedMotion && this.playerStateElapsedSec < 0.16 ? 8 : 10;
       targetScaleX = 1.04;
       targetScaleY = 0.96;
       targetOffsetY = 2;
     }
-
-    const blinkAlpha =
-      input.playerInvuln > 0 && state !== 'HIT' && state !== 'DEFEAT'
-        ? Math.floor(input.playerInvuln * 16) % 2 === 0
-          ? 1
-          : 0.45
-        : 1;
 
     return {
       state,
@@ -804,7 +802,7 @@ export class CombatAnimationController {
           offsetY: targetOffsetY,
           rotation: targetRotation,
         },
-        blinkAlpha,
+        1,
         activeDt,
         reducedMotion
       ),

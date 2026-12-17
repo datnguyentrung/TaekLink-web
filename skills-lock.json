@@ -1,5 +1,20 @@
 {
   "skills": {
+    "animate-ashwyrm-moves": {
+      "computedHash": "8b711bd182a5cc96af7e947dbc199fb627ac948b2cbbe3dd96c81f96a64ae2e2",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "animation-systems": {
+      "computedHash": "161c26e7f0b59caa73b5e4109958742075574f137b060381e9cd393eb93ffe57",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "author-game-foley": {
+      "computedHash": "25778e738a092e27fc8df324c4971c977389aa056abf54f9ed5cfecf9b53ee63",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
     "banner-design": {
       "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
       "computedHash": "4b22f6f48afc6fcd72e6f3ae106a4dca11b33b88221efded1f5c62d8f9afb50d",
@@ -14,12 +29,72 @@
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "sourceType": "github"
     },
+    "build-elemental-spells": {
+      "computedHash": "cd7d70bc0eda24e7f5835fe5b97e55c4375aaeebbf47ae2e6230196b087c8d38",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-game-audio-feedback": {
+      "computedHash": "80fad632da978194758698c9f8e75ad0c8d45bf3a7ba267fcd75e30f7a1c1391",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-game-camera-controls": {
+      "computedHash": "24c22889b8c2695834d0804fa6dff42e09f2024d6832386708b82b0bba652e8a",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-game-inventory": {
+      "computedHash": "a4370b7f2b114de0e0b776511c2177e740d110ea9f8926f68d808a87109432c5",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-game-monster-system": {
+      "computedHash": "0c866252c5c726a0fa377576beaba7683efec8f645c634a6ccc51a3791d6af7e",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-hybrid-game-assets": {
+      "computedHash": "64100e7cb089b320c534d09a0ef40c3bb58a30ab7ad6487b10978afeb0013fba",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-mobile-threejs-games": {
+      "computedHash": "a3e8f2342f5bdedf95df02a3514f26151277d03836acfc030dd2bc100d3241f6",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-rigged-game-assets": {
+      "computedHash": "787637857f1126f865ecd713c76f16eb714f6c097bb2fea479e36bb9f5424863",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-threejs-enemy-systems": {
+      "computedHash": "7d1315950f2a7ff80ada2073f4d52c9b489a204bd914396bb743e43d20356388",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "build-wayfinder-hud": {
+      "computedHash": "d86ddc446416e03f7099ee90f66b975dd6a3d5426aaa30a0c643e02c0ed14d49",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "character-turnaround-sheet": {
+      "computedHash": "d81c2ca20838ab25af42626fcde7f3bd735cac0125754dedfbf981b6d6181086",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
     "codebase-design": {
-      "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+      "commit": "61703f8f71d668e40369940cc95e0d758d02e67b",
       "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
+    },
+    "create-game-vfx": {
+      "computedHash": "7efd7f27c26086362ae4a72275f28b2cb97769672ced91c2909cb3c0ad141be8",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
     },
     "design": {
       "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
@@ -28,12 +103,32 @@
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "sourceType": "github"
     },
+    "design-action-combat": {
+      "computedHash": "7378a1d08c4cc2d2fbff7b118f5c239eb7c02bc8c95343e6aa9d34b9b7d2501f",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "design-game-encounters": {
+      "computedHash": "052aab643bef269ba57f7f476b8c544be388ea1103a4af10378829db5440304f",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "design-glass-game-hud": {
+      "computedHash": "bd15fc13aa6a4d64b145a55c0cf99d8013ba3824700f257ca57597957f4cb896",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
     "design-system": {
       "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
       "computedHash": "e18c068a2f22c82aac10cd2ea946720acc54c26a6c1cb93031106fe163766730",
       "skillPath": ".claude/skills/design-system/SKILL.md",
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "sourceType": "github"
+    },
+    "endless-riding-parallax": {
+      "computedHash": "57e1cc1aed634eea97df6fa9d20123f247962e2806604246074a0cc6466fc3e9",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
     },
     "find-skills": {
       "commit": "e7fd0e9e52f029fe87729d8185cb8caf7049f678",
@@ -49,12 +144,52 @@
       "source": "anthropics/skills",
       "sourceType": "github"
     },
+    "game-dev-combat-animation": {
+      "computedHash": "5c77feb9bdba3a9a109c2124b2dabaebe3648866714c95006f53f3fd304ac1e5",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "game-dev-combat-skill-polish": {
+      "computedHash": "9c2970c868bf90476fdfb57a76a4555ab7c6c429e02800d9d5eb298d6334c1ec",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "game-playtest": {
+      "computedHash": "8a026ade1edc0b1e06a74005b83d4785eb2898547dbe6f866eaf5f7c31e4616a",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
+    "game-studio": {
+      "computedHash": "647502ad4c3ea4f93fd2cb71db5f4e775249eab86ae83ee821b8cb50b32f65c1",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
+    "game-ui-frontend": {
+      "computedHash": "a306c0bb097a45e0e33128f033ce17caf0709b66c9bfe5660c98ceb87f00a5c9",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
     "gemini-frontend-design": {
       "commit": "482f4ef68d6faf4daca4443aca7a63d073f8f21d",
       "computedHash": "9a0cfd9094b4e4c762c4a218b0da34178453004bbf350baef81f3f31800dfd36",
       "skillPath": "skills/gemini-frontend-design/SKILL.md",
       "source": "google-gemini/demolab",
       "sourceType": "github"
+    },
+    "gsap": {
+      "computedHash": "a44c062a2cc67af35e80f5c4f0f5c5390e5b1476b21d2b0a6e92991765d4301c",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "image-to-rigged-character": {
+      "computedHash": "a005df35e2f8c69601385531f18d8bd834a301c1dd05437d3c15b4e5fb0b6d86",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "iterate-until-verified": {
+      "computedHash": "70c9ef962608be4116cb1a9189a54a1966a373a81652a836fd38c64f73357bd9",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
     },
     "nano-banana": {
       "commit": "3b136993b1218c3f3bb5d1489b3c1ecb441dc842",
@@ -77,6 +212,41 @@
       "source": "YouMind-OpenLab/nano-banana-pro-prompts-recommend-skill",
       "sourceType": "github"
     },
+    "no-ai-design-slop": {
+      "computedHash": "9c83a9f3855b69dab04224cec2bfc821107d3f0d1da2f5584bdfc550807446b3",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "optimize-threejs-games": {
+      "computedHash": "cd499511ccecb8bf60fe6832b14b371702a02511a7ff53b4ce31846852a088bf",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "optimize-web-animations": {
+      "computedHash": "6de055f884822f1117010d24e1e678f0cfd2d24e527abce0ea75bd34d3d48718",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "performance-profiling": {
+      "computedHash": "bca6be4257e179d20b673bf11d96d4401d0465cba72d84e9838d544dec68b7ad",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "phaser-2d-game": {
+      "computedHash": "7e739f6d9235e0238145af16b4a048bb55a8197378a8981e6057eaaaabab26de",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
+    "react-three-fiber-game": {
+      "computedHash": "51fc02f9b92a8037e4676ab67d007f0505a09ee6ee449d4d27e5b26b1f28dc2a",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
+    "rig-modular-characters": {
+      "computedHash": "75c97d302fb730f2d50fa96b72f2df9f923f242f3098a55e17fb3c6a2a7dd2b6",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
     "senior-frontend": {
       "commit": "d3cc4c620288c571a95efc898edc91f522acaa7f",
       "computedHash": "7b1091cd95c928d8ef70b6b008eb7950e4e2f420734700d806735ffb8951a936",
@@ -84,12 +254,219 @@
       "source": "alirezarezvani/claude-skills",
       "sourceType": "github"
     },
+    "ship-web-games": {
+      "computedHash": "356de856369d398d6d39a575d5b60f0a008bc5fd655e607a66600693f1b9db63",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
     "slides": {
       "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
       "computedHash": "059825b15a508a5f1533ab646f968ffcbcdbb8eadd76c2d122151bfbcf19d287",
       "skillPath": ".claude/skills/slides/SKILL.md",
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "sourceType": "github"
+    },
+    "sprite-pipeline": {
+      "computedHash": "dc99d698e2eb984c30b8a7839098bd27c225061688e3624569318485a2fb4876",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
+    "test-playable-web-games": {
+      "computedHash": "60509138b102acbc8cac4ebe23458f8a673fbb5deeeb9c75176cd3bd689a5c90",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
+    },
+    "three-webgl-game": {
+      "computedHash": "50ef7b49f7dafbbbfa3dfbab4abfdb327f81e6860b2cb9950680ebde294f5973",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
+    "threejs-accessibility": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "7e21d70c0f9404f8b4a82d844110790107870e79c04df92cf40bc12b62e5ac8d",
+      "skillPath": "skills/threejs-accessibility/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-animation": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "efeaa90c607c2a959f0d71db33732fb6de18385a140cb65dfb26e39133eb2a6e",
+      "skillPath": "skills/threejs-animation/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-assets": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "ab21f1a933aaf24971e2eaa78b9d6a1c7c958ae4e5c9a7f506dcbb3b954e7944",
+      "skillPath": "skills/threejs-assets/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-audio": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "4570323835ca9816c085d495abbb4d5f7648b6abf7e32a9b94391efb647f98cb",
+      "skillPath": "skills/threejs-audio/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-debugging": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "52e56d9fcdde609222bde31d793d3298af0c0d3f3407ab92d03367011f2a1673",
+      "skillPath": "skills/threejs-debugging/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-deployment": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "f3940a0e3a06974824161ba64bff1e101308b8865121e9a1e58588fe53dbc582",
+      "skillPath": "skills/threejs-deployment/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-game": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "a6d913855c89afe8830503ebd40065e87c45c5dff8225b16460b73d8189983d2",
+      "skillPath": "skills/threejs-game/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-geometry": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "319a1aa30fbecf83fb8f570f791f04815ef6ae0ba84293fea252f402c337df3a",
+      "skillPath": "skills/threejs-geometry/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-html": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "b56344f07636778c3f82f43e17973ffd84170cb550238b31cc2472d4793ab344",
+      "skillPath": "skills/threejs-html/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-interaction": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "d013aa241eaecada9011674fb2eb8f2626409da1f334b4fa4ab64d7bab9b70e9",
+      "skillPath": "skills/threejs-interaction/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-lighting": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "3eb71feb47d781c99fcddfebc844eed70ce7c4252ba10ff8ee1edf18150604a5",
+      "skillPath": "skills/threejs-lighting/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-materials": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "e9e9958dbd32ce5eda6f907d64446c4762ea2bf67dba645283240a68cc62506a",
+      "skillPath": "skills/threejs-materials/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-particles": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "694ac2cf1a5f6769ddd8db6b34104cd061402b703ad17316556d16bd044add51",
+      "skillPath": "skills/threejs-particles/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-performance": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "b430505020f1e50ef1e1a010dba7f422d092991ca716c8e87433d001a8f27702",
+      "skillPath": "skills/threejs-performance/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-physics": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "3f9b2769342318bc793f0eca0420dddc39598dc9a2059987fe2c9b5cfade402a",
+      "skillPath": "skills/threejs-physics/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-postprocessing": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "3604331bec67079555ac2c44d6685f4c0d1bb139d959aa517be00727d5db63f7",
+      "skillPath": "skills/threejs-postprocessing/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-product-viewer": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "32dfc9c44822ec348efc9b40bdd101a0a420a6552c86dd859a5c81490f80c0f2",
+      "skillPath": "skills/threejs-product-viewer/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-r3f": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "c319d41af46659b70451ead9e205d3cbb86f4c6f7b408f9feb0f52a038e09007",
+      "skillPath": "skills/threejs-r3f/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-scene": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "693f68b0ffc9a08ddd3772896e6ce22d7c1f92db997c9b817961cf8ee71ebbfa",
+      "skillPath": "skills/threejs-scene/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-shaders": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "1737ff93803e2ef8adb4511435477b4fce81f5491855dea82b47047a527b7454",
+      "skillPath": "skills/threejs-shaders/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-spatial-data": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "83860c1003eb8a8e519bf86849698f90a5eb633f751dff43a244afc33d720eed",
+      "skillPath": "skills/threejs-spatial-data/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-testing": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "8b26616e6eb3ae38aebfa87c98c5a5da0b829a4e51a161864d33d2fe74debbbd",
+      "skillPath": "skills/threejs-testing/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-upgrade": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "3c8a07de25b851f2235732b43a38d6c4df8dd2f90bf88b8b90f0c4979fbdf5bf",
+      "skillPath": "skills/threejs-upgrade/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-web": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "1544be4efdee3eaf59c76f69d2da5131a9236fb9122b969d20e2b93e7416134c",
+      "skillPath": "skills/threejs-web/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-webgpu": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "f63fbdc6f8929e18e650baf03903d7086becfc7bb9e7d8717f7f6d02515ee24a",
+      "skillPath": "skills/threejs-webgpu/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "threejs-xr": {
+      "commit": "b7d31cb4a05806ace4143fb33f840e51fc871827",
+      "computedHash": "3dbf020c3cbf93638ac8dacdb92e47de1efe543c9b33c15d3fcbb67e15fcfe13",
+      "skillPath": "skills/threejs-xr/SKILL.md",
+      "source": "cesartevisual/threejs-skills",
+      "sourceType": "github"
+    },
+    "tune-enemy-ai": {
+      "computedHash": "44afea4bb9a87a1b346d8e82f0df57e08028669a26c435839926903449c26e03",
+      "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
+      "sourceType": "local"
     },
     "ui-styling": {
       "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
@@ -111,6 +488,16 @@
       "skillPath": "skills/react-best-practices/SKILL.md",
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"
+    },
+    "web-3d-asset-pipeline": {
+      "computedHash": "62267f7f1140ea17b9bb50c7cca9cb1289588c512b758b67a0cf6077de0e5da0",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
+    },
+    "web-game-foundations": {
+      "computedHash": "8fac38faa5c1d15e065e3db94d2121d4aeb20cfc181b75fd996a9a1dbbd81629",
+      "source": "C:/Users/datng/AppData/Local/Temp/OpenAI-Plugins-lite/plugins/game-studio",
+      "sourceType": "local"
     },
     "webapp-testing": {
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",

@@ -66,13 +66,21 @@ export type EnhancementId =
 
 export type UpgradeCategory = 'technique' | 'enhancement';
 
+export type TechniqueCastMode = 'AUTO_TARGET' | 'DIRECTIONAL' | 'GROUND_TARGET';
+export type PurchaseCurrency = 'GOLD' | 'DIAMOND';
+export type TechniqueAvailability = 'STARTER' | 'SHOP' | 'EVENT';
+
 export interface TechniqueSpec {
   id: TechniqueId;
   name: string;
   shortName: string;
   kind: 'melee' | 'ranged';
   effectKind: HybridEffectKind;
+  castMode: TechniqueCastMode;
   isStarter: boolean;
+  availability: TechniqueAvailability;
+  purchasePrice: number;
+  purchaseCurrency: PurchaseCurrency;
   /** World units range (0..maxRange) */
   range: number;
   /** Damage per cast (or per hit for ricochet/return) */

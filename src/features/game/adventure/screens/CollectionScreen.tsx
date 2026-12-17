@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { _SKINS, useGameStore } from '../../state/useGameStore';
+import { TECHNIQUE_CATALOG, normalizeTechniqueId } from '../catalog/skills';
 import { ULTIMATE_LIST } from '../catalog/ultimates';
+import { TechniqueIcon } from '../components/TechniqueIcon';
+import type { TechniqueId } from '../contracts/adventure.types';
+
+const ALL_TECHNIQUES = Object.values(TECHNIQUE_CATALOG);
 
 export function CollectionScreen() {
   const {
@@ -9,21 +14,76 @@ export function CollectionScreen() {
     adventureProgress,
     adventureActiveSkinId,
     adventureOwnedSkinIds,
+    adventureSyncing,
     adventureEquipUltimate,
     adventureEquipSkin,
     adventureUnlockSkin,
+    adventurePurchaseTechnique,
   } = useGameStore();
 
-  const [tab, setTab] = useState<'ULTIMATE' | 'SKIN'>(screenParams.tab === 'SKIN' ? 'SKIN' : 'ULTIMATE');
+  const [tab, setTab] = useState<'TECHNIQUE' | 'ULTIMATE' | 'SKIN'>(
+    screenParams.tab === 'SKIN'
+      ? 'SKIN'
+      : screenParams.tab === 'ULTIMATE'
+        ? 'ULTIMATE'
+        : 'TECHNIQUE'
+  );
+  const [techFilter, setTechFilter] = useState<'ALL' | 'OWNED' | 'EVENT'>('ALL');
+
+  const ownedTechSet = new Set<TechniqueId>([
+    'tolo',
+    'bande',
+    ...(adventureProgress.ownedTechniqueIds ?? []).map(normalizeTechniqueId),
+    ...(adventureProgress.equippedLoadout ?? []).map(normalizeTechniqueId),
+  ]);
+  const equippedTechSet = new Set<TechniqueId>(
+    (adventureProgress.equippedLoadout ?? ['tolo', 'bande']).map(normalizeTechniqueId)
+  );
+  const goldBalance = adventureProgress.coins ?? wallet.goldG ?? 0;
+  const diamondBalance = adventureProgress.diamonds ?? 0;
+
+  const filteredTechniques = ALL_TECHNIQUES.filter((t) => {
+    if (techFilter === 'OWNED') return ownedTechSet.has(t.id);
+    if (techFilter === 'EVENT') return t.availability === 'EVENT';
+    return true;
+  });
 
   return (
     <div className="space-y-3" data-testid="collection-screen">
-      <div className="grid grid-cols-2 gap-2">
+      {/* Wallet Strip (Gold & Diamonds) */}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/90 px-3 py-2 text-xs">
+        <span className="font-extrabold uppercase tracking-wider text-slate-300">
+          Kho Thẻ &amp; Cửa Hàng
+        </span>
+        <div className="flex items-center gap-3 font-extrabold">
+          <span className="text-amber-300" data-testid="collection-gold-balance">
+            {goldBalance.toLocaleString()} G
+          </span>
+          <span className="text-sky-300" data-testid="collection-diamond-balance">
+            {diamondBalance.toLocaleString()} KC
+          </span>
+        </div>
+      </div>
+
+      {/* 3-column tab strip (no horizontal scroll) */}
+      <div className="grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          data-testid="tab-techniques"
+          onClick={() => setTab('TECHNIQUE')}
+          className={`min-h-[42px] rounded-xl px-1 text-[11px] font-extrabold ${
+            tab === 'TECHNIQUE'
+              ? 'bg-amber-500 text-slate-950'
+              : 'border border-slate-700 bg-slate-900 text-slate-200'
+          }`}
+        >
+          Kỹ thuật ({ownedTechSet.size}/{ALL_TECHNIQUES.length})
+        </button>
         <button
           type="button"
           data-testid="tab-ultimates"
           onClick={() => setTab('ULTIMATE')}
-          className={`min-h-[42px] rounded-xl text-xs font-extrabold ${
+          className={`min-h-[42px] rounded-xl px-1 text-[11px] font-extrabold ${
             tab === 'ULTIMATE'
               ? 'bg-amber-500 text-slate-950'
               : 'border border-slate-700 bg-slate-900 text-slate-200'
@@ -35,7 +95,7 @@ export function CollectionScreen() {
           type="button"
           data-testid="tab-skins"
           onClick={() => setTab('SKIN')}
-          className={`min-h-[42px] rounded-xl text-xs font-extrabold ${
+          className={`min-h-[42px] rounded-xl px-1 text-[11px] font-extrabold ${
             tab === 'SKIN'
               ? 'bg-amber-500 text-slate-950'
               : 'border border-slate-700 bg-slate-900 text-slate-200'
@@ -44,6 +104,108 @@ export function CollectionScreen() {
           Ngoại hình ({adventureOwnedSkinIds.length}/{_SKINS.length})
         </button>
       </div>
+
+      {tab === 'TECHNIQUE' && (
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                ['ALL', 'Tất cả'],
+                ['OWNED', 'Đã sở hữu'],
+                ['EVENT', 'Sự kiện'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTechFilter(key)}
+                className={`min-h-[34px] rounded-lg text-[11px] font-bold ${
+                  techFilter === key
+                    ? 'bg-slate-700 text-amber-200'
+                    : 'bg-slate-900/80 text-slate-400'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {filteredTechniques.map((tech) => {
+              const owned = ownedTechSet.has(tech.id);
+              const equipped = equippedTechSet.has(tech.id);
+              const isEvent = tech.availability === 'EVENT';
+              const isDiamond = tech.purchaseCurrency === 'DIAMOND';
+              const canAfford = isDiamond
+                ? diamondBalance >= tech.purchasePrice
+                : goldBalance >= tech.purchasePrice;
+
+              return (
+                <div
+                  key={tech.id}
+                  data-testid={`tech-card-${tech.id}`}
+                  className={`flex min-w-0 flex-col justify-between rounded-2xl border p-3 text-center ${
+                    equipped
+                      ? 'border-amber-400/70 bg-amber-950/20'
+                      : owned
+                        ? 'border-emerald-500/40 bg-slate-900/90'
+                        : 'border-slate-800 bg-slate-900/70'
+                  }`}
+                >
+                  <div className="flex flex-col items-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-800/90">
+                      <TechniqueIcon id={tech.id} size={30} />
+                    </div>
+                    <div className="mt-2 w-full truncate text-xs font-extrabold text-white">
+                      {tech.name}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-slate-400">
+                      DMG {tech.damage} · CD {tech.cooldown.toFixed(1)}s · Tầm {tech.range}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-400">
+                      {tech.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-2.5">
+                    {owned ? (
+                      <div
+                        className={`rounded-xl py-1.5 text-[11px] font-extrabold ${
+                          equipped
+                            ? 'bg-amber-500/20 text-amber-200'
+                            : 'bg-emerald-500/15 text-emerald-300'
+                        }`}
+                      >
+                        {equipped ? 'Đang trang bị' : 'Đã mở khóa'}
+                      </div>
+                    ) : isEvent ? (
+                      <div className="rounded-xl bg-indigo-950/60 py-1.5 text-[11px] font-bold text-indigo-300">
+                        Nhận từ sự kiện
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`buy-tech-${tech.id}`}
+                        disabled={!canAfford || adventureSyncing}
+                        onClick={() => void adventurePurchaseTechnique(tech.id)}
+                        className={`min-h-[36px] w-full rounded-xl text-[11px] font-extrabold transition ${
+                          canAfford
+                            ? isDiamond
+                              ? 'bg-sky-500 text-slate-950'
+                              : 'bg-amber-500 text-slate-950'
+                            : 'bg-slate-800 text-slate-500'
+                        }`}
+                      >
+                        {tech.purchasePrice.toLocaleString()} {isDiamond ? 'KC' : 'G'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {tab === 'ULTIMATE' ? (
         <div className="space-y-2.5">

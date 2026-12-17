@@ -70,7 +70,7 @@ export type GameScreenId =
   | 'U07_CAMERA' | 'U08_CAMERA_ERROR' | 'U09_MOVE_RESULT' | 'U10_QUIZ' | 'U11_QUIZ_RESULT'
   | 'U12_COMMANDER' | 'U13_ASSESSMENTS' | 'U35_SHOP' | 'U43_SETTINGS' | 'U44_PLAYTIME_LIMIT'
   | 'U46_PARENT_DASHBOARD' | 'U47_REPORTS' | 'U48_ADMIN'
-  | '_CLIMBING' | '_BOSS_GATE' | '_BOSS_ARENA' | '_COLLECTION' | '_COACH_ATTENDANCE';
+  | '_LOADOUT' | '_CLIMBING' | '_BOSS_GATE' | '_BOSS_ARENA' | '_COLLECTION' | '_COACH_ATTENDANCE';
 
 export const _SKINS = [
   { id: 'tbot_classic', name: 'TBot Võ Đường', desc: 'Trang phục võ sinh tiêu chuẩn (Mặc định)', costG: 0, badge: 'Mặc định', filter: 'none' },
@@ -202,6 +202,8 @@ export interface GameStoreState {
   adventureDismissSyncNotice: () => void;
   adventureSelectChapter: (chapterId: ChapterDefinition['id']) => void;
   adventureStartOrContinueRun: (chapterId?: ChapterDefinition['id'], forceNew?: boolean) => Promise<void>;
+  adventureStartRun: (chapterId?: ChapterDefinition['id']) => Promise<void>;
+  adventurePurchaseTechnique: (techniqueId: TechniqueId) => Promise<boolean>;
   adventureCompleteClimbTutorial: () => Promise<void>;
   adventureReplayClimbTutorial: () => void;
   adventureResetTutorials: () => Promise<void>;
@@ -471,6 +473,18 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         return;
       }
 
+      // V8 Flow: Game Home -> Select Chapter -> Technique Loadout (2 techniques + fixed Ultimate) -> Climbing
+      set({
+        adventureSelectedChapterId: targetChapter,
+        adventureVictoryInfo: null,
+        screen: '_LOADOUT',
+        navHistory: ['U04_HUB'],
+      });
+    },
+
+    adventureStartRun: async (chapterId) => {
+      const s = get();
+      const targetChapter = chapterId ?? s.adventureSelectedChapterId;
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
       if (adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length > 0) {
         await get().adventureHydrateProgress();
@@ -508,12 +522,31 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         });
       } catch (err) {
         set({ adventureSyncing: false });
-        if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
-          set({ adventureSyncNotice: 'Tiến trình đã thay đổi trên thiết bị khác — đang đồng bộ lại.' });
-          await get().adventureHydrateProgress();
-        } else {
-          set({ inlineError: isApiError(err) ? err.detail : 'Không thể bắt đầu lượt leo tháp.' });
-        }
+        throw err;
+      }
+    },
+
+    adventurePurchaseTechnique: async (techniqueId) => {
+      const s = get();
+      set({ adventureSyncing: true, inlineError: null });
+      try {
+        const dto = await adventureGameApi.purchaseTechnique(techniqueId);
+        const mapped = mapProgressDtoToPlayerProgress(dto);
+        adventureRemoteRepo.cache.cacheProgress(mapped);
+        set({
+          adventureProgress: mapped,
+          adventureSyncing: false,
+          adventureSyncNotice: null,
+        });
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Không thể mua thẻ kỹ thuật.';
+        set({
+          adventureSyncing: false,
+          inlineError: msg,
+          adventureSyncNotice: msg,
+        });
+        return false;
       }
     },
 

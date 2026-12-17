@@ -45,11 +45,13 @@ export interface PlayerProgress {
   level: number;
   unlockedChapterIds: ChapterDefinition['id'][];
   completedChapterIds: ChapterDefinition['id'][];
+  ownedTechniqueIds?: TechniqueId[];
   ownedUltimateIds: string[];
   equippedUltimateId: string;
   ownedSkinIds: string[];
   activeSkinId: string;
   coins: number;
+  diamonds?: number;
   exp: number;
   claims: Record<string, RewardClaimRecord>;
   activeRun: RunContext | null;
@@ -256,6 +258,16 @@ export function mapProgressDtoToPlayerProgress(dto: ProgressResponse): PlayerPro
         ? dto.unlockedChapterIds
         : ['ch1_dojo'],
     completedChapterIds: Array.isArray(dto.completedChapterIds) ? dto.completedChapterIds : [],
+    ownedTechniqueIds:
+      Array.isArray(dto.ownedTechniqueIds) && dto.ownedTechniqueIds.length > 0
+        ? Array.from(new Set<TechniqueId>(['tolo', 'bande', ...dto.ownedTechniqueIds]))
+        : Array.from(
+            new Set<TechniqueId>([
+              'tolo',
+              'bande',
+              ...(Array.isArray(dto.equippedLoadout) ? dto.equippedLoadout : []),
+            ])
+          ),
     ownedUltimateIds,
     equippedUltimateId,
     ownedSkinIds:
@@ -264,6 +276,7 @@ export function mapProgressDtoToPlayerProgress(dto: ProgressResponse): PlayerPro
         : ['tbot_classic'],
     activeSkinId: dto.activeSkinId || 'tbot_classic',
     coins: dto.coins ?? 0,
+    diamonds: dto.diamonds ?? 0,
     exp: dto.exp ?? 0,
     claims: {},
     activeRun: dto.activeRun
@@ -277,10 +290,10 @@ export function mapProgressDtoToPlayerProgress(dto: ProgressResponse): PlayerPro
       : null,
     tutorialFlags,
     equippedLoadout:
-      Array.isArray(dto.equippedLoadout) && dto.equippedLoadout.length > 0
-        ? dto.equippedLoadout
-        : ['tolo'],
-    unlockedLoadoutSlots: dto.unlockedLoadoutSlots ?? 1,
+      Array.isArray(dto.equippedLoadout) && dto.equippedLoadout.length >= 2
+        ? dto.equippedLoadout.slice(0, 2)
+        : Array.from(new Set<TechniqueId>([...(dto.equippedLoadout ?? []), 'tolo', 'bande'])).slice(0, 2),
+    unlockedLoadoutSlots: 2,
     updatedAt: dto.updatedAt ?? new Date().toISOString(),
   };
 }

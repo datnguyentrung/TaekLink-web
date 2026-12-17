@@ -181,6 +181,74 @@ function buildSeededV7Progress(opts: {
 
 test.describe('TaekLink Game V7 E2E', () => {
   for (const vp of VIEWPORTS) {
+    test(`boss plays before and after rotating at ${vp.name}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(vp);
+      await seedDemoAuth(page);
+      await page.addInitScript((seed) => {
+        localStorage.setItem('taeklink:adventure:cache:v2:tenant-1:person-1', JSON.stringify(seed.v7Progress));
+        localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen: seed.screen }));
+        // Exercise the browser fallback even on a platform with orientation lock.
+        Object.defineProperty(screen.orientation, 'lock', { value: undefined });
+      }, buildSeededV7Progress({ scene: 'BOSS_GATE', maxHp: 500 }));
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.goto('/game');
+      await page.getByTestId('enter-boss-arena-btn').click();
+      const arena = page.getByTestId('boss-arena-screen');
+      await expect(arena).toHaveAttribute('data-rotated', 'true');
+      await assertNoHorizontalOverflow(page, vp.name + ' rotated boss');
+      await page.screenshot({ path: testInfo.outputPath('boss-rotated.png') });
+
+      const joystick = page.getByTestId('boss-joystick');
+      const box = (await joystick.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 28);
+      await expect(joystick.locator('div')).not.toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+      await page.mouse.up();
+
+      await page.setViewportSize({ width: vp.height, height: vp.width });
+      await expect(arena).toHaveAttribute('data-rotated', 'false');
+      const attack = (await page.getByTestId('boss-basic-attack-btn').boundingBox())!;
+      await page.mouse.move(attack.x + attack.width / 2, attack.y + attack.height / 2);
+      await page.mouse.down();
+      await expect(arena.getByText(/P1 · (?!540\/540)\d+\/540/)).toBeVisible();
+      await page.mouse.up();
+      await page.getByTestId('boss-pause-btn').click();
+      await expect(page.getByTestId('pause-overlay')).toBeVisible();
+      await assertNoHorizontalOverflow(page, vp.name + ' boss pause dialog');
+      await page.screenshot({ path: testInfo.outputPath('boss-pause.png') });
+      await page.getByTestId('pause-resume').click();
+      await expect(page.getByTestId('pause-overlay')).toBeHidden();
+      await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+      await assertNoHorizontalOverflow(page, vp.name + ' landscape with larger text');
+      await page.screenshot({ path: testInfo.outputPath('boss-landscape.png') });
+
+      await page.getByTestId('boss-skill-2-btn').click();
+      await page.evaluate(async () => {
+        // Open a real boss loot offer without having to win the preceding phases.
+        const path = '/src/features/game/state/useGameStore.ts';
+        const { useGameStore } = await import(/* @vite-ignore */ path);
+        await useGameStore.getState().adventureTriggerBossLoot(360);
+      });
+      await expect(page.getByTestId('upgrade-modal')).toBeVisible();
+      await page.setViewportSize(vp);
+      await assertNoHorizontalOverflow(page, vp.name + ' boss upgrade with larger text');
+      await page.screenshot({ path: testInfo.outputPath('boss-upgrade.png') });
+      await page.evaluate(async () => {
+        const path = '/src/features/game/state/useGameStore.ts';
+        const { useGameStore } = await import(/* @vite-ignore */ path);
+        useGameStore.getState().navigate('_COLLECTION');
+      });
+      await page.getByTestId('tab-techniques').click();
+      await expect(page.locator('[data-testid^="buy-tech-"]').first()).toBeVisible();
+      await assertNoHorizontalOverflow(page, vp.name + ' collection with unowned techniques');
+      await page.screenshot({ path: testInfo.outputPath('collection.png') });
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const vp of VIEWPORTS) {
     test(`fires inner energy while moving at ${vp.name}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await seedDemoAuth(page);
@@ -212,6 +280,9 @@ test.describe('TaekLink Game V7 E2E', () => {
           return result;
         };
       });
+      const attack = (await page.getByTestId('boss-basic-attack-btn').boundingBox())!;
+      await page.mouse.move(attack.x + attack.width / 2, attack.y + attack.height / 2);
+      await page.mouse.down();
       await page.keyboard.down('ArrowUp');
       const waitForMovement = (seconds:number) => page.waitForFunction(t =>
         (window as Window & {rangedAttackMetrics:{movingTime:number}}).rangedAttackMetrics.movingTime>=t, seconds);
@@ -223,6 +294,7 @@ test.describe('TaekLink Game V7 E2E', () => {
         await waitForMovement(target += 0.40);
         await page.keyboard.up(key);
       }
+      await page.mouse.up();
       const metrics = await page.evaluate(() => (window as unknown as {
         rangedAttackMetrics: { movingShots: number; movingDamage: number; movedFrames: number }
       }).rangedAttackMetrics);

@@ -77,13 +77,22 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
       onTouchStart={unlockAudio}
       onClick={unlockAudio}
     >
-      {/* Portrait-first mobile game shell (320-430px centered on desktop/landscape) */}
+      {/* Portrait-first mobile game shell; Boss Arena expands to full-screen Landscape */}
       <div
-        className="game-shell relative flex w-full max-w-[430px] flex-col overflow-hidden bg-slate-950 shadow-2xl sm:border-x sm:border-slate-800"
+        className={`game-shell relative flex w-full flex-col overflow-hidden bg-slate-950 ${
+          screen === '_BOSS_ARENA'
+            ? 'max-w-none'
+            : 'max-w-[430px] shadow-2xl sm:border-x sm:border-slate-800'
+        }`}
         style={{
           height: 'var(--game-vh, 100dvh)',
-          paddingTop: 'max(12px, env(safe-area-inset-top, 0px))',
-          paddingBottom: showDock ? undefined : 'env(safe-area-inset-bottom, 0px)',
+          paddingTop: screen === '_BOSS_ARENA' ? '0px' : 'max(12px, env(safe-area-inset-top, 0px))',
+          paddingBottom:
+            screen === '_BOSS_ARENA'
+              ? '0px'
+              : showDock
+                ? undefined
+                : 'env(safe-area-inset-bottom, 0px)',
         }}
       >
         {/* Layer 1 & 2: Full-bleed Scene Background + Readability Overlay (non-battle) */}

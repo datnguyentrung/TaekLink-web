@@ -1,4 +1,4 @@
-import type { BossId, TechniqueId } from '../contracts/adventure.types.ts';
+import type { BossId } from '../contracts/adventure.types.ts';
 import {
   HYBRID_COMBAT_CONFIG,
   resolveTechniqueStats,
@@ -21,7 +21,6 @@ import {
   ARENA_BOUNDS,
   ARENA_HEIGHT,
   ARENA_WIDTH,
-  qualityAt,
   type BossSimulation,
 } from './BossSimulation.ts';
 
@@ -52,6 +51,12 @@ export const BOSS_FLOOR_URLS: Record<BossId, string> = {
   thach_vuong: '/backgrounds/ch03/BG_CH03_FLAME_TOWER.png',
 };
 
+export const BOSS_SCENERY_URLS: Record<BossId, string> = {
+  vo_su_ho_phap: '/backgrounds/ch01/BG_CH01_FAR.png',
+  ho_ve_truc_lam: '/backgrounds/ch02/BG_CH02_FAR.png',
+  thach_vuong: '/backgrounds/ch03/BG_CH03_FAR.png',
+};
+
 export const BOSS_PROP_URLS: Record<BossId, string> = {
   vo_su_ho_phap: '/game/adventure/props/prop-rock-dojo.png',
   ho_ve_truc_lam: '/game/adventure/props/prop-bamboo-cluster.png',
@@ -69,7 +74,7 @@ export interface JoystickVisualState {
 }
 
 export interface BossRenderOptions {
-  joystick: JoystickVisualState | null;
+  movement: { moveX: number; moveY: number };
   showRangeNumbers?: boolean;
   practiceIndex?: number;
   practiceTotal?: number;
@@ -79,7 +84,10 @@ export interface BossRenderOptions {
 const clamp = (v: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, v));
 
-const PLAYER_DRAW_HEIGHT = 52;
+const PLAYER_DRAW_HEIGHT = 76;
+// Reserve headroom for the tallest pose at the back edge of the arena.
+export const ARENA_VIEW_TOP = 34;
+export const ARENA_VIEW_SCALE_Y = (ARENA_HEIGHT - ARENA_VIEW_TOP) / ARENA_HEIGHT;
 
 /**
  * Canvas 2D renderer for Boss Arena V2.1.
@@ -115,6 +123,9 @@ export class BossRenderer {
       void loadCachedImage(url);
     }
     for (const url of Object.values(BOSS_FLOOR_URLS)) {
+      void loadCachedImage(url);
+    }
+    for (const url of Object.values(BOSS_SCENERY_URLS)) {
       void loadCachedImage(url);
     }
     for (const url of Object.values(BOSS_PROP_URLS)) {
@@ -162,80 +173,53 @@ export class BossRenderer {
     this.ensureBossFramesPreloaded(sim.boss.id);
 
     const g = this.ctx;
-    g.fillStyle = '#162b38';
+    // Repaint the opaque scenery under the transparent foreground each frame.
+    const sky = g.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+    sky.addColorStop(0, sim.bossConfig.themeColor);
+    sky.addColorStop(1, '#53614b');
+    g.fillStyle = sky;
     g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-    // Arena floor with chapter-specific cached texture + atmospheric vignette
-    g.save();
-    g.beginPath();
-    g.rect(
-      ARENA_BOUNDS.floorX,
-      ARENA_BOUNDS.floorY,
-      ARENA_BOUNDS.floorW,
-      ARENA_BOUNDS.floorH
-    );
-    g.clip();
+    const scenery = getCachedImageSync(BOSS_SCENERY_URLS[sim.boss.id]);
+    if (scenery?.naturalWidth && scenery.naturalHeight) {
+      const scale = Math.max(ARENA_WIDTH / scenery.naturalWidth, ARENA_HEIGHT / scenery.naturalHeight);
+      const width = scenery.naturalWidth * scale;
+      g.drawImage(scenery, (ARENA_WIDTH - width) / 2, 0, width, scenery.naturalHeight * scale);
+    }
 
     const floorImg = getCachedImageSync(BOSS_FLOOR_URLS[sim.boss.id]);
     if (floorImg && floorImg.naturalWidth > 0 && floorImg.naturalHeight > 0) {
       const scale = Math.max(
-        ARENA_BOUNDS.floorW / floorImg.naturalWidth,
-        ARENA_BOUNDS.floorH / floorImg.naturalHeight
+        ARENA_WIDTH / floorImg.naturalWidth,
+        ARENA_HEIGHT / floorImg.naturalHeight
       );
       const dw = floorImg.naturalWidth * scale;
       const dh = floorImg.naturalHeight * scale;
-      const dx = ARENA_BOUNDS.floorX + (ARENA_BOUNDS.floorW - dw) / 2;
-      const dy = ARENA_BOUNDS.floorY + (ARENA_BOUNDS.floorH - dh) / 2;
+      const dx = (ARENA_WIDTH - dw) / 2;
+      const dy = Math.max(ARENA_HEIGHT - dh, (ARENA_HEIGHT - dh) / 2 - 52);
       g.drawImage(floorImg, dx, dy, dw, dh);
-      g.fillStyle = '#11222ca6';
-      g.fillRect(
-        ARENA_BOUNDS.floorX,
-        ARENA_BOUNDS.floorY,
-        ARENA_BOUNDS.floorW,
-        ARENA_BOUNDS.floorH
-      );
-    } else {
-      g.fillStyle = '#354f54';
-      g.fillRect(
-        ARENA_BOUNDS.floorX,
-        ARENA_BOUNDS.floorY,
-        ARENA_BOUNDS.floorW,
-        ARENA_BOUNDS.floorH
-      );
     }
 
-    // Atmospheric vignette (debug tile grid removed)
-    const vig = g.createRadialGradient(180, 303, 90, 180, 303, 250);
-    vig.addColorStop(0, '#00000000');
-    vig.addColorStop(1, '#08131b88');
+    // Soft edge vignette
+    const vig = g.createRadialGradient(
+      ARENA_WIDTH / 2,
+      ARENA_HEIGHT / 2,
+      ARENA_HEIGHT * 0.28,
+      ARENA_WIDTH / 2,
+      ARENA_HEIGHT / 2,
+      ARENA_WIDTH * 0.62
+    );
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(6,14,20,0.24)');
     g.fillStyle = vig;
-    g.fillRect(
-      ARENA_BOUNDS.floorX,
-      ARENA_BOUNDS.floorY,
-      ARENA_BOUNDS.floorW,
-      ARENA_BOUNDS.floorH
-    );
-    g.restore();
+    g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
-    // Dojo arena border
-    g.strokeStyle = '#9aa893';
-    g.lineWidth = 3;
-    g.strokeRect(
-      ARENA_BOUNDS.floorX,
-      ARENA_BOUNDS.floorY,
-      ARENA_BOUNDS.floorW,
-      ARENA_BOUNDS.floorH
-    );
-
+    // Layer 2–4: World entities, telegraphs, projectiles, VFX (full viewport, no debug border)
     g.save();
-    g.beginPath();
-    g.rect(14, 99, 332, 408);
-    g.clip();
-
+    g.translate(0, ARENA_VIEW_TOP);
+    g.scale(1, ARENA_VIEW_SCALE_Y);
+    this.drawMovementGuide(sim, opts.movement);
     this.drawTelegraph(sim);
-    if (sim.mode === 'combat' || sim.mode === 'practice' || sim.mode === 'paused') {
-      this.drawBands(sim);
-    }
+    this.drawAimPreview(sim);
 
     // Y-depth sorted world entities (obstacles, loot seals, boss, player)
     const depthQueue: Array<{ y: number; draw: () => void }> = [];
@@ -267,9 +251,49 @@ export class BossRenderer {
     this.drawProjectiles(sim);
     this.drawFx(sim);
 
-    g.restore();
-
     this.drawHud(sim, opts);
+    g.restore();
+  }
+
+  private drawMovementGuide(sim: BossSimulation, movement: BossRenderOptions['movement']): void {
+    const g = this.ctx;
+    const { minPlayerX, maxPlayerX, minPlayerY, maxPlayerY } = ARENA_BOUNDS;
+    const { x, y, r } = sim.player;
+    const strength = Math.hypot(movement.moveX, movement.moveY);
+    if (sim.mode !== 'combat' && sim.mode !== 'practice') return;
+
+    g.save();
+    g.strokeStyle = 'rgba(255, 243, 190, 0.52)';
+    g.setLineDash([5, 6]);
+    g.strokeRect(minPlayerX, minPlayerY, maxPlayerX - minPlayerX, maxPlayerY - minPlayerY);
+    g.setLineDash([]);
+
+    g.lineWidth = 2;
+    g.strokeStyle = '#a6ffde';
+    g.fillStyle = 'rgba(16, 77, 66, 0.35)';
+    g.beginPath();
+    g.ellipse(x, y + 5, r + 5, 9, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+
+    if (strength > 0.12) {
+      const distance = 24 + 32 * Math.min(1, strength);
+      const tx = clamp(x + movement.moveX / strength * distance, minPlayerX, maxPlayerX);
+      const ty = clamp(y + movement.moveY / strength * distance, minPlayerY, maxPlayerY);
+      if (Math.hypot(tx - x, ty - y) > 18) {
+        g.setLineDash([3, 4]);
+        g.beginPath();
+        g.moveTo(x, y + 5);
+        g.lineTo(tx, ty + 5);
+        g.stroke();
+        g.setLineDash([]);
+        g.beginPath();
+        g.ellipse(tx, ty + 5, 7, 4, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    }
+    g.restore();
   }
 
   private drawTelegraph(sim: BossSimulation): void {
@@ -496,7 +520,7 @@ export class BossRenderer {
     const folder = BOSS_ASSET_FOLDERS[b.id];
     const actionUrl = `${folder}/actions/${pose.action}(${pose.frameNumber}).png`;
     const refUrl = `${folder}/actions/idle(1).png`;
-    const targetH = b.r * 2.65;
+    const targetH = b.r * 3.25;
 
     g.save();
     g.globalAlpha = pose.transform.alpha;
@@ -673,7 +697,7 @@ export class BossRenderer {
         telegraphActive: sim.telegraph !== null,
         finishing: sim.finishing,
         isMoving: Boolean(opts.isMoving),
-        joystickDx: opts.joystick?.dx,
+        joystickDx: opts.movement.moveX,
       },
       dtSec,
       reduced
@@ -713,7 +737,7 @@ export class BossRenderer {
 
     if (!drewSheetFrame) {
       if (mascotImg && mascotImg.naturalWidth > 0) {
-        const h = p.anim > 0 ? 55 : 51;
+        const h = PLAYER_DRAW_HEIGHT;
         const w = (h * mascotImg.naturalWidth) / mascotImg.naturalHeight;
         g.drawImage(mascotImg, -w / 2, -h, w, h);
       } else {
@@ -807,79 +831,87 @@ export class BossRenderer {
       }
     }
 
-    // Timing ring around TBot while charging
-    if (sim.charge.held && sim.charge.ready) {
-      const p = sim.player;
-      const r = 26;
-      const startAngle = -Math.PI / 2;
-      const scale = HYBRID_COMBAT_CONFIG.timing.ringScaleSec;
-      const TAU = Math.PI * 2;
-      g.save();
-      g.lineCap = 'round';
-      g.strokeStyle = '#17231edc';
-      g.lineWidth = 7;
-      g.beginPath();
-      g.arc(p.x, p.y, r, 0, TAU);
-      g.stroke();
-      g.strokeStyle = '#b3c9b36b';
-      g.lineWidth = 4;
-      g.stroke();
-      g.strokeStyle = '#62b88b';
-      g.lineWidth = 5;
-      g.beginPath();
-      g.arc(p.x, p.y, r, startAngle + (0.6 / scale) * TAU, startAngle + (1.0 / scale) * TAU);
-      g.stroke();
-      g.strokeStyle = '#ffe18c';
-      g.lineWidth = 6;
-      g.beginPath();
-      g.arc(p.x, p.y, r, startAngle + (0.74 / scale) * TAU, startAngle + (0.88 / scale) * TAU);
-      g.stroke();
-      const curAngle = startAngle + clamp(sim.charge.elapsed / scale, 0, 1) * TAU;
-      g.strokeStyle = '#e1f4e6';
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.arc(p.x, p.y, r - 5, startAngle, curAngle);
-      g.stroke();
-      this.circle(p.x + r * Math.cos(curAngle), p.y + r * Math.sin(curAngle), 4.5, '#fff4c9');
+    // V8: Timing ring removed. Casting preview is rendered in drawAimPreview().
+  }
 
-      const q = qualityAt(sim.charge.elapsed);
-      if (q !== 'normal') {
-        this.txt(q === 'perfect' ? 'THẢ!' : 'GOOD', p.x, p.y + 42, 12, HYBRID_COMBAT_CONFIG.quality[q].color);
-      } else if (sim.charge.elapsed > 1.0) {
-        this.txt('QUÁ LỰC', p.x, p.y + 42, 10, '#fb9a81');
-      }
-      g.restore();
+  private drawAimPreview(sim: BossSimulation): void {
+    const preview = sim.aimPreview;
+    if (!preview) return;
+    const g = this.ctx;
+    const p = sim.player;
+    const stroke = preview.cancelled
+      ? 'rgba(248, 113, 113, 0.85)'
+      : preview.valid
+        ? 'rgba(251, 191, 36, 0.92)'
+        : 'rgba(248, 113, 113, 0.78)';
+    const fill = preview.cancelled
+      ? 'rgba(248, 113, 113, 0.16)'
+      : preview.valid
+        ? 'rgba(251, 191, 36, 0.20)'
+        : 'rgba(248, 113, 113, 0.14)';
+
+    g.save();
+    if (preview.mode === 'DIRECTIONAL') {
+      const len = Math.min(preview.range, 260);
+      const ex = p.x + preview.dirX * len;
+      const ey = p.y + preview.dirY * len;
+      g.strokeStyle = stroke;
+      g.lineWidth = 3;
+      g.setLineDash([8, 6]);
+      g.beginPath();
+      g.moveTo(p.x, p.y);
+      g.lineTo(ex, ey);
+      g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = stroke;
+      g.beginPath();
+      g.arc(ex, ey, 5, 0, Math.PI * 2);
+      g.fill();
+    } else if (preview.mode === 'GROUND_TARGET') {
+      // Subtle cast range ring around player while aiming ground target
+      g.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      g.lineWidth = 1.5;
+      g.setLineDash([5, 5]);
+      g.beginPath();
+      g.arc(p.x, p.y, preview.range, 0, Math.PI * 2);
+      g.stroke();
+
+      // Target AoE circle (matches exact impact areaRadius)
+      g.setLineDash([6, 4]);
+      g.fillStyle = fill;
+      g.strokeStyle = stroke;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.arc(preview.targetX, preview.targetY, preview.areaRadius, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.setLineDash([]);
+
+      // Center crosshair
+      g.strokeStyle = stroke;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(preview.targetX - 10, preview.targetY);
+      g.lineTo(preview.targetX + 10, preview.targetY);
+      g.moveTo(preview.targetX, preview.targetY - 10);
+      g.lineTo(preview.targetX, preview.targetY + 10);
+      g.stroke();
     }
+    g.restore();
   }
 
   private drawHud(sim: BossSimulation, opts: BossRenderOptions): void {
-    const g = this.ctx;
-    const activeId = sim.player.activeTechniqueId;
-    const spec = TECHNIQUE_CATALOG[activeId] ?? TECHNIQUE_CATALOG.tolo;
-    const resolved = resolveTechniqueStats(
-      activeId,
-      sim.build,
-      sim.combatStats.damageMult,
-      sim.combatStats.cadenceMult
-    );
-    const d = Math.round(sim.centerDist());
-    const inRange = d <= resolved.range;
-    const showRange = opts.showRangeNumbers ?? true;
-    const rangePrefix = showRange ? `Cự ly ${d}/${resolved.range}  •  ` : '';
-    this.txt(
-      `${rangePrefix}${spec.name}`,
-      180,
-      79,
-      11,
-      inRange ? '#b8efd8' : '#ffba9d'
-    );
-
     if (sim.boss.brokenTimer > 0) {
       this.txt(`PHÁ THẾ ${sim.boss.brokenTimer.toFixed(1)}s`, sim.boss.x, sim.boss.y - 44, 12, '#ffe0a0');
     }
 
     if (sim.practice && sim.guideTarget) {
+      const g = this.ctx;
       const pSpec = TECHNIQUE_CATALOG[sim.guideTarget];
+      const { range } = resolveTechniqueStats(
+        sim.guideTarget, sim.build, sim.combatStats.damageMult, sim.combatStats.cadenceMult
+      );
+      const inRange = sim.centerDist() <= range;
       const idx = (opts.practiceIndex ?? 0) + 1;
       const total = opts.practiceTotal ?? 1;
       this.txt(
@@ -898,18 +930,6 @@ export class BossRenderer {
             ? 'Giữ nút Kỹ thuật -> căn vòng vàng -> THẢ!'
             : 'Tiến lại gần Boss trong tầm đánh';
       this.txt(msg, 180, 488, 12, inRange ? '#c1f6bc' : '#ffe2a5');
-    }
-
-    if (opts.joystick) {
-      const j = opts.joystick;
-      this.circle(j.x, j.y, 40, '#dceee548', '#e4f3ef55');
-      this.circle(
-        j.x + j.dx * 35,
-        j.y + j.dy * 35,
-        16,
-        '#dbece555',
-        '#e8f7f078'
-      );
     }
 
     if (sim.noticeTime > 0 && sim.notice) {

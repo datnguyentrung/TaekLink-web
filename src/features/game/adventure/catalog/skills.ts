@@ -53,7 +53,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Kẹp Tolo',
     kind: 'melee',
     effectKind: 'bolt',
+    castMode: 'AUTO_TARGET',
     isStarter: true,
+    availability: 'STARTER',
+    purchasePrice: 0,
+    purchaseCurrency: 'GOLD',
     range: 175,
     damage: 25,
     rate: 0.75,
@@ -79,7 +83,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Bande',
     kind: 'ranged',
     effectKind: 'boomerang_arc',
-    isStarter: false,
+    castMode: 'AUTO_TARGET',
+    isStarter: true,
+    availability: 'STARTER',
+    purchasePrice: 0,
+    purchaseCurrency: 'GOLD',
     range: 285,
     damage: 18,
     rate: 0.8,
@@ -105,7 +113,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Yop Chagi',
     kind: 'ranged',
     effectKind: 'bolt_break',
+    castMode: 'DIRECTIONAL',
     isStarter: false,
+    availability: 'SHOP',
+    purchasePrice: 300,
+    purchaseCurrency: 'GOLD',
     range: 390,
     damage: 20,
     rate: 0.65,
@@ -131,7 +143,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Lướt Tolo',
     kind: 'ranged',
     effectKind: 'bolt',
+    castMode: 'AUTO_TARGET',
     isStarter: false,
+    availability: 'SHOP',
+    purchasePrice: 400,
+    purchaseCurrency: 'GOLD',
     range: 390,
     damage: 15,
     rate: 1.0,
@@ -157,7 +173,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Lướt chẻ',
     kind: 'ranged',
     effectKind: 'meteor',
+    castMode: 'GROUND_TARGET',
     isStarter: false,
+    availability: 'SHOP',
+    purchasePrice: 500,
+    purchaseCurrency: 'GOLD',
     range: 390,
     damage: 20,
     rate: 0.8,
@@ -183,7 +203,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Móc gót',
     kind: 'ranged',
     effectKind: 'ricochet',
+    castMode: 'DIRECTIONAL',
     isStarter: false,
+    availability: 'SHOP',
+    purchasePrice: 40,
+    purchaseCurrency: 'DIAMOND',
     range: 310,
     damage: 12,
     rate: 1.0,
@@ -209,7 +233,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Móc gót xoay',
     kind: 'ranged',
     effectKind: 'return',
+    castMode: 'DIRECTIONAL',
     isStarter: false,
+    availability: 'SHOP',
+    purchasePrice: 60,
+    purchaseCurrency: 'DIAMOND',
     range: 390,
     damage: 15,
     rate: 0.7,
@@ -235,7 +263,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Đá chẻ',
     kind: 'ranged',
     effectKind: 'bomb',
+    castMode: 'GROUND_TARGET',
     isStarter: false,
+    availability: 'SHOP',
+    purchasePrice: 600,
+    purchaseCurrency: 'GOLD',
     range: 285,
     damage: 25,
     rate: 0.65,
@@ -261,7 +293,11 @@ export const TECHNIQUE_CATALOG: Record<TechniqueId, TechniqueSpec> = {
     shortName: 'Liên hoàn',
     kind: 'ranged',
     effectKind: 'lightning',
+    castMode: 'AUTO_TARGET',
     isStarter: false,
+    availability: 'EVENT',
+    purchasePrice: 0,
+    purchaseCurrency: 'DIAMOND',
     range: 310,
     damage: 14,
     rate: 1.0,
@@ -758,16 +794,12 @@ export function generateUpgradeOffer(params: GenerateOfferParams): UpgradeOffer 
     seed,
     build,
     loadout,
-    prioritizeTechniques = source === 'climb_seal' && (params.sealIndex ?? 0) < 2,
   } = params;
 
   const rng = createSeededRng(seed);
 
-  const unownedTechniques = seededShuffle(
-    SPECIAL_TECHNIQUE_IDS.filter((id) => !build.techniques.includes(id)),
-    rng
-  ).map(toTechniqueOption);
-
+  // V8 Rule: Gameplay pickups (Climbing & Boss Arena) ONLY drop Skill Cards (Enhancements/Buffs).
+  // Technique Cards are long-term assets owned/purchased in Collection/Shop and NEVER dropped in runs.
   const eligibleEnhancements = seededShuffle(
     ENHANCEMENT_IDS.filter((id) => isEnhancementEligible(id, build, loadout)),
     rng
@@ -782,13 +814,7 @@ export function generateUpgradeOffer(params: GenerateOfferParams): UpgradeOffer 
     selected.push(opt);
   };
 
-  if (prioritizeTechniques) {
-    for (const opt of unownedTechniques) pushUnique(opt);
-    for (const opt of eligibleEnhancements) pushUnique(opt);
-  } else {
-    const mixedPool = seededShuffle([...unownedTechniques, ...eligibleEnhancements], rng);
-    for (const opt of mixedPool) pushUnique(opt);
-  }
+  for (const opt of eligibleEnhancements) pushUnique(opt);
 
   return {
     offerId,
@@ -798,6 +824,20 @@ export function generateUpgradeOffer(params: GenerateOfferParams): UpgradeOffer 
     options: selected,
     selectedId: null,
   };
+}
+
+export function rollInstantSkillBuff(
+  seed: number,
+  build: RunBuild,
+  loadout?: readonly TechniqueId[]
+): UpgradeOption | null {
+  const rng = createSeededRng(seed);
+  const eligible = seededShuffle(
+    ENHANCEMENT_IDS.filter((id) => isEnhancementEligible(id, build, loadout)),
+    rng
+  );
+  if (eligible.length === 0) return null;
+  return toEnhancementOption(eligible[0], build, loadout);
 }
 
 export function applyUpgradeChoice(

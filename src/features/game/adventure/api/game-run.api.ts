@@ -225,10 +225,12 @@ export interface ProgressResponse {
   tenantId: string;
   catalogVersion: string;
   coins: number;
+  diamonds?: number;
   exp: number;
   level: number;
   unlockedChapterIds: ChapterDefinition['id'][];
   completedChapterIds: ChapterDefinition['id'][];
+  ownedTechniqueIds?: TechniqueId[];
   ownedUltimateIds: string[];
   equippedUltimateId: string;
   ownedSkinIds: string[];
@@ -248,6 +250,7 @@ export type RunResponse = RunDto;
 export interface StartRunRequest {
   chapterId: ChapterDefinition['id'];
   catalogVersion?: string;
+  loadout?: TechniqueId[];
 }
 
 export interface RunEventDto {
@@ -432,6 +435,7 @@ export interface GameApiClient {
   equipUltimate(req: EquipUltimateRequest): Promise<ProgressResponse>;
   equipSkin(req: EquipSkinRequest): Promise<ProgressResponse>;
   unlockSkin(skinId: string): Promise<ProgressResponse>;
+  purchaseTechnique(techniqueId: TechniqueId, idempotencyKey?: string): Promise<ProgressResponse>;
   patchTutorialFlags(req: PatchTutorialFlagsRequest): Promise<ProgressResponse>;
   getLedger?(entryType?: 'WALLET_TX' | 'REWARD_CLAIM'): Promise<GameRewardLedgerEntryDto[]>;
 }
@@ -579,6 +583,17 @@ export const adventureGameApi: GameApiClient = {
     wrapRequest(() =>
       javaHttpClient
         .post<ProgressResponse>(`${_API_BASE}/shop/skins/${skinId}/unlock`, {}, { headers: adventureHeaders() })
+        .then((r) => r.data)
+    ),
+
+  purchaseTechnique: (techniqueId, idempotencyKey) =>
+    wrapRequest(() =>
+      javaHttpClient
+        .post<ProgressResponse>(
+          `${_API_BASE}/shop/techniques/${techniqueId}/purchase`,
+          { idempotencyKey: idempotencyKey ?? crypto.randomUUID() },
+          { headers: adventureHeaders() }
+        )
         .then((r) => r.data)
     ),
 

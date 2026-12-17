@@ -16,25 +16,39 @@ import {
   TECHNIQUE_CATALOG,
   type CastQuality,
 } from '../catalog/skills.ts';
-import { computeUltimateDamage, getUltimateSpec } from '../catalog/ultimates.ts';
+import { computeUltimateDamage, DEFAULT_ULTIMATE_ID, getUltimateSpec } from '../catalog/ultimates.ts';
 
-export const ARENA_WIDTH = 360;
-export const ARENA_HEIGHT = 570;
+export const ARENA_WIDTH = 720;
+export const ARENA_HEIGHT = 400;
 
 export const ARENA_BOUNDS = {
-  floorX: 13,
-  floorY: 98,
-  floorW: 334,
-  floorH: 410,
-  minPlayerX: 29,
-  maxPlayerX: 331,
-  minPlayerY: 112,
-  maxPlayerY: 495,
-  projMinX: 15,
-  projMaxX: 345,
-  projMinY: 100,
-  projMaxY: 505,
+  floorX: 28,
+  floorY: 36,
+  floorW: 664,
+  floorH: 328,
+  minPlayerX: 46,
+  maxPlayerX: 674,
+  minPlayerY: 54,
+  maxPlayerY: 348,
+  projMinX: 30,
+  projMaxX: 690,
+  projMinY: 38,
+  projMaxY: 362,
 } as const;
+
+export interface AimPreviewState {
+  slot: 1 | 2;
+  techId: TechniqueId;
+  mode: 'AUTO_TARGET' | 'DIRECTIONAL' | 'GROUND_TARGET';
+  dirX: number;
+  dirY: number;
+  targetX: number;
+  targetY: number;
+  range: number;
+  areaRadius: number;
+  valid: boolean;
+  cancelled: boolean;
+}
 
 export type BossArenaMode =
   | 'combat'
@@ -356,7 +370,7 @@ export class BossSimulation {
   constructor(options: BossSimulationOptions) {
     this.bossConfig = options.boss;
     this.rocks = options.boss.rocks ?? [];
-    this.ultimateSpec = getUltimateSpec(options.ultimateId);
+    this.ultimateSpec = getUltimateSpec(options.ultimateId ?? DEFAULT_ULTIMATE_ID);
     this.rng = createSeededRng(options.seed ?? 1);
     this.claimedThresholds = new Set(options.claimedLootThresholds ?? []);
     this.finisherDurationSec = options.finisherDurationSec ?? 0.85;
@@ -376,8 +390,8 @@ export class BossSimulation {
     const baseSpeed = 165 * (this.combatStats.speedMult || 1);
 
     this.player = {
-      x: 180,
-      y: 410,
+      x: 200,
+      y: 210,
       r: 16,
       hp: Math.min(maxHp, options.build.hp || maxHp),
       maxHp,
@@ -400,8 +414,8 @@ export class BossSimulation {
     this.boss = {
       id: options.boss.id,
       name: options.boss.name,
-      x: options.boss.spawnX,
-      y: options.boss.spawnY,
+      x: Math.max(ARENA_BOUNDS.minPlayerX + 180, Math.min(ARENA_BOUNDS.maxPlayerX - 80, 520)),
+      y: 200,
       r: options.boss.radius,
       hp: options.boss.maxHp,
       maxHp: options.boss.maxHp,
@@ -528,6 +542,152 @@ export class BossSimulation {
     this.telegraph = null;
     this.cancelCharge();
     this.say('Chiến đấu!', '#f5c978', 1.2);
+  }
+
+  aimPreview: AimPreviewState | null = null;
+
+  setAimPreview(preview: AimPreviewState | null): void {
+    this.aimPreview = preview;
+  }
+
+  clearAimPreview(): void {
+    this.aimPreview = null;
+  }
+
+  castTechnique(
+    techId: TechniqueId,
+    aim?: { dirX?: number; dirY?: number; targetX?: number; targetY?: number }
+  ): {
+    castId: number;
+    techniqueId: TechniqueId;
+    damage: number;
+  } | null {
+    if ((this.mode !== 'combat' && this.mode !== 'practice') || this.finishing) return null;
+    if (!this.player.loadout.includes(techId)) return null;
+
+    const currentCd = this.player.cooldowns[techId] ?? 0;
+    if (currentCd > 0) {
+      this.say('Đang hồi chiêu', '#c4d2c9', 0.45);
+      return null;
+    }
+
+    const spec = TECHNIQUE_CATALOG[techId] ?? TECHNIQUE_CATALOG.tolo;
+    const resolved = resolveTechniqueStats(
+      techId,
+      this.build,
+      this.combatStats.damageMult,
+      this.combatStats.cadenceMult
+    );
+
+    const dToBoss = dist(this.player, this.boss);
+    let baseAngle = Math.atan2(this.boss.y - this.player.y, this.boss.x - this.player.x);
+    let targetX = this.boss.x;
+    let targetY = this.boss.y;
+
+    if (spec.castMode === 'AUTO_TARGET') {
+      if (dToBoss > resolved.range) {
+        this.combatStatsCounters.miss++;
+        this.say('Ngoài tầm kỹ thuật', '#f49b83', 0.8);
+        return null;
+      }
+    } else if (spec.castMode === 'DIRECTIONAL') {
+      const dx = aim?.dirX ?? Math.cos(baseAngle);
+      const dy = aim?.dirY ?? Math.sin(baseAngle);
+      if (Math.hypot(dx, dy) > 0.05) {
+        baseAngle = Math.atan2(dy, dx);
+      }
+      targetX = this.player.x + Math.cos(baseAngle) * resolved.range;
+      targetY = this.player.y + Math.sin(baseAngle) * resolved.range;
+    } else if (spec.castMode === 'GROUND_TARGET') {
+      const rawX = aim?.targetX ?? this.boss.x;
+      const rawY = aim?.targetY ?? this.boss.y;
+      const clampedX = clamp(rawX, ARENA_BOUNDS.minPlayerX, ARENA_BOUNDS.maxPlayerX);
+      const clampedY = clamp(rawY, ARENA_BOUNDS.minPlayerY, ARENA_BOUNDS.maxPlayerY);
+      const dTarget = Math.hypot(clampedX - this.player.x, clampedY - this.player.y);
+      if (dTarget > resolved.range + 4) {
+        this.combatStatsCounters.miss++;
+        this.say('Ngoài tầm thi triển', '#f49b83', 0.8);
+        return null;
+      }
+      targetX = clampedX;
+      targetY = clampedY;
+      baseAngle = Math.atan2(targetY - this.player.y, targetX - this.player.x);
+    }
+
+    let isCrit = false;
+    let critMult = 1.0;
+    if (resolved.critChance > 0 && this.rng() < resolved.critChance) {
+      isCrit = true;
+      critMult = resolved.critDamageMult;
+    }
+
+    const totalCastDamage = resolved.damagePerCast * critMult;
+    const totalCastBreak =
+      14 * (spec.effectKind === 'bolt_break' ? resolved.knockbackBreakMult : 1.0);
+    const castId = ++this.hybridCastSeq;
+
+    // Independent cooldown per technique (never shared with other skills or basic shot)
+    const minCd = Math.max(0.25, resolved.cooldownSec);
+    this.player.cooldowns[techId] = minCd;
+    this.player.activeTechniqueId = techId;
+    this.player.lastSkill = techId;
+    this.combatStatsCounters.normal++;
+
+    const count = resolved.effectCount;
+    const perEffectDmg = totalCastDamage / count;
+    const perEffectBreak = totalCastBreak / count;
+    const staggerBase = spec.effectKind === 'bolt' && spec.delaySec > 0 ? resolved.delaySec : 0.08;
+
+    for (let i = 0; i < count; i++) {
+      if (this.shots.length >= HYBRID_COMBAT_CONFIG.caps.activeEffectsMax) break;
+      const spreadAngle = count > 1 ? (i - (count - 1) / 2) * 0.08 : 0;
+      const angle = baseAngle + spreadAngle;
+      const delay =
+        spec.effectKind === 'meteor' || spec.effectKind === 'bomb'
+          ? resolved.delaySec + i * 0.06
+          : i * staggerBase;
+      const radius =
+        spec.effectKind === 'meteor' || spec.effectKind === 'bomb'
+          ? resolved.aoeRadius
+          : resolved.size;
+
+      this.shots.push({
+        castId,
+        techniqueId: techId,
+        effectKind: spec.effectKind,
+        quality: 'normal',
+        isCounter: false,
+        isCrit,
+        basic: false,
+        delay,
+        age: 0,
+        x: spec.effectKind === 'meteor' || spec.effectKind === 'bomb' ? targetX : this.player.x,
+        y: spec.effectKind === 'meteor' || spec.effectKind === 'bomb' ? targetY : this.player.y,
+        tx: targetX,
+        ty: targetY,
+        angle,
+        speed: resolved.projectileSpeed,
+        r: radius,
+        range: resolved.range,
+        travel: 0,
+        damage: perEffectDmg,
+        breakAmount: perEffectBreak,
+        knockbackBreakMult: resolved.knockbackBreakMult,
+        bouncesLeft: resolved.bounces,
+        legIndex: 0,
+        hitLegs: new Set<number>(),
+        hitOut: false,
+        hitBack: false,
+        returning: false,
+        hitstopSec: 0.03,
+        color: spec.color,
+        done: false,
+      });
+    }
+
+    this.player.anim = 0.24;
+    this.aimPreview = null;
+    return { castId, techniqueId: techId, damage: totalCastDamage };
   }
 
   switchTechnique(techId: TechniqueId): boolean {
@@ -962,6 +1122,43 @@ export class BossSimulation {
     return true;
   }
 
+  fireBasicShot(): void {
+    if (this.mode !== 'combat' || this.charge.held || this.practice || this.nextBasicShot > 0) return;
+    if (dist(this.player, this.boss) > 400) return;
+    this.nextBasicShot = 0.85;
+    const angle = Math.atan2(this.boss.y - this.player.y, this.boss.x - this.player.x);
+    this.shots.push({
+      castId: 0,
+      techniqueId: 'tolo',
+      effectKind: 'bolt',
+      quality: 'normal',
+      isCounter: false,
+      isCrit: false,
+      basic: true,
+      delay: 0,
+      age: 0,
+      x: this.player.x,
+      y: this.player.y,
+      tx: this.boss.x,
+      ty: this.boss.y,
+      angle,
+      speed: 380,
+      r: 3,
+      range: 400,
+      travel: 0,
+      damage: 4,
+      breakAmount: 2,
+      knockbackBreakMult: 1,
+      bouncesLeft: 0,
+      legIndex: 0,
+      hitLegs: new Set(),
+      hitOut: false,
+      hitBack: false,
+      returning: false,
+      way: [],
+    });
+  }
+
   step(rawDt: number, input: BossInputVector): BossSimulationEvents {
     const dt = clamp(Number.isFinite(rawDt) ? rawDt : 0, 0, 0.05);
     const events: BossSimulationEvents = {
@@ -1013,6 +1210,12 @@ export class BossSimulation {
 
     this.player.invuln = Math.max(0, this.player.invuln - dt);
     this.player.globalCooldown = Math.max(0, this.player.globalCooldown - dt);
+    for (const key of Object.keys(this.player.cooldowns) as TechniqueId[]) {
+      const rem = this.player.cooldowns[key] ?? 0;
+      if (rem > 0) {
+        this.player.cooldowns[key] = Math.max(0, rem - dt);
+      }
+    }
     this.nextBasicShot = Math.max(0, this.nextBasicShot - dt);
 
     if (this.charge.held && this.charge.ready) {
@@ -1070,44 +1273,7 @@ export class BossSimulation {
       }
     }
 
-    // Optional Auto Basic (OFF by default, stops during charge, never triggers Perfect)
-    if (this.autoBasicEnabled && !this.charge.held && !this.practice && this.nextBasicShot <= 0) {
-      const d = dist(this.player, this.boss);
-      if (d <= 400) {
-        this.nextBasicShot = 0.85;
-        const angle = Math.atan2(this.boss.y - this.player.y, this.boss.x - this.player.x);
-        this.shots.push({
-          castId: 0,
-          techniqueId: 'tolo',
-          effectKind: 'bolt',
-          quality: 'normal',
-          isCounter: false,
-          isCrit: false,
-          basic: true,
-          delay: 0,
-          age: 0,
-          x: this.player.x,
-          y: this.player.y,
-          tx: this.boss.x,
-          ty: this.boss.y,
-          angle,
-          speed: 380,
-          r: 3,
-          range: 400,
-          travel: 0,
-          damage: 4,
-          breakAmount: 2,
-          knockbackBreakMult: 1,
-          bouncesLeft: 0,
-          legIndex: 0,
-          hitLegs: new Set(),
-          hitOut: false,
-          hitBack: false,
-          returning: false,
-          way: [],
-        });
-      }
-    }
+    if (this.autoBasicEnabled) this.fireBasicShot();
 
     // Boss AI
     if (!this.practice) {
@@ -1391,14 +1557,19 @@ export class BossSimulation {
 
     const skillStates: SkillHudEntry[] = this.player.loadout.map((id) => {
       const r = resolveTechniqueStats(id, this.build, this.combatStats.damageMult, this.combatStats.cadenceMult);
-      const cdRem = this.player.globalCooldown;
+      const spec = TECHNIQUE_CATALOG[id] ?? TECHNIQUE_CATALOG.tolo;
+      const cdRem = this.player.cooldowns[id] ?? 0;
       const status: SkillHudStatus =
-        cdRem > 0 ? 'COOLDOWN' : d > r.range ? 'TOO_FAR' : 'READY';
+        cdRem > 0
+          ? 'COOLDOWN'
+          : spec.castMode === 'AUTO_TARGET' && d > r.range
+            ? 'TOO_FAR'
+            : 'READY';
       return {
         id,
         status,
         cooldownRemaining: cdRem,
-        cooldownTotal: this.player.globalCooldownTotal || r.cooldownSec,
+        cooldownTotal: r.cooldownSec,
         active: id === activeTech,
         range: r.range,
       };
@@ -1436,7 +1607,7 @@ export class BossSimulation {
       chargeReady: this.charge.ready,
       chargeElapsed: this.charge.elapsed,
       chargeQuality: qualityAt(this.charge.elapsed),
-      cooldowns: { [activeTech]: this.player.globalCooldown },
+      cooldowns: { ...this.player.cooldowns },
       ultimateReady,
       ultimateStatus: ultimateReady ? 'READY' : 'CHARGING',
       ultimateReason: ultimateReady ? null : 'Tích đủ 100 KI để tung Tuyệt kỹ',

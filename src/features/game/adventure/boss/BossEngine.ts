@@ -12,6 +12,8 @@ import {
   type PerfSampler,
 } from '../runtime/lifecycle.ts';
 import {
+  ARENA_VIEW_SCALE_Y,
+  ARENA_VIEW_TOP,
   BossRenderer,
   type JoystickVisualState,
 } from './BossRenderer.ts';
@@ -75,8 +77,10 @@ export class BossEngine {
   private showRangeNumbers = true;
   private practiceIndex = 0;
   private practiceTotal = 1;
+  private autoBasicEnabled: boolean;
 
   constructor(options: BossEngineOptions) {
+    this.autoBasicEnabled = Boolean(options.autoBasicEnabled);
     this.canvas = options.canvas;
     this.canvas.width = ARENA_WIDTH;
     this.canvas.height = ARENA_HEIGHT;
@@ -157,6 +161,7 @@ export class BossEngine {
   }
 
   setAutoBasicEnabled(enabled: boolean): void {
+    this.autoBasicEnabled = enabled;
     this.sim.setAutoBasicEnabled(enabled);
   }
 
@@ -166,6 +171,44 @@ export class BossEngine {
     } else {
       this.joy = { id: -1, x: 0, y: 0, dx, dy };
     }
+  }
+
+  setBasicFireHeld(held: boolean): void {
+    this.sim.setAutoBasicEnabled(held || this.autoBasicEnabled);
+    if (held) {
+      gameAudio.unlockOnGesture();
+      this.sim.fireBasicShot();
+      this.emitHud();
+    }
+  }
+
+  castTechnique(
+    techId: TechniqueId,
+    aim?: { dirX?: number; dirY?: number; targetX?: number; targetY?: number }
+  ) {
+    gameAudio.unlockOnGesture();
+    const res = this.sim.castTechnique(techId, aim);
+    if (res) {
+      gameAudio.playCue('UI_TAP');
+    }
+    this.emitHud();
+    return res;
+  }
+
+  setAimPreview(preview: import('./BossSimulation').AimPreviewState | null): void {
+    this.sim.setAimPreview(preview);
+  }
+
+  clearAimPreview(): void {
+    this.sim.clearAimPreview();
+  }
+
+  getPlayerPos(): { x: number; y: number } {
+    return { x: this.sim.player.x, y: this.sim.player.y };
+  }
+
+  getBossPos(): { x: number; y: number } {
+    return { x: this.sim.boss.x, y: this.sim.boss.y };
   }
 
   beginCharge(): void {
@@ -215,7 +258,7 @@ export class BossEngine {
     return record;
   }
 
-  resolveUltimate(castId?: string): boolean {
+  resolveUltimate(castId: string): boolean {
     const resolved = this.sim.resolveUltimate(castId);
     if (resolved) {
       this.lastTime = performance.now();
@@ -254,6 +297,7 @@ export class BossEngine {
     this.joy = null;
     this.keys.clear();
     this.sim.cancelCharge();
+    this.sim.setAutoBasicEnabled(this.autoBasicEnabled);
   }
 
   private startLoop(): void {
@@ -262,6 +306,7 @@ export class BossEngine {
       if (this.destroyed) return;
       const dt = Math.min(0.035, Math.max(0, (now - this.lastTime) / 1000));
       this.lastTime = now;
+      const { x: previousX, y: previousY } = this.sim.player;
 
       if (this.hitStopTimer > 0) {
         this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
@@ -312,13 +357,14 @@ export class BossEngine {
         }
       }
 
-      const currentInput = this.readInputVector();
       this.renderer.render(this.sim, {
-        joystick: this.joy,
+        movement: this.readInputVector(),
         showRangeNumbers: this.showRangeNumbers,
         practiceIndex: this.practiceIndex,
         practiceTotal: this.practiceTotal,
-        isMoving: Math.hypot(currentInput.moveX, currentInput.moveY) > 0.12,
+        isMoving: this.sim.mode === 'paused'
+          ? false
+          : Math.hypot(this.sim.player.x - previousX, this.sim.player.y - previousY) > 0.05,
       });
 
       this.hudAccumulator += dt;
@@ -353,10 +399,14 @@ export class BossEngine {
 
   private toArenaPoint(e: PointerEvent): { x: number; y: number } {
     const r = this.canvas.getBoundingClientRect();
-    const s = Math.min(r.width / ARENA_WIDTH, r.height / ARENA_HEIGHT) || 1;
+    const rotated = this.canvas.parentElement?.dataset.rotated === 'true';
+    const width = rotated ? r.height : r.width;
+    const height = rotated ? r.width : r.height;
+    const x = rotated ? e.clientY - r.top : e.clientX - r.left;
+    const y = rotated ? r.right - e.clientX : e.clientY - r.top;
     return {
-      x: (e.clientX - r.left - (r.width - ARENA_WIDTH * s) / 2) / s,
-      y: (e.clientY - r.top - (r.height - ARENA_HEIGHT * s) / 2) / s,
+      x: x * ARENA_WIDTH / Math.max(1, width),
+      y: (y * ARENA_HEIGHT / Math.max(1, height) - ARENA_VIEW_TOP) / ARENA_VIEW_SCALE_Y,
     };
   }
 

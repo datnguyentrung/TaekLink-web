@@ -47,8 +47,10 @@ describe('Boss optional autoBasicEnabled in Hybrid Combat V2', () => {
 
   it('does not fire outside basic shot range even when autoBasicEnabled is true', () => {
     const sim = createSim(true);
-    sim.boss.y = 80;
-    sim.player.y = 500; // dist = 420 > 400
+    sim.boss.x = 650;
+    sim.boss.y = 200;
+    sim.player.x = 50;
+    sim.player.y = 200; // dist = 600 > 400
     sim.step(0.01, MOVING);
     expect(sim.shots).toHaveLength(0);
   });

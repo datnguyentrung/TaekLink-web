@@ -1,6 +1,6 @@
 import { gameAssetRegistry } from '../../assets/asset-registry';
 import { gameAudio } from '../../audio/GameAudioDirector';
-import { BOSS_FLOOR_URLS, BOSS_PROP_URLS, BOSS_SPRITE_URLS, RESERVE_PILLAR_URL, SEAL_ORB_URL } from '../boss/BossRenderer';
+import { BOSS_FLOOR_URLS, BOSS_SCENERY_URLS, BOSS_PROP_URLS, BOSS_SPRITE_URLS, RESERVE_PILLAR_URL, SEAL_ORB_URL } from '../boss/BossRenderer';
 import { loadCachedImage } from './lifecycle';
 
 export interface PreloadProgress {
@@ -94,6 +94,7 @@ export async function preloadCriticalAssets(options: PreloadOptions = {}): Promi
       ...CHAPTER_BG_URLS,
       ...Object.values(BOSS_SPRITE_URLS),
       ...Object.values(BOSS_FLOOR_URLS),
+      ...Object.values(BOSS_SCENERY_URLS),
       ...Object.values(BOSS_PROP_URLS),
       RESERVE_PILLAR_URL,
       SEAL_ORB_URL,

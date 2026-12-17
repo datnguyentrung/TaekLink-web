@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { SubScreenHeader } from '../../components/SubScreenHeader';
 import { useGameStore } from '../../state/useGameStore';
 import { getChapterDefinition } from '../catalog/chapters';
@@ -6,55 +7,48 @@ import {
   TECHNIQUE_CATALOG,
   normalizeTechniqueId,
 } from '../catalog/skills';
-import { ULTIMATE_LIST } from '../catalog/ultimates';
+import { TechniqueIcon } from '../components/TechniqueIcon';
 import type { TechniqueId } from '../contracts/adventure.types';
+
+function isViewportLandscape(): boolean {
+  if (typeof window === 'undefined') return true;
+  return window.innerWidth >= window.innerHeight;
+}
 
 export function BossGateScreen() {
   const {
     adventureProgress,
     adventureSelectedChapterId,
-    adventureEquipLoadout,
-    adventureEquipUltimate,
     adventureStartBossAttempt,
-    navigate,
+    adventureSyncing,
   } = useGameStore();
+
+  const [isLandscape, setIsLandscape] = useState<boolean>(isViewportLandscape);
+  const [entering, setEntering] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => setIsLandscape(isViewportLandscape());
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, []);
 
   const activeRun = adventureProgress.activeRun;
   const chapter = getChapterDefinition(activeRun?.chapterId ?? adventureSelectedChapterId);
   const boss = chapter.boss;
   const build = activeRun?.climbingBuild;
-  const equippedUltId = adventureProgress.equippedUltimateId;
-  const unlockedSlots = Math.max(1, Math.min(3, adventureProgress.unlockedLoadoutSlots ?? 1));
-  const equippedLoadout: TechniqueId[] = (
-    adventureProgress.equippedLoadout?.length ? adventureProgress.equippedLoadout : ['tolo']
-  )
-    .map(normalizeTechniqueId)
-    .filter((id, idx, arr) => arr.indexOf(id) === idx)
-    .slice(0, unlockedSlots);
 
-  const ownedTechniques: TechniqueId[] = Array.from(
-    new Set<TechniqueId>([
-      'tolo',
-      ...(adventureProgress.unlockedTechniqueIds ?? []).map(normalizeTechniqueId),
-      ...(build?.techniques ?? []).map(normalizeTechniqueId),
-      ...equippedLoadout,
-    ])
-  );
-
-  const handleToggleLoadoutTechnique = (tid: TechniqueId) => {
-    const isEquipped = equippedLoadout.includes(tid);
-    if (isEquipped) {
-      if (equippedLoadout.length <= 1) return;
-      void adventureEquipLoadout(equippedLoadout.filter((id) => id !== tid));
-      return;
-    }
-    if (equippedLoadout.length < unlockedSlots) {
-      void adventureEquipLoadout([...equippedLoadout, tid]);
-      return;
-    }
-    const next = [...equippedLoadout.slice(0, unlockedSlots - 1), tid];
-    void adventureEquipLoadout(next);
-  };
+  const equippedLoadout: TechniqueId[] = Array.from(
+    new Set<TechniqueId>(
+      (adventureProgress.equippedLoadout?.length
+        ? adventureProgress.equippedLoadout
+        : ['tolo', 'bande']
+      ).map(normalizeTechniqueId)
+    )
+  ).slice(0, 2);
 
   const enhancementEntries = build
     ? (Object.entries(build.enhancements) as Array<[keyof typeof ENHANCEMENT_CATALOG, number]>).filter(
@@ -62,9 +56,31 @@ export function BossGateScreen() {
       )
     : [];
 
+  const handleEnterBoss = async () => {
+    if (entering || adventureSyncing) return;
+    setEntering(true);
+    try {
+      // Best-effort fullscreen + landscape lock (gracefully ignored on iOS Safari / unsupported browsers)
+      const orient = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (!isLandscape && orient?.lock) {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          await document.documentElement.requestFullscreen().catch(() => undefined);
+        }
+        await orient.lock('landscape').catch(() => undefined);
+      }
+    } catch {
+      // BossArenaScreen rotates its playfield if the viewport stays in portrait.
+    }
+    try {
+      await adventureStartBossAttempt();
+    } finally {
+      setEntering(false);
+    }
+  };
+
   return (
     <div
-      className="flex h-full min-h-0 flex-col bg-slate-950/95 px-3 py-2"
+      className="flex h-full min-h-0 flex-col bg-slate-950/95 px-3 py-2 text-slate-100"
       data-testid="boss-gate-screen"
     >
       <SubScreenHeader
@@ -73,6 +89,28 @@ export function BossGateScreen() {
       />
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-2">
+        {/* Orientation Prompt Card (SVG 04) */}
+        <div
+          className={`rounded-2xl border p-3.5 text-center ${
+            isLandscape
+              ? 'border-emerald-500/50 bg-emerald-950/30'
+              : 'border-amber-400/60 bg-amber-950/30'
+          }`}
+          data-testid="boss-orientation-prompt"
+        >
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+            BOSS ARENA · LANDSCAPE
+          </div>
+          <p className="mt-1 text-xs font-semibold text-slate-200">
+            {isLandscape
+              ? 'Thiết bị đã ở chế độ ngang — Sẵn sàng chiến đấu!'
+              : 'Đấu trường sẽ tự chuyển sang bố cục ngang khi vào trận.'}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            Boss chỉ bắt đầu tấn công sau khi bạn đã sẵn sàng.
+          </p>
+        </div>
+
         {/* Boss Preview Card */}
         <div
           className="rounded-2xl border p-3.5"
@@ -97,189 +135,88 @@ export function BossGateScreen() {
             </div>
             <div className="rounded-xl bg-slate-900/80 p-2">
               <div className="text-slate-400">Đạn</div>
-              <div className="font-extrabold text-sky-300">{boss.fanCountPhase1}–{boss.fanCountPhase2} tia</div>
+              <div className="font-extrabold text-sky-300">
+                {boss.fanCountPhase1}–{boss.fanCountPhase2} tia
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Current Climbing Build */}
+        {/* Locked Run Loadout Snapshot (2 Techniques + Fixed Cuốn 360) */}
         <div className="rounded-2xl border border-slate-700/80 bg-slate-900/85 p-3">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
-            BỘ KỸ NĂNG ĐÃ NHẬN KHI LEO THÁP
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+            BỘ KỸ THUẬT TRONG LƯỢT CHƠI (ĐÃ KHÓA)
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {Array.from(
-              new Set((build?.techniques ?? ['tolo']).map(normalizeTechniqueId))
-            ).map((tid) => {
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {equippedLoadout.map((tid, idx) => {
               const t = TECHNIQUE_CATALOG[tid];
               return (
-                <span
-                  key={tid}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-bold text-amber-100"
-                >
-                  {t?.name ?? tid}
-                </span>
-              );
-            })}
-          </div>
-          {enhancementEntries.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {enhancementEntries.map(([eid, count]) => (
-                <span
-                  key={eid}
-                  className="rounded-lg bg-emerald-950/70 px-2 py-0.5 text-[10px] font-semibold text-emerald-200"
-                >
-                  {ENHANCEMENT_CATALOG[eid]?.name ?? eid} ×{count}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Multi-Technique Loadout Selector (Max 3) */}
-        <div
-          className="rounded-2xl border border-slate-700/80 bg-slate-900/85 p-3"
-          data-testid="boss-loadout-selector"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
-              TRANG BỊ KỸ THUẬT ({equippedLoadout.length}/{unlockedSlots} Ô MỞ)
-            </span>
-            <span className="text-[10px] text-slate-400">Chuyển đổi nhanh trong trận</span>
-          </div>
-
-          <div className="mt-2 grid grid-cols-3 gap-1.5">
-            {[0, 1, 2].map((slotIdx) => {
-              const locked = slotIdx >= unlockedSlots;
-              const tid = !locked ? equippedLoadout[slotIdx] : undefined;
-              const tech = tid ? TECHNIQUE_CATALOG[tid] : undefined;
-              return (
                 <div
-                  key={slotIdx}
-                  data-testid={`loadout-slot-${slotIdx}`}
-                  className={`min-w-0 rounded-xl border p-2 text-left ${
-                    locked
-                      ? 'border-slate-800 bg-slate-950/70 opacity-60'
-                      : tech
-                        ? 'border-sky-500/60 bg-sky-950/30'
-                        : 'border-dashed border-slate-700 bg-slate-900/60'
-                  }`}
+                  key={tid}
+                  className="flex min-w-0 flex-col items-center rounded-xl border border-slate-700 bg-slate-800/80 p-2 text-center"
                 >
-                  <div className="text-[9px] font-extrabold uppercase text-slate-400">
-                    Ô {slotIdx + 1}
+                  <span className="text-[9px] font-bold uppercase text-slate-400">
+                    Chiêu {idx + 1}
+                  </span>
+                  <div className="my-1">
+                    <TechniqueIcon id={tid} size={26} />
                   </div>
-                  {locked ? (
-                    <div className="mt-0.5 text-[10px] font-semibold text-slate-500">
-                      {slotIdx === 1 ? 'Khóa · Tập Boss' : 'Khóa · Thắng Boss'}
-                    </div>
-                  ) : tech ? (
-                    <>
-                      <div className="mt-0.5 truncate text-[11px] font-extrabold text-white">
-                        {tech.shortName}
-                      </div>
-                      <div className="text-[9px] text-slate-300">
-                        Tầm {tech.baseRangePx} · {tech.baseCooldownSec}s
-                      </div>
-                    </>
-                  ) : (
-                    <div className="mt-0.5 text-[10px] text-slate-400">Trống</div>
-                  )}
+                  <span className="w-full truncate text-[11px] font-extrabold text-white">
+                    {t?.shortName ?? tid}
+                  </span>
                 </div>
               );
             })}
-          </div>
-
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {ownedTechniques.map((tid) => {
-              const tech = TECHNIQUE_CATALOG[tid];
-              if (!tech) return null;
-              const active = equippedLoadout.includes(tid);
-              return (
-                <button
-                  key={tid}
-                  type="button"
-                  data-testid={`loadout-pick-${tid}`}
-                  onClick={() => handleToggleLoadoutTechnique(tid)}
-                  className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                    active
-                      ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                      : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-500'
-                  }`}
-                >
-                  {active ? '✓ ' : '+ '}
-                  {tech.shortName}
-                </button>
-              );
-            })}
+            <div className="flex min-w-0 flex-col items-center rounded-xl border border-amber-500/40 bg-amber-950/30 p-2 text-center">
+              <span className="text-[9px] font-bold uppercase text-amber-300">Chiêu 3</span>
+              <div className="my-1">
+                <TechniqueIcon id="cuon360" size={26} />
+              </div>
+              <span className="w-full truncate text-[11px] font-extrabold text-amber-100">
+                Cuốn 360
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Ultimate Selector (Equip 1 owned) */}
+        {/* Climbing Skill Buffs Carried Over */}
         <div className="rounded-2xl border border-slate-700/80 bg-slate-900/85 p-3">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-            CHỌN 1 TUYỆT KỸ (ULTIMATE)
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+            THẺ KỸ NĂNG (BUFF) MANG TỪ LEO THÁP ({enhancementEntries.length})
           </div>
-          <div className="mt-2 space-y-2">
-            {ULTIMATE_LIST.map((ult) => {
-              const owned = adventureProgress.ownedUltimateIds.includes(ult.id);
-              const equipped = equippedUltId === ult.id;
-              return (
-                <button
-                  key={ult.id}
-                  type="button"
-                  disabled={!owned}
-                  data-testid={`gate-ult-${ult.id}`}
-                  onClick={() => owned && adventureEquipUltimate(ult.id)}
-                  className={`w-full rounded-xl border p-2.5 text-left ${
-                    equipped
-                      ? 'border-amber-400 bg-amber-500/20'
-                      : owned
-                        ? 'border-slate-700 bg-slate-800/80'
-                        : 'border-slate-800 bg-slate-950/70 opacity-60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-amber-200">{ult.name}</span>
-                    <span className="text-[10px] font-bold text-emerald-300">
-                      {equipped ? 'Đang trang bị ✓' : owned ? 'Chọn' : 'Chưa mở'}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-slate-300">
-                    {owned ? ult.description : ult.unlockCondition}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+          {enhancementEntries.length === 0 ? (
+            <p className="mt-1.5 text-xs text-slate-400">
+              Chưa nhặt thẻ kỹ năng nào khi leo tháp. Bạn vẫn có thể nhặt buff rơi trong Boss Arena!
+            </p>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {enhancementEntries.map(([eid, stacks]) => {
+                const spec = ENHANCEMENT_CATALOG[eid];
+                return (
+                  <span
+                    key={eid}
+                    className="rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2 py-1 text-[11px] font-bold text-emerald-200"
+                  >
+                    {spec?.name ?? eid} ×{stacks}
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Bottom Enter Arena CTAs */}
-      <div className="shrink-0 space-y-2 border-t border-slate-800 pt-2 pb-1">
+      {/* Footer Enter Boss CTA */}
+      <div className="shrink-0 border-t border-slate-800/80 pt-2">
         <button
           type="button"
-          data-testid="enter-arena-btn"
-          onClick={() => adventureStartBossAttempt()}
-          className="rpg-btn-primary min-h-[48px] w-full text-sm font-extrabold"
+          data-testid="enter-boss-arena-btn"
+          disabled={entering || adventureSyncing}
+          onClick={() => void handleEnterBoss()}
+          className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 px-4 text-sm font-black uppercase tracking-wide text-slate-950 shadow-lg transition disabled:opacity-50"
         >
-          Vào Đấu Boss
+          {entering || adventureSyncing ? 'Đang vào đấu trường...' : 'VÀO BOSS ARENA'}
         </button>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => adventureStartBossAttempt({ practice: true })}
-            className="rpg-btn-secondary min-h-[40px] text-xs font-bold text-sky-200"
-          >
-            Tập kỹ thuật trước
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('_CLIMBING')}
-            className="rpg-btn-secondary min-h-[40px] text-xs font-bold text-slate-200"
-          >
-            Quay lại leo tháp
-          </button>
-        </div>
       </div>
     </div>
   );
