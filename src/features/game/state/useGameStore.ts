@@ -963,9 +963,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           scene: 'BOSS_COMBAT',
           bossAttemptId: attemptId,
           revision: nextRevision,
-          equippedUltimateId: prev.adventureProgress.equippedUltimateId || curRun.equippedUltimateId,
+          equippedUltimateId,
           activeBuild: cloneRunBuild(curRun.climbingBuild),
           bossLootClaimedThresholds: [],
+          offerHistory: curRun.offerHistory.filter((offer) => offer.source !== 'boss_loot'),
           pendingOffer: null,
           updatedAt: new Date().toISOString(),
         };

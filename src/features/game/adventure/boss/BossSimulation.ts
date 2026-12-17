@@ -966,8 +966,11 @@ export class BossSimulation {
     const actual = this.practice ? dmg : Math.min(this.boss.hp, dmg);
     if (!this.practice) {
       this.boss.hp -= actual;
+      // Derive damage from remaining HP to avoid drift between two floating-point sums.
+      this.damageDone = this.boss.maxHp - this.boss.hp;
+    } else {
+      this.damageDone += actual;
     }
-    this.damageDone += actual;
     this.bossHitFlash = 0.14;
     this.lastHit = techId;
     this.combatStatsCounters.hits++;

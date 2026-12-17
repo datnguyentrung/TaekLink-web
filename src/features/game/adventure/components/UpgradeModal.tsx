@@ -103,7 +103,7 @@ export function UpgradeModal({ offer, build, onSelect }: UpgradeModalProps) {
   const activeInfoId = getActiveInfoId(infoPreview);
 
   useLayoutEffect(() => {
-    if (!activeInfoId) return;
+    if (isBossLoot || !activeInfoId) return;
     const panelEl = panelRef.current;
     const cardEl = cardRefs.current[activeInfoId];
     if (!panelEl || !cardEl) return;
@@ -113,7 +113,7 @@ export function UpgradeModal({ offer, build, onSelect }: UpgradeModalProps) {
     const spaceAbove = cardRect.top - panelRect.top;
     const spaceBelow = panelRect.bottom - cardRect.bottom;
     setPopoverPlacement(spaceBelow >= Math.max(130, spaceAbove) ? 'below' : 'above');
-  }, [activeInfoId]);
+  }, [activeInfoId, isBossLoot]);
 
   const markPointerInteraction = () => {
     lastPointerInteractionAtRef.current = Date.now();
@@ -156,29 +156,33 @@ export function UpgradeModal({ offer, build, onSelect }: UpgradeModalProps) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Chọn nâng cấp">
-      <div ref={panelRef} className="modal-panel min-w-0 space-y-3" data-testid="upgrade-modal">
-        <div className="text-center">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-            {isBossLoot ? 'ẤN VÕ ĐẠO • RƠI TỪ BOSS' : 'ẤN VÕ ĐẠO • LEO THÁP'}
-          </div>
-          <h2 className="mt-1 text-lg font-extrabold text-amber-100">Chọn 1 nâng cấp</h2>
-          <p className="mt-0.5 text-[11px] text-slate-300">
-            {isBossLoot
-              ? 'Trận đấu tạm dừng. Chọn buff tạm cho lượt đánh Boss này.'
-              : 'Kỹ thuật mới không thay thế kỹ thuật cũ và được giữ qua cổng Boss.'}
-          </p>
-        </div>
+    <div className={isBossLoot ? "boss-loot-overlay" : "modal-backdrop"} role="dialog" aria-modal="true" aria-label="Chọn nâng cấp">
+      <div ref={panelRef} className={isBossLoot ? "boss-loot-content" : "modal-panel min-w-0 space-y-3"} data-testid="upgrade-modal">
+        {isBossLoot ? (
+          <h2 className="boss-loot-heading">Chọn 1 thẻ tăng sức mạnh</h2>
+        ) : (
+          <>
+            <div className="text-center">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                ẤN VÕ ĐẠO • LEO THÁP
+              </div>
+              <h2 className="mt-1 text-lg font-extrabold text-amber-100">Chọn 1 nâng cấp</h2>
+              <p className="mt-0.5 text-[11px] text-slate-300">
+                Kỹ thuật mới không thay thế kỹ thuật cũ và được giữ qua cổng Boss.
+              </p>
+            </div>
 
-        <div
-          className="min-w-0 rounded-xl border border-slate-700/80 bg-slate-900/80 px-2.5 py-2 text-[11px]"
-          style={{ color: '#a7f3d0', overflowWrap: 'anywhere' }}
-        >
-          <span className="font-bold text-slate-300">Đã có: </span>
-          {build.techniques.map((id) => TECHNIQUE_CATALOG[id]?.shortName ?? id).join(' · ')}
-        </div>
+            <div
+              className="min-w-0 rounded-xl border border-slate-700/80 bg-slate-900/80 px-2.5 py-2 text-[11px]"
+              style={{ color: '#a7f3d0', overflowWrap: 'anywhere' }}
+            >
+              <span className="font-bold text-slate-300">Đã có: </span>
+              {build.techniques.map((id) => TECHNIQUE_CATALOG[id]?.shortName ?? id).join(' · ')}
+            </div>
 
-        <div className="min-w-0 space-y-2">
+          </>
+        )}
+        <div className={isBossLoot ? "boss-loot-cards" : "min-w-0 space-y-2"}>
           {offer.options.map((opt, idx) => {
             const techSpec =
               opt.category === 'technique'
@@ -256,13 +260,13 @@ export function UpgradeModal({ offer, build, onSelect }: UpgradeModalProps) {
                         )}
                       </div>
 
-                      <div className="min-w-0 flex-1" style={{ paddingRight: 36 }}>
-                        <div className="truncate text-sm font-extrabold text-amber-100">
+                      <div className="min-w-0 flex-1" style={isBossLoot ? undefined : { paddingRight: 36 }}>
+                        <div className={`text-sm font-extrabold text-amber-100 ${isBossLoot ? "" : "truncate"}`}>
                           {displayName}
                         </div>
 
                         <p
-                          className="mt-0.5 line-clamp-2 text-[11px] text-slate-300"
+                          className={`mt-0.5 text-[11px] text-slate-300 ${isBossLoot ? "" : "line-clamp-2"}`}
                           style={{ lineHeight: 1.35 }}
                         >
                           {shortBenefit}
@@ -457,10 +461,10 @@ export function UpgradeModal({ offer, build, onSelect }: UpgradeModalProps) {
                     data-testid={`upgrade-detail-${idx}`}
                     className="pointer-events-none min-w-0 rounded-xl text-[11px] text-slate-200"
                     style={{
-                      position: 'absolute',
+                      position: isBossLoot ? 'relative' : 'absolute',
                       left: 0,
                       right: 0,
-                      ...(placePopoverBelow
+                      ...(isBossLoot ? { marginTop: 6 } : placePopoverBelow
                         ? { top: 'calc(100% + 6px)' }
                         : { bottom: 'calc(100% + 6px)' }),
                       zIndex: 30,

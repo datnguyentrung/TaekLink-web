@@ -14,7 +14,8 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
       const style = window.getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden') continue;
-      if (style.overflowX === 'hidden' || style.overflowX === 'clip') continue;
+      const scrollsVertically = style.overflowY === 'auto' || style.overflowY === 'scroll';
+      if (!scrollsVertically && (style.overflowX === 'hidden' || style.overflowX === 'clip')) continue;
       if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) {
         offenders.push(
           `${el.tagName.toLowerCase()}.${(el.className || '').toString().slice(0, 48)}(${el.scrollWidth}>${el.clientWidth})`
@@ -194,6 +195,10 @@ test.describe('TaekLink Game V7 E2E', () => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto('/game');
+      const portrait = page.getByTestId('boss-gate-screen').locator('.boss-gate-portrait img');
+      await expect.poll(() => portrait.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+      await assertNoHorizontalOverflow(page, vp.name + ' boss gate');
+      await page.screenshot({ path: testInfo.outputPath('boss-gate.png') });
       await page.getByTestId('enter-boss-arena-btn').click();
       const arena = page.getByTestId('boss-arena-screen');
       await expect(arena).toHaveAttribute('data-rotated', 'true');
@@ -240,7 +245,9 @@ test.describe('TaekLink Game V7 E2E', () => {
         const { useGameStore } = await import(/* @vite-ignore */ path);
         await useGameStore.getState().adventureTriggerBossLoot(360);
       });
-      await expect(page.getByTestId('upgrade-modal')).toBeVisible();
+      const loot = page.getByTestId('upgrade-modal');
+      await expect(loot).toHaveClass('boss-loot-content');
+      await expect(loot.getByTestId(/^upgrade-opt-/)).toHaveCount(3);
       await page.setViewportSize(vp);
       await assertNoHorizontalOverflow(page, vp.name + ' boss upgrade with larger text');
       await page.screenshot({ path: testInfo.outputPath('boss-upgrade.png') });
@@ -552,6 +559,74 @@ test.describe('TaekLink Game V7 E2E', () => {
       await expect(page.getByTestId('climbing-screen')).toContainText('Chương 2');
     });
   }
+
+  test('Boss verification rejection keeps the finished arena after progress refresh', async ({ page }, testInfo) => {
+    const seed = buildSeededV7Progress({ scene: 'BOSS_ARENA', chapterId: 'ch2_bamboo' });
+    await seedDemoAuth(page);
+    await page.setViewportSize(VIEWPORTS[0]);
+    await page.addInitScript(({ v7Progress, screen }) => {
+      localStorage.setItem('taeklink:adventure:cache:v2:tenant-1:person-1', JSON.stringify(v7Progress));
+      localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen }));
+    }, seed);
+
+    let submittedDamage: number | undefined;
+    const refreshedAttemptId = '7da915c4-42b2-4f2c-b6b9-2a74e5af43f2';
+    await page.route('**/api/v1/game/progress', async (route) => {
+      if (submittedDamage === undefined) return route.fallback();
+      const run = seed.v7Progress.activeRun;
+      await route.fulfill({
+        json: {
+          ...seed.v7Progress,
+          activeRun: {
+            ...run,
+            activeBossAttemptId: refreshedAttemptId,
+            combatStats: run.statSnapshot,
+          },
+        },
+      });
+    });
+    await page.route('**/boss-attempts/*/finish', async (route) => {
+      submittedDamage = route.request().postDataJSON().damageDone;
+      await route.fulfill({
+        status: 422,
+        json: { type: '/errors/verification-rejected', status: 422, detail: 'INSUFFICIENT_DAMAGE_FOR_VICTORY' },
+      });
+    });
+
+    await page.goto('/game');
+    const arena = page.getByTestId('boss-arena-screen');
+    await expect(arena).toBeVisible();
+    await page.evaluate(async () => {
+      const modulePath = '/src/features/game/adventure/boss/BossSimulation.ts';
+      const { BossSimulation } = await import(/* @vite-ignore */ modulePath);
+      const step = BossSimulation.prototype.step;
+      BossSimulation.prototype.step = function (dt: number, input: { moveX: number; moveY: number }) {
+        BossSimulation.prototype.step = step;
+        this.player.ki = this.ultimateSpec.kiCost;
+        const cast = this.castUltimate();
+        if (cast) {
+          cast.damage = this.boss.maxHp;
+          this.resolveUltimate(cast.castId);
+        }
+        return step.call(this, dt, input);
+      };
+    });
+    await expect(arena.getByRole('heading', { name: 'Chưa xác nhận được kết quả trận đấu.' })).toBeVisible();
+    expect(submittedDamage).toBe(640);
+    await expect.poll(() => page.evaluate(async () => {
+      const storePath = '/src/features/game/state/useGameStore.ts';
+      const { useGameStore } = await import(/* @vite-ignore */ storePath);
+      return useGameStore.getState().adventureProgress.activeRun?.bossAttemptId;
+    })).toBe(refreshedAttemptId);
+    await expect(arena.getByText(/P2 · 0\/640/)).toBeVisible();
+    await expect(page.getByTestId('victory-modal')).toHaveCount(0);
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize(vp);
+      await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+      await assertNoHorizontalOverflow(page, vp.name + ' unconfirmed boss result');
+      await page.screenshot({ path: testInfo.outputPath('unconfirmed-' + vp.name + '.png') });
+    }
+  });
 
   test('Boss Defeat & Retry resets attempt cleanly', async ({ page }) => {
     test.setTimeout(45000);

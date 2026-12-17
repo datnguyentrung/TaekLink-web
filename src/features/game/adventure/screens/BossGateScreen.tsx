@@ -1,3 +1,5 @@
+import { getUltimateSpec } from '../catalog/ultimates';
+import { BOSS_FLOOR_URLS, BOSS_SPRITE_URLS } from '../boss/BossRenderer';
 import { useEffect, useState } from 'react';
 import { SubScreenHeader } from '../../components/SubScreenHeader';
 import { useGameStore } from '../../state/useGameStore';
@@ -39,6 +41,7 @@ export function BossGateScreen() {
   const activeRun = adventureProgress.activeRun;
   const chapter = getChapterDefinition(activeRun?.chapterId ?? adventureSelectedChapterId);
   const boss = chapter.boss;
+  const ultimate = getUltimateSpec(adventureProgress.equippedUltimateId || activeRun?.equippedUltimateId || 'cuon360');
   const build = activeRun?.climbingBuild;
 
   const equippedLoadout: TechniqueId[] = Array.from(
@@ -80,7 +83,8 @@ export function BossGateScreen() {
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col bg-slate-950/95 px-3 py-2 text-slate-100"
+      className="boss-gate flex h-full min-h-0 flex-col px-3 py-2 text-slate-100"
+      style={{ backgroundImage: `linear-gradient(180deg, #02061777, #020617ed), url("${BOSS_FLOOR_URLS[boss.id]}")` }}
       data-testid="boss-gate-screen"
     >
       <SubScreenHeader
@@ -113,12 +117,15 @@ export function BossGateScreen() {
 
         {/* Boss Preview Card */}
         <div
-          className="rounded-2xl border p-3.5"
+          className="boss-gate-preview rounded-2xl border p-3.5"
           style={{
             borderColor: `${boss.themeColor}66`,
             background: 'linear-gradient(180deg, rgba(24,47,62,0.92) 0%, rgba(12,24,36,0.96) 100%)',
           }}
         >
+          <div className="boss-gate-portrait">
+            <img src={BOSS_SPRITE_URLS[boss.id]} alt="" />
+          </div>
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
             ĐỐI THỦ ĐỈNH THÁP
           </div>
@@ -142,7 +149,7 @@ export function BossGateScreen() {
           </div>
         </div>
 
-        {/* Locked Run Loadout Snapshot (2 Techniques + Fixed Cuốn 360) */}
+        {/* Locked Run Loadout Snapshot */}
         <div className="rounded-2xl border border-slate-700/80 bg-slate-900/85 p-3">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
             BỘ KỸ THUẬT TRONG LƯỢT CHƠI (ĐÃ KHÓA)
@@ -161,7 +168,7 @@ export function BossGateScreen() {
                   <div className="my-1">
                     <TechniqueIcon id={tid} size={26} />
                   </div>
-                  <span className="w-full truncate text-[11px] font-extrabold text-white">
+                  <span className="w-full break-words text-[11px] font-extrabold text-white">
                     {t?.shortName ?? tid}
                   </span>
                 </div>
@@ -170,10 +177,10 @@ export function BossGateScreen() {
             <div className="flex min-w-0 flex-col items-center rounded-xl border border-amber-500/40 bg-amber-950/30 p-2 text-center">
               <span className="text-[9px] font-bold uppercase text-amber-300">Chiêu 3</span>
               <div className="my-1">
-                <TechniqueIcon id="cuon360" size={26} />
+                <TechniqueIcon id={ultimate.id} size={26} />
               </div>
-              <span className="w-full truncate text-[11px] font-extrabold text-amber-100">
-                Cuốn 360
+              <span className="w-full break-words text-[11px] font-extrabold text-amber-100">
+                {ultimate.name}
               </span>
             </div>
           </div>

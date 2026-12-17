@@ -44,6 +44,15 @@ function setGap(sim: BossSimulation, targetGap: number) {
 }
 
 describe('BossSimulation — Boss Arena V2.1', () => {
+  it('reports the full boss HP as damage after fractional hits', () => {
+    const sim = createSim('ch2_bamboo');
+    const events = sim.step(0, NO_INPUT);
+    for (let i = 0; i < 64; i += 1) {
+      sim['applyDamageToBoss'](172 / 17, 0, 'normal', 'tolo', true, events);
+    }
+    expect(sim.getHudSnapshot()).toMatchObject({ bossHp: 0, damageDone: 640 });
+  });
+
   it('reports a lethal circle attack once so the arena can show defeat', () => {
     const sim = createSim();
     sim.mode = 'combat';
@@ -257,7 +266,7 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     const build = createInitialRunBuild(100);
     build.techniques = ['tolo', 'slide'];
     const sim = new BossSimulation({
-      boss: CHAPTER_CATALOG.ch1_dojo.boss,
+      boss: { ...CHAPTER_CATALOG.ch1_dojo.boss, maxHp: 100 },
       build,
       loadout: ['tolo', 'slide'],
       seed: 7,
@@ -276,7 +285,6 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     expect(sim.getHudSnapshot().ultimateStatus).toBe('READY');
 
     // Finish boss -> enters Stage 1 Boss Finisher (~0.85s), clears enemy shots/telegraph, then emits victory
-    sim.boss.hp = 100;
     sim.enemyShots.push({ x: 180, y: 300, vx: 0, vy: 100, t: 2, damage: 10 });
     const cast = sim.castUltimate();
     expect(cast).not.toBeNull();

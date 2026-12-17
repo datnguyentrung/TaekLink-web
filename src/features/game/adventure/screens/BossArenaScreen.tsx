@@ -66,6 +66,8 @@ export function BossArenaScreen() {
   const [hud, setHud] = useState<BossHudSnapshot | null>(null);
   const [cutIn, setCutIn] = useState<UltimateCastRecord | null>(null);
   const [defeated, setDefeated] = useState(false);
+  const victoryReported = useRef(false);
+  const [awaitingVictory, setAwaitingVictory] = useState(false);
   const [isLandscape, setIsLandscape] = useState<boolean>(isLandscapeViewport);
   const rotated = !isLandscape;
   const ultimateCasts = useRef<Array<UltimateCastRecord & { clockSec: number }>>([]);
@@ -94,7 +96,7 @@ export function BossArenaScreen() {
   const build = activeRun?.activeBuild ?? activeRun?.climbingBuild;
   const hasBuild = Boolean(build);
   const pendingOffer = activeRun?.pendingOffer ?? null;
-  const ultimateSpec = getUltimateSpec('cuon360');
+  const ultimateSpec = getUltimateSpec(activeRun?.equippedUltimateId || adventureProgress.equippedUltimateId);
 
   const equippedLoadout: TechniqueId[] = useMemo(() => {
     const raw = adventureProgress.equippedLoadout?.length
@@ -168,7 +170,7 @@ export function BossArenaScreen() {
   // Mount BossEngine
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !build) return;
+    if (!canvas || !build || victoryReported.current) return;
 
     const engine = new BossEngine({
       canvas,
@@ -213,6 +215,8 @@ export function BossArenaScreen() {
             ultimateCasts: [...ultimateCasts.current],
           };
           if (outcome === 'victory') {
+            victoryReported.current = true;
+            setAwaitingVictory(true);
             void adventureResolveBossVictory(telemetry);
           } else {
             setDefeated(true);
@@ -488,9 +492,7 @@ export function BossArenaScreen() {
     await adventureStartBossAttempt();
   };
 
-  const bossHpPct = hud ? Math.max(0, Math.min(100, (hud.bossHp / Math.max(1, hud.bossMaxHp)) * 100)) : 100;
   const bossBreakPct = hud ? Math.max(0, Math.min(100, hud.bossGuard)) : 0;
-  const playerHpPct = hud ? Math.max(0, Math.min(100, (hud.playerHp / Math.max(1, hud.playerMaxHp)) * 100)) : 100;
 
   const slot1Id = equippedLoadout[0] ?? 'tolo';
   const slot2Id = equippedLoadout[1] ?? 'bande';
@@ -513,6 +515,7 @@ export function BossArenaScreen() {
 
       {/* Layer 5 Top HUD: Compact, floating directly over environment background */}
       <div
+        inert={Boolean(pendingOffer) || awaitingVictory}
         className="pointer-events-none absolute boss-hud top-0 z-20 flex items-start justify-between gap-2 px-3 pt-2"
         style={{
           paddingTop: 'max(8px, var(--boss-safe-top))',
@@ -534,12 +537,6 @@ export function BossArenaScreen() {
                 <span className="text-emerald-300">
                   {Math.ceil(hud?.playerHp ?? 100)}/{hud?.playerMaxHp ?? 100}
                 </span>
-              </div>
-              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-emerald-400 transition-all"
-                  style={{ width: `${playerHpPct}%` }}
-                />
               </div>
             </div>
           </div>
@@ -566,12 +563,6 @@ export function BossArenaScreen() {
             <span className="shrink-0 text-[10px] text-rose-300">
               P{hud?.bossPhase ?? 1} · {Math.ceil(hud?.bossHp ?? chapter.boss.maxHp)}/{hud?.bossMaxHp ?? chapter.boss.maxHp}
             </span>
-          </div>
-          <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-800/90">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-rose-500 to-orange-400 transition-all"
-              style={{ width: `${bossHpPct}%` }}
-            />
           </div>
           <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/80">
             <div
@@ -635,9 +626,10 @@ export function BossArenaScreen() {
         />
       </div>
 
-      {/* Bottom-Right: Basic Attack + Skill 1 + Skill 2 + Ultimate Cuốn 360 */}
+      {/* Bottom-Right: Basic Attack + Skill 1 + Skill 2 + Ultimate */}
       <div
         ref={actionControlsRef}
+        inert={Boolean(pendingOffer) || awaitingVictory}
         className="boss-action-controls absolute z-20 flex items-end"
         style={{
           bottom: 'calc(18px + var(--boss-safe-bottom))',
@@ -718,7 +710,7 @@ export function BossArenaScreen() {
         />
       )}
 
-      {/* Ultimate Cuốn 360 CG Cut-in */}
+      {/* Ultimate CG Cut-in */}
       {cutIn && (
         <UltimateCutIn
           castId={cutIn.castId}
@@ -741,6 +733,17 @@ export function BossArenaScreen() {
       )}
       {phase.kind === 'countdown' && (
         <CountdownOverlay step={phase.step} />
+      )}
+
+      {awaitingVictory && !adventureVictoryInfo && (
+        <section className="boss-result" aria-live="polite">
+          <div>
+            <h2>{adventureSyncing ? 'Đang xác nhận kết quả…' : 'Chưa xác nhận được kết quả trận đấu.'}</h2>
+            {!adventureSyncing && (
+              <button type="button" onClick={() => navigate('U04_HUB')}>Về trang chủ</button>
+            )}
+          </div>
+        </section>
       )}
 
       {/* Victory Overlay */}

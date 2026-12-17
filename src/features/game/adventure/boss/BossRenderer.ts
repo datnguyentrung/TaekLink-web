@@ -247,6 +247,11 @@ export class BossRenderer {
     for (const item of depthQueue) {
       item.draw();
     }
+    const { boss, player } = sim;
+    this.drawHealthBar(player.x, player.y + 5 - PLAYER_DRAW_HEIGHT, player.hp / player.maxHp, 48, '#6ee7b7');
+    if (!sim.finishing && boss.hp > 0) {
+      this.drawHealthBar(boss.x, boss.y - boss.r * 2.35, boss.hp / boss.maxHp, 64, '#fb923c');
+    }
 
     this.drawProjectiles(sim);
     this.drawFx(sim);
@@ -449,6 +454,16 @@ export class BossRenderer {
       this.circle(l.x, sy, 11, '#f4c765', '#fff5c2');
       this.txt('✦', l.x, sy + 5, 15, '#7c4c1c');
     }
+  }
+
+  private drawHealthBar(x: number, headY: number, ratio: number, width: number, color: string): void {
+    const g = this.ctx;
+    const left = x - width / 2;
+    const top = Math.max(-ARENA_VIEW_TOP / ARENA_VIEW_SCALE_Y + 4, headY - 12);
+    g.fillStyle = '#07101d';
+    g.fillRect(left, top, width, 7);
+    g.fillStyle = color;
+    g.fillRect(left + 1, top + 1, (width - 2) * clamp(ratio, 0, 1), 5);
   }
 
   private drawBoss(sim: BossSimulation, dtSec: number): void {
