@@ -62,7 +62,7 @@ for (const [width, height] of [
     });
 
     await page.goto('/game');
-    await expect(page.getByTestId('v7-lobby')).toBeVisible();
+    await expect(page.getByTestId('lobby')).toBeVisible();
 
     // 1. Navigate to Missions List
     await page.getByRole('button', { name: 'Nhiệm vụ', exact: true }).click();

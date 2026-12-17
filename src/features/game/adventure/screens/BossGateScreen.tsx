@@ -1,13 +1,19 @@
 import { SubScreenHeader } from '../../components/SubScreenHeader';
 import { useGameStore } from '../../state/useGameStore';
 import { getChapterDefinition } from '../catalog/chapters';
-import { ENHANCEMENT_CATALOG, TECHNIQUE_CATALOG } from '../catalog/skills';
+import {
+  ENHANCEMENT_CATALOG,
+  TECHNIQUE_CATALOG,
+  normalizeTechniqueId,
+} from '../catalog/skills';
 import { ULTIMATE_LIST } from '../catalog/ultimates';
+import type { TechniqueId } from '../contracts/adventure.types';
 
 export function BossGateScreen() {
   const {
     adventureProgress,
     adventureSelectedChapterId,
+    adventureEquipLoadout,
     adventureEquipUltimate,
     adventureStartBossAttempt,
     navigate,
@@ -18,6 +24,37 @@ export function BossGateScreen() {
   const boss = chapter.boss;
   const build = activeRun?.climbingBuild;
   const equippedUltId = adventureProgress.equippedUltimateId;
+  const unlockedSlots = Math.max(1, Math.min(3, adventureProgress.unlockedLoadoutSlots ?? 1));
+  const equippedLoadout: TechniqueId[] = (
+    adventureProgress.equippedLoadout?.length ? adventureProgress.equippedLoadout : ['tolo']
+  )
+    .map(normalizeTechniqueId)
+    .filter((id, idx, arr) => arr.indexOf(id) === idx)
+    .slice(0, unlockedSlots);
+
+  const ownedTechniques: TechniqueId[] = Array.from(
+    new Set<TechniqueId>([
+      'tolo',
+      ...(adventureProgress.unlockedTechniqueIds ?? []).map(normalizeTechniqueId),
+      ...(build?.techniques ?? []).map(normalizeTechniqueId),
+      ...equippedLoadout,
+    ])
+  );
+
+  const handleToggleLoadoutTechnique = (tid: TechniqueId) => {
+    const isEquipped = equippedLoadout.includes(tid);
+    if (isEquipped) {
+      if (equippedLoadout.length <= 1) return;
+      void adventureEquipLoadout(equippedLoadout.filter((id) => id !== tid));
+      return;
+    }
+    if (equippedLoadout.length < unlockedSlots) {
+      void adventureEquipLoadout([...equippedLoadout, tid]);
+      return;
+    }
+    const next = [...equippedLoadout.slice(0, unlockedSlots - 1), tid];
+    void adventureEquipLoadout(next);
+  };
 
   const enhancementEntries = build
     ? (Object.entries(build.enhancements) as Array<[keyof typeof ENHANCEMENT_CATALOG, number]>).filter(
@@ -71,7 +108,9 @@ export function BossGateScreen() {
             BỘ KỸ NĂNG ĐÃ NHẬN KHI LEO THÁP
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {(build?.techniques ?? ['tolo', 'shot']).map((tid) => {
+            {Array.from(
+              new Set((build?.techniques ?? ['tolo']).map(normalizeTechniqueId))
+            ).map((tid) => {
               const t = TECHNIQUE_CATALOG[tid];
               return (
                 <span
@@ -95,6 +134,84 @@ export function BossGateScreen() {
               ))}
             </div>
           )}
+        </div>
+
+        {/* Multi-Technique Loadout Selector (Max 3) */}
+        <div
+          className="rounded-2xl border border-slate-700/80 bg-slate-900/85 p-3"
+          data-testid="boss-loadout-selector"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+              TRANG BỊ KỸ THUẬT ({equippedLoadout.length}/{unlockedSlots} Ô MỞ)
+            </span>
+            <span className="text-[10px] text-slate-400">Chuyển đổi nhanh trong trận</span>
+          </div>
+
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
+            {[0, 1, 2].map((slotIdx) => {
+              const locked = slotIdx >= unlockedSlots;
+              const tid = !locked ? equippedLoadout[slotIdx] : undefined;
+              const tech = tid ? TECHNIQUE_CATALOG[tid] : undefined;
+              return (
+                <div
+                  key={slotIdx}
+                  data-testid={`loadout-slot-${slotIdx}`}
+                  className={`min-w-0 rounded-xl border p-2 text-left ${
+                    locked
+                      ? 'border-slate-800 bg-slate-950/70 opacity-60'
+                      : tech
+                        ? 'border-sky-500/60 bg-sky-950/30'
+                        : 'border-dashed border-slate-700 bg-slate-900/60'
+                  }`}
+                >
+                  <div className="text-[9px] font-extrabold uppercase text-slate-400">
+                    Ô {slotIdx + 1}
+                  </div>
+                  {locked ? (
+                    <div className="mt-0.5 text-[10px] font-semibold text-slate-500">
+                      {slotIdx === 1 ? 'Khóa · Tập Boss' : 'Khóa · Thắng Boss'}
+                    </div>
+                  ) : tech ? (
+                    <>
+                      <div className="mt-0.5 truncate text-[11px] font-extrabold text-white">
+                        {tech.shortName}
+                      </div>
+                      <div className="text-[9px] text-slate-300">
+                        Tầm {tech.baseRangePx} · {tech.baseCooldownSec}s
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mt-0.5 text-[10px] text-slate-400">Trống</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {ownedTechniques.map((tid) => {
+              const tech = TECHNIQUE_CATALOG[tid];
+              if (!tech) return null;
+              const active = equippedLoadout.includes(tid);
+              return (
+                <button
+                  key={tid}
+                  type="button"
+                  data-testid={`loadout-pick-${tid}`}
+                  onClick={() => handleToggleLoadoutTechnique(tid)}
+                  className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                    active
+                      ? 'border-sky-400 bg-sky-500/20 text-sky-100'
+                      : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {tech.shortName}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Ultimate Selector (Equip 1 owned) */}

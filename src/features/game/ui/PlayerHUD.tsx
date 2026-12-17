@@ -8,10 +8,9 @@ interface PlayerHUDProps {
 }
 
 export function PlayerHUD({ showPlaytimePill = false }: PlayerHUDProps) {
-  const { profile, wallet, stamina, staminaMax, policy, gameplayUsedSec, navigate } = useGameStore();
+  const { profile, wallet, policy, gameplayUsedSec, navigate } = useGameStore();
   const remainMin = Math.max(0, Math.floor((policy.dailyGameplayLimitSec - gameplayUsedSec) / 60));
   const avatarSrc = `/character/${profile.visualId === 'P02' ? 'p02_commander_female' : 'p01_commander_male'}/character.png`;
-  const stPct = Math.min(100, Math.max(0, (stamina / Math.max(1, staminaMax)) * 100));
   const prog = resolveAccountProgression(profile.accountXp);
   const ringRadius = 21;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -65,11 +64,7 @@ export function PlayerHUD({ showPlaytimePill = false }: PlayerHUDProps) {
           </div>
           <div className="min-w-0 flex-1 leading-tight">
             <div className="text-xs font-extrabold text-slate-100">Võ sinh</div>
-            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-900/90">
-              <div className="h-full bg-emerald-400" style={{ width: `${stPct}%` }} />
-            </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] font-bold">
-              <span className="whitespace-nowrap text-emerald-300">{stamina}/{staminaMax} ST</span>
               <span className="whitespace-nowrap text-amber-300">
                 {prog.isMaxLevel ? 'XP MAX' : `XP ${prog.xpInLevel}/${prog.xpForNextLevel}`}
               </span>
@@ -86,15 +81,6 @@ export function PlayerHUD({ showPlaytimePill = false }: PlayerHUDProps) {
           >
             <img src="/items/G_COIN.png" alt="" className="h-4 w-4 shrink-0 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <span>{wallet.goldG}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('U35_SHOP', { currency: 'ATTENDANCE' })}
-            className="rpg-pill flex min-h-[44px] items-center gap-1 px-2 py-1 text-xs font-extrabold text-cyan-200"
-            aria-label={`Điểm chuyên cần ${wallet.attendanceJ}`}
-          >
-            <img src="/items/J_TOKEN.png" alt="" className="h-4 w-4 shrink-0 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-            <span>{wallet.attendanceJ}</span>
           </button>
           <GameFullscreenButton />
           <button

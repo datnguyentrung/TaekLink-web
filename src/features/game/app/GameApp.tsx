@@ -1,4 +1,3 @@
-import '../styles/tutorial.scss';
 import { useCallback, useEffect, useState } from 'react';
 import '../styles/game.scss';
 import { GameLayout } from './GameLayout';
@@ -16,7 +15,7 @@ import {
 } from '../screens/MissionsQuizScreens';
 import { CommanderScreen, AssessmentHistoryScreen } from '../screens/CommanderTeamScreens';
 import {
-  AchievementsScreen,
+
   SettingsParentAdminScreen,
 } from '../screens/CampaignEconomyAdminScreens';
 import { LobbyScreen } from '../adventure/screens/LobbyScreen';
@@ -147,8 +146,6 @@ export function GameApp() {
         return <CommanderScreen />;
       case 'U13_ASSESSMENTS':
         return <AssessmentHistoryScreen />;
-      case 'U39_ACHIEVEMENTS':
-        return <AchievementsScreen />;
       case 'U43_SETTINGS':
         return <SettingsParentAdminScreen mode="SETTINGS" />;
       case 'U44_PLAYTIME_LIMIT':

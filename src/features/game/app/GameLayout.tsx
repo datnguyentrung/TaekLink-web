@@ -35,11 +35,9 @@ const GameLayoutBanners = memo(function GameLayoutBanners() {
 
 function GameLayoutInner({ children }: { children: ReactNode }) {
   const screen = useGameStore((s) => s.screen);
-  const screenParams = useGameStore((s) => s.screenParams);
-  const replaying = useGameStore((s) => Boolean(s.tutorialReplayBackup));
   const { scrollAssistActive } = useGameImmersive();
   const mode = getScreenLayoutMode(screen);
-  const scene = getSceneConfig(screen, screenParams);
+  const scene = getSceneConfig(screen);
 
   const showHud = mode === 'LOBBY' || screen === 'U05_MISSIONS' || screen === 'U12_COMMANDER' || screen === '_COLLECTION';
   const showDock = mode === 'LOBBY' || mode === 'PRIMARY_SCENE';
@@ -104,7 +102,6 @@ function GameLayoutInner({ children }: { children: ReactNode }) {
         <GameLayoutBanners />
 
         {/* Layer 3-5: Scene / Scrollable Content */}
-        {replaying && <button type="button" data-tutorial-control className="tutorial-replay-badge" onClick={() => useGameStore.getState().exitTutorialReplay()}>Đang tập lại · Thoát</button>}
         <main
           className={
             isSceneNoScroll

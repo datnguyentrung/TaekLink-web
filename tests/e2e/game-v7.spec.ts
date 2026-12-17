@@ -35,7 +35,7 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
 
 async function seedDemoAuth(page: Page) {
   // Gameplay regression only. Real acceptance uses the separate live suite.
-  await page.route('**/api/v1/game/v7/**', async route => {
+  await page.route('**/api/v1/game/**', async route => {
     const path = new URL(route.request().url()).pathname;
     const body = route.request().postDataJSON() ?? {};
     if (path.endsWith('/progress')) return route.fulfill({status:503,json:{}});
@@ -44,16 +44,16 @@ async function seedDemoAuth(page: Page) {
       return route.fulfill({json:{...run, combatStats:run.statSnapshot, lastSafeX:180, lastSafeY:0, bestHeight:0,revision:1}});
     }
     if (path.endsWith('/tutorial-flags')) {
-      const cached = await page.evaluate(() => JSON.parse(localStorage.getItem('taeklink:v7:cache:v2:tenant-1:person-1')!));
+      const cached = await page.evaluate(() => JSON.parse(localStorage.getItem('taeklink:adventure:cache:v2:tenant-1:person-1')!));
       const run = cached.activeRun;
       return route.fulfill({json:{...cached, tutorialFlags:{...cached.tutorialFlags,...body.flags},
         activeRun:{...run,combatStats:run.statSnapshot,activeBossAttemptId:run.bossAttemptId,
         lastSafeX:run.checkpoint.playerX,lastSafeY:run.checkpoint.playerY,bestHeight:0}}});
     }
-    if (path.endsWith('/boss-attempts')) return route.fulfill({json:{attemptId:'e2e_retry',runRevision:3,equippedUltimateId:'cuon360'}});
+    if (path.endsWith('/boss-attempts')) return route.fulfill({json:{attemptId:'c57733ce-7c36-4e56-b91a-252ada46849d',runRevision:3,equippedUltimateId:'cuon360'}});
     if (path.endsWith('/finish')) {
       const won = body.outcome === 'victory';
-      return route.fulfill({json:{rewardCoins:won?10:0,rewardExp:won?5:0,newCoins:won?60:50,newExp:won?5:0,newLevel:1,unlockedChapterId:won?'ch2_bamboo':null}});
+      return route.fulfill({json:{verified:true,outcome:body.outcome,rewardCoins:won?10:0,rewardExp:won?5:0,newCoins:won?60:50,newExp:won?5:0,newLevel:1,unlockedChapterId:won?'ch2_bamboo':null}});
     }
     return route.fulfill({status:503,json:{}});
   });
@@ -134,7 +134,7 @@ function buildSeededV7Progress(opts: {
       bossPracticeDone: opts.bossPracticeDone ?? true,
     },
     activeRun: {
-      runId: 'e2e_run_1',
+      runId: 'cc7f0511-36a1-45bb-a7c0-714d0b63ac25',
       chapterId,
       chapterVersion: 1,
       scene: opts.scene === 'BOSS_ARENA' ? 'BOSS_COMBAT' : opts.scene,
@@ -156,7 +156,7 @@ function buildSeededV7Progress(opts: {
       },
       offerHistory: [],
       pendingOffer: null,
-      bossAttemptId: opts.scene === 'BOSS_ARENA' ? 'e2e_attempt_1' : null,
+      bossAttemptId: opts.scene === 'BOSS_ARENA' ? '2d03007c-be06-4961-baba-12c149cb938c' : null,
       bossLootClaimedThresholds: [],
       tutorialFlags: {
         climbDone: opts.climbDone ?? true,
@@ -172,10 +172,10 @@ function buildSeededV7Progress(opts: {
     v7Progress,
     screen:
       opts.scene === 'BOSS_GATE'
-        ? 'V7_BOSS_GATE'
+        ? '_BOSS_GATE'
         : opts.scene === 'BOSS_ARENA'
-          ? 'V7_BOSS_ARENA'
-          : 'V7_CLIMBING',
+          ? '_BOSS_ARENA'
+          : '_CLIMBING',
   };
 }
 
@@ -186,14 +186,14 @@ test.describe('TaekLink Game V7 E2E', () => {
       await seedDemoAuth(page);
       const payload = buildSeededV7Progress({ scene: 'BOSS_ARENA', bossPracticeDone: true, maxHp: 500 });
       await page.addInitScript((seed) => {
-        localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(seed.v7Progress));
-        localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen: seed.screen, v7SelectedChapterId: 'ch1_dojo' }));
+        localStorage.setItem('taeklink:adventure:cache:v2:tenant-1:person-1', JSON.stringify(seed.v7Progress));
+        localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen: seed.screen, adventureSelectedChapterId: 'ch1_dojo' }));
       }, payload);
       await page.goto('/game');
-      await expect(page.getByTestId('v7-boss-arena-screen')).toBeVisible();
+      await expect(page.getByTestId('boss-arena-screen')).toBeVisible();
       // Observe the real engine without changing its input, positions or damage.
       await page.evaluate(async () => {
-        const modulePath = '/src/features/game/v7/boss/BossSimulation.ts';
+        const modulePath = '/src/features/game/adventure/boss/BossSimulation.ts';
         const { BossSimulation } = await import(/* @vite-ignore */ modulePath);
         const metrics = { movingShots: 0, movingDamage: 0, movedFrames: 0, movingTime: 0 };
         Object.assign(window, { rangedAttackMetrics: metrics });
@@ -243,20 +243,20 @@ test.describe('TaekLink Game V7 E2E', () => {
       await page.goto('/game');
 
       // V7 Lobby (replaces old V6.2 welcome/formation/deck screens)
-      await expect(page.getByTestId('v7-lobby')).toBeVisible({ timeout: 10000 });
-      await expect(page.getByTestId('v7-play-cta')).toBeVisible();
-      await expect(page.getByTestId('v7-chapter-ch1_dojo')).toBeVisible();
-      await expect(page.getByTestId('v7-chapter-ch2_bamboo')).toBeDisabled();
-      await expect(page.getByTestId('v7-chapter-ch3_cliff')).toBeDisabled();
-      await assertNoHorizontalOverflow(page, `${vp.name} v7-lobby`);
+      await expect(page.getByTestId('lobby')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByTestId('play-cta')).toBeVisible();
+      await expect(page.getByTestId('chapter-ch1_dojo')).toBeVisible();
+      await expect(page.getByTestId('chapter-ch2_bamboo')).toBeDisabled();
+      await expect(page.getByTestId('chapter-ch3_cliff')).toBeDisabled();
+      await assertNoHorizontalOverflow(page, `${vp.name} lobby`);
 
       // Collection (Ultimates + Skins, no card deck)
-      await page.getByTestId('v7-lobby-collection-btn').click();
-      await expect(page.getByTestId('v7-collection-screen')).toBeVisible();
-      await assertNoHorizontalOverflow(page, `${vp.name} v7-collection-ultimates`);
-      await page.getByTestId('v7-tab-skins').click();
+      await page.getByTestId('lobby-collection-btn').click();
+      await expect(page.getByTestId('collection-screen')).toBeVisible();
+      await assertNoHorizontalOverflow(page, `${vp.name} collection-ultimates`);
+      await page.getByTestId('tab-skins').click();
       await expect(page.getByText('TBot Võ Đường')).toBeVisible();
-      await assertNoHorizontalOverflow(page, `${vp.name} v7-collection-skins`);
+      await assertNoHorizontalOverflow(page, `${vp.name} collection-skins`);
 
       // Daily Missions + Quiz
       await setupApiMocks(page);
@@ -278,8 +278,8 @@ test.describe('TaekLink Game V7 E2E', () => {
       await assertNoHorizontalOverflow(page, `${vp.name} physical-profile`);
 
       // Back to Lobby
-      await page.getByRole('button', { name: 'Võ đường' }).click();
-      await expect(page.getByTestId('v7-lobby')).toBeVisible();
+      await page.getByRole('button', { name: 'Võ đường', exact: true }).click();
+      await expect(page.getByTestId('lobby')).toBeVisible();
     });
   }
 
@@ -290,45 +290,45 @@ test.describe('TaekLink Game V7 E2E', () => {
     await seedDemoAuth(page);
     await page.goto('/game');
 
-    await expect(page.getByTestId('v7-lobby')).toBeVisible({ timeout: 10000 });
-    await page.getByTestId('v7-play-cta').click();
+    await expect(page.getByTestId('lobby')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('play-cta').click();
 
-    await expect(page.getByTestId('v7-climbing-screen')).toBeVisible();
-    await expect(page.getByTestId('v7-ctrl-left')).toHaveCount(0);
-    await expect(page.getByTestId('v7-ctrl-right')).toHaveCount(0);
-    await expect(page.getByTestId('v7-ctrl-jump')).toBeVisible();
-    await expect(page.getByTestId('v7-climb-music-btn')).toBeVisible();
-    await page.getByTestId('v7-climb-music-btn').click();
-    await page.getByTestId('v7-climb-music-btn').click();
-    await expect(page.getByTestId('v7-climb-tutorial')).toBeVisible();
-    await expect(page.getByTestId('v7-climb-tutorial')).toContainText('Bước 1/3');
+    await expect(page.getByTestId('climbing-screen')).toBeVisible();
+    await expect(page.getByTestId('ctrl-left')).toHaveCount(0);
+    await expect(page.getByTestId('ctrl-right')).toHaveCount(0);
+    await expect(page.getByTestId('ctrl-jump')).toBeVisible();
+    await expect(page.getByTestId('climb-music-btn')).toBeVisible();
+    await page.getByTestId('climb-music-btn').click();
+    await page.getByTestId('climb-music-btn').click();
+    await expect(page.getByTestId('climb-tutorial')).toBeVisible();
+    await expect(page.getByTestId('climb-tutorial')).toContainText('Bước 1/3');
     await assertNoHorizontalOverflow(page, '375x812 climbing-tutorial-step1');
 
     // Step 1: Move left/right via keyboard or pointer
     await page.keyboard.down('ArrowRight');
     await page.waitForTimeout(180);
     await page.keyboard.up('ArrowRight');
-    await expect(page.getByTestId('v7-climb-tutorial')).toContainText('Bước 2/3');
+    await expect(page.getByTestId('climb-tutorial')).toContainText('Bước 2/3');
 
     // Step 2: Hold jump to charge KI, release to jump
-    const jumpBtn = page.getByTestId('v7-ctrl-jump');
+    const jumpBtn = page.getByTestId('ctrl-jump');
     await jumpBtn.dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
     await page.waitForTimeout(320);
     await jumpBtn.dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
-    await expect(page.getByTestId('v7-climb-tutorial')).toContainText('Bước 3/3');
+    await expect(page.getByTestId('climb-tutorial')).toContainText('Bước 3/3');
 
     // Step 3: Complete tutorial
-    await page.getByTestId('v7-climb-tutorial-done').click();
-    await expect(page.getByTestId('v7-climb-tutorial')).toHaveCount(0);
+    await page.getByTestId('climb-tutorial-done').click();
+    await expect(page.getByTestId('climb-tutorial')).toHaveCount(0);
 
     // Pause -> Replay Tutorial -> Skip
-    await page.getByTestId('v7-climb-pause-btn').click();
-    await expect(page.getByTestId('v7-pause-overlay')).toBeVisible();
+    await page.getByTestId('climb-pause-btn').click();
+    await expect(page.getByTestId('pause-overlay')).toBeVisible();
     await assertNoHorizontalOverflow(page, '375x812 climbing-pause');
     await page.getByRole('button', { name: 'Xem lại hướng dẫn nhảy' }).click();
-    await expect(page.getByTestId('v7-climb-tutorial')).toBeVisible();
-    await page.getByTestId('v7-climb-tutorial-skip').click();
-    await expect(page.getByTestId('v7-climb-tutorial')).toHaveCount(0);
+    await expect(page.getByTestId('climb-tutorial')).toBeVisible();
+    await page.getByTestId('climb-tutorial-skip').click();
+    await expect(page.getByTestId('climb-tutorial')).toHaveCount(0);
 
     // Check 320x500 and 430x800 overflow in climbing screen
     await page.setViewportSize({ width: 320, height: 500 });
@@ -337,134 +337,140 @@ test.describe('TaekLink Game V7 E2E', () => {
     await assertNoHorizontalOverflow(page, '430x800 climbing');
   });
 
-  test('Climbing Upgrade Seal -> Boss Gate + Ultimate Equip -> Boss Practice -> Boss Combat + Ultimate CG + Victory', async ({
-    page,
-  }) => {
-    test.setTimeout(60000);
-    await page.setViewportSize({ width: 375, height: 812 });
-    await seedDemoAuth(page);
+  for (const rejectResult of [false, true]) {
+    test('Climbing Upgrade Seal to Boss finish (' + (rejectResult ? 'server rejects' : 'server confirms') + ')', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(60000);
+      await seedDemoAuth(page);
+      if (rejectResult) {
+        await page.route('**/boss-attempts/*/finish', route => route.fulfill({
+          status: 422,
+          json: { type: '/errors/verification-rejected', title: 'Verification Rejected', detail: 'INSUFFICIENT_DAMAGE_FOR_VICTORY', status: 422 },
+        }));
+      }
 
-    // Seed climbing run at ch1_p1 (y=-115, x=230) so jumping left lands on ch1_p2 & collects ch1_seal_1 (x=102, y=-258)
-    const seededClimb = buildSeededV7Progress({
-      scene: 'CLIMBING',
-      climbDone: true,
-      playerX: 225,
-      playerY: -115,
-    });
-    await page.addInitScript((payload) => {
-      if (!window.localStorage.getItem('tk_game_state_v2')) {
-        window.localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
+      const seededClimb = buildSeededV7Progress({ scene: 'CLIMBING', climbDone: true });
+      const offer = {
+        offerId: 'responsive-upgrade', source: 'climb_seal', sourceId: 'ch1_seal_1', seed: 12345, selectedId: null,
+        options: [
+          { id: 'slide', category: 'technique', name: 'Lướt Tolo', description: 'Lướt nhanh để thu hẹp khoảng cách từ xa và áp sát mục tiêu.', currentStacks: 0, maxStacks: 1 },
+          { id: 'power', category: 'enhancement', name: 'Tăng sức mạnh', description: 'Tăng sát thương cho các kỹ thuật đang sử dụng.', currentStacks: 0, maxStacks: 3 },
+          { id: 'heal', category: 'enhancement', name: 'Hồi phục', description: 'Hồi máu để tiếp tục trận đấu.', currentStacks: 0, maxStacks: 1 },
+        ],
+      };
+      await page.addInitScript(({ payload, pendingOffer }) => {
+        if (!localStorage.getItem('tk_game_state_v2')) {
+          const progress = { ...payload.v7Progress, activeRun: { ...payload.v7Progress.activeRun, pendingOffer } };
+          localStorage.setItem('taeklink:adventure:cache:v2:tenant-1:person-1', JSON.stringify(progress));
+          localStorage.setItem('tk_game_state_v2', JSON.stringify({ screen: payload.screen }));
+        }
+      }, { payload: seededClimb, pendingOffer: offer });
+
+      await page.goto('/game');
+      await expect(page.getByTestId('upgrade-modal')).toBeVisible({ timeout: 10000 });
+      await page.getByTestId('upgrade-info-0').hover();
+      await expect(page.getByTestId('upgrade-detail-0')).toBeVisible();
+      for (const vp of VIEWPORTS) {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+        await assertNoHorizontalOverflow(page, vp.name + ' upgrade detail with large text');
+        await page.screenshot({ path: testInfo.outputPath('upgrade-' + vp.name + '.png') });
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.getByTestId('upgrade-opt-0').click();
+      await expect(page.getByTestId('upgrade-modal')).toHaveCount(0);
+      // Now test Boss Gate + Ultimate Equip + Boss Practice + Boss Combat + Ultimate CG + Victory
+      const seededGate = buildSeededV7Progress({
+        scene: 'BOSS_GATE',
+        climbDone: true,
+        bossPracticeDone: false,
+        damageMult: 1.3,
+        cadenceMult: 0.92,
+        maxHp: 500,
+        techniques: ['tolo', 'combo', 'spin', 'side', 'slide', 'shot'],
+        enhancements: { power: 3, speed: 3, ki: 6 },
+      });
+      await page.evaluate((payload) => {
+        window.localStorage.setItem('taeklink:adventure:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
         window.localStorage.setItem(
           'tk_game_state_v2',
           JSON.stringify({
             screen: payload.screen,
-            v7SelectedChapterId: 'ch1_dojo',
+            adventureSelectedChapterId: 'ch1_dojo',
           })
         );
-      }
-    }, seededClimb);
+      }, seededGate);
 
-    await page.goto('/game');
-    await expect(page.getByTestId('v7-climbing-screen')).toBeVisible({ timeout: 10000 });
+      await page.reload();
+      await expect(page.getByTestId('boss-gate-screen')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByTestId('gate-ult-cuon360')).toContainText('Đang trang bị');
+      await assertNoHorizontalOverflow(page, '375x812 boss-gate');
 
-    // Jump left from ch1_p1 (225, -115) toward ch1_p2 (x=35..170, y=-240) to collect ch1_seal_1
-    await page.keyboard.down('ArrowLeft');
-    await page.keyboard.down('Space');
-    await page.waitForTimeout(480);
-    await page.keyboard.up('Space');
-    await page.keyboard.up('ArrowLeft');
+      // Enter Arena -> starts in Boss Practice mode (FTUE)
+      await page.getByTestId('enter-arena-btn').click();
+      await expect(page.getByTestId('boss-arena-screen')).toBeVisible();
+      await expect(page.getByTestId('boss-practice-banner')).toBeVisible();
+      await assertNoHorizontalOverflow(page, '375x812 boss-practice');
 
-    // Wait for landing & Upgrade Seal modal (if missed due to timing, try one more short jump or verify seal modal)
-    const modalVisible = await page
-      .getByTestId('v7-upgrade-modal')
-      .isVisible({ timeout: 3000 })
-      .catch(() => false);
-    if (modalVisible) {
-      await assertNoHorizontalOverflow(page, '375x812 climbing-upgrade-modal');
-      await expect(page.getByTestId('v7-upgrade-opt-0')).toBeVisible();
-      await expect(page.getByTestId('v7-upgrade-opt-1')).toBeVisible();
-      await expect(page.getByTestId('v7-upgrade-opt-2')).toBeVisible();
-      await page.getByTestId('v7-upgrade-opt-0').click();
-      await expect(page.getByTestId('v7-upgrade-modal')).toHaveCount(0);
-    }
+      // Skip practice to enter Boss Combat
+      await page.getByTestId('boss-practice-skip').click();
+      await expect(page.getByTestId('boss-practice-banner')).toHaveCount(0);
 
-    // Now test Boss Gate + Ultimate Equip + Boss Practice + Boss Combat + Ultimate CG + Victory
-    const seededGate = buildSeededV7Progress({
-      scene: 'BOSS_GATE',
-      climbDone: true,
-      bossPracticeDone: false,
-      damageMult: 1.3,
-      cadenceMult: 0.92,
-      maxHp: 500,
-      techniques: ['tolo', 'combo', 'spin', 'side', 'slide', 'shot'],
-      enhancements: { power: 3, speed: 3, ki: 6 },
-    });
-    await page.evaluate((payload) => {
-      window.localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
-      window.localStorage.setItem(
-        'tk_game_state_v2',
-        JSON.stringify({
-          screen: payload.screen,
-          v7SelectedChapterId: 'ch1_dojo',
-        })
-      );
-    }, seededGate);
-
-    await page.reload();
-    await expect(page.getByTestId('v7-boss-gate-screen')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByTestId('v7-gate-ult-cuon360')).toContainText('Đang trang bị');
-    await assertNoHorizontalOverflow(page, '375x812 boss-gate');
-
-    // Enter Arena -> starts in Boss Practice mode (FTUE)
-    await page.getByTestId('v7-enter-arena-btn').click();
-    await expect(page.getByTestId('v7-boss-arena-screen')).toBeVisible();
-    await expect(page.getByTestId('v7-boss-practice-banner')).toBeVisible();
-    await assertNoHorizontalOverflow(page, '375x812 boss-practice');
-
-    // Skip practice to enter Boss Combat
-    await page.getByTestId('v7-boss-practice-skip').click();
-    await expect(page.getByTestId('v7-boss-practice-banner')).toHaveCount(0);
-
-    // Move up into optimal melee/mid range (gap ~45-80, not gap 0)
-    await page.keyboard.down('KeyW');
-    await page.waitForTimeout(1100);
-    await page.keyboard.up('KeyW');
-
-    // Stand still to auto-attack until Ultimate button is enabled (KI >= 100)
-    const ultBtn = page.getByTestId('v7-boss-ult-btn');
-    await expect(ultBtn).toBeVisible({ timeout: 10000 });
-    await expect(ultBtn).toBeEnabled({ timeout: 15000 });
-
-    // Move slightly if Ultimate is amber (OUT_OF_RANGE / BLOCKED), then click when READY
-    for (let i = 0; i < 6; i++) {
-      const isAmber = await ultBtn
-        .evaluate((el) => el.className.includes('border-amber-400'))
-        .catch(() => true);
-      if (!isAmber) break;
+      // Move up into optimal melee/mid range (gap ~45-80, not gap 0)
       await page.keyboard.down('KeyW');
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(1100);
       await page.keyboard.up('KeyW');
-      await page.waitForTimeout(200);
-    }
 
-    await ultBtn.click();
-    await expect(page.getByTestId('v7-cg-overlay')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('[data-testid="v7-cg-overlay"] :is(video[src="/game/v7/cuon360.mp4"],img[src="/cards/C31_phuong_vu.png"]):visible').first()).toBeVisible();
-    await assertNoHorizontalOverflow(page, '375x812 boss-cg');
+      // Stand still to auto-attack until Ultimate button is enabled (KI >= 100)
+      const ultBtn = page.getByTestId('boss-ult-btn');
+      await expect(ultBtn).toBeVisible({ timeout: 10000 });
+      await expect(ultBtn).toBeEnabled({ timeout: 15000 });
 
-    // Skip CG -> idempotent resolve
-    await page.getByTestId('v7-cg-skip-btn').click();
-    await expect(page.getByTestId('v7-cg-overlay')).toHaveCount(0);
+      // Move slightly if Ultimate is amber (OUT_OF_RANGE / BLOCKED), then click when READY
+      for (let i = 0; i < 6; i++) {
+        const isAmber = await ultBtn
+          .evaluate((el) => el.className.includes('border-amber-400'))
+          .catch(() => true);
+        if (!isAmber) break;
+        await page.keyboard.down('KeyW');
+        await page.waitForTimeout(250);
+        await page.keyboard.up('KeyW');
+        await page.waitForTimeout(200);
+      }
 
-    // Wait for boss defeat (victory)
-    await expect(page.getByTestId('v7-victory-modal')).toBeVisible({ timeout: 20000 });
-    await assertNoHorizontalOverflow(page, '375x812 boss-victory');
+      await ultBtn.click();
+      await expect(page.getByTestId('cg-overlay')).toBeVisible({ timeout: 5000 });
+      await expect(page.locator('[data-testid="cg-overlay"] :is(video[src="/game/v7/cuon360.mp4"],img[src="/cards/C31_phuong_vu.png"]):visible').first()).toBeVisible();
+      await assertNoHorizontalOverflow(page, '375x812 boss-cg');
 
-    // Advance to Next Chapter (ch2_bamboo)
-    await page.getByTestId('v7-next-chapter-btn').click();
-    await expect(page.getByTestId('v7-climbing-screen')).toBeVisible();
-    await expect(page.getByTestId('v7-climbing-screen')).toContainText('Chương 2');
-  });
+      // Skip CG -> idempotent resolve
+      await page.getByTestId('cg-skip-btn').click();
+      await expect(page.getByTestId('cg-overlay')).toHaveCount(0);
+
+      if (rejectResult) {
+        await expect(page.getByText('Chưa xác nhận được kết quả trận đấu.', { exact: true })).toBeVisible({ timeout: 20000 });
+        await expect(page.getByTestId('victory-modal')).toHaveCount(0);
+        for (const vp of VIEWPORTS) {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
+          await assertNoHorizontalOverflow(page, vp.name + ' unconfirmed boss result');
+          await page.screenshot({ path: testInfo.outputPath('unconfirmed-' + vp.name + '.png') });
+        }
+        return;
+      }
+
+      // Wait for the server-confirmed victory
+      await expect(page.getByTestId('victory-modal')).toBeVisible({ timeout: 20000 });
+      await assertNoHorizontalOverflow(page, '375x812 boss-victory');
+
+      // Advance to Next Chapter (ch2_bamboo)
+      await page.getByTestId('next-chapter-btn').click();
+      await expect(page.getByTestId('climbing-screen')).toBeVisible();
+      await expect(page.getByTestId('climbing-screen')).toContainText('Chương 2');
+    });
+  }
 
   test('Boss Defeat & Retry resets attempt cleanly', async ({ page }) => {
     test.setTimeout(45000);
@@ -482,18 +488,18 @@ test.describe('TaekLink Game V7 E2E', () => {
     });
 
     await page.addInitScript((payload) => {
-      window.localStorage.setItem('taeklink:v7:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
+      window.localStorage.setItem('taeklink:adventure:cache:v2:tenant-1:person-1', JSON.stringify(payload.v7Progress));
       window.localStorage.setItem(
         'tk_game_state_v2',
         JSON.stringify({
           screen: payload.screen,
-          v7SelectedChapterId: 'ch1_dojo',
+          adventureSelectedChapterId: 'ch1_dojo',
         })
       );
     }, seededDefeat);
 
     await page.goto('/game');
-    await expect(page.getByTestId('v7-boss-arena-screen')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('boss-arena-screen')).toBeVisible({ timeout: 10000 });
     await assertNoHorizontalOverflow(page, '320x500 boss-arena');
 
     // Walk toward boss so boss circle/projectile hits player quickly
@@ -501,12 +507,12 @@ test.describe('TaekLink Game V7 E2E', () => {
     await page.waitForTimeout(1600);
     await page.keyboard.up('KeyW');
 
-    await expect(page.getByTestId('v7-defeat-modal')).toBeVisible({ timeout: 25000 });
+    await expect(page.getByTestId('defeat-modal')).toBeVisible({ timeout: 25000 });
     await assertNoHorizontalOverflow(page, '320x500 boss-defeat');
 
     // Retry resets attempt and hides defeat modal
-    await page.getByTestId('v7-retry-boss-btn').click();
-    await expect(page.getByTestId('v7-defeat-modal')).toHaveCount(0);
-    await expect(page.getByTestId('v7-boss-arena-screen')).toBeVisible();
+    await page.getByTestId('retry-boss-btn').click();
+    await expect(page.getByTestId('defeat-modal')).toHaveCount(0);
+    await expect(page.getByTestId('boss-arena-screen')).toBeVisible();
   });
 });

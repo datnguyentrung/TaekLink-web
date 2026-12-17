@@ -5,24 +5,16 @@
 export type BgmSceneId =
   | 'BGM_DOJO'
   | 'BGM_CAMPAIGN_MAP'
-  | 'BGM_CH01'
-  | 'BGM_CH02'
-  | 'BGM_CH03'
   | 'BGM_MONTHLY_BOSS'
   | 'BGM_TOWER'
-  | 'BGM_VICTORY'
-  | 'BGM_DEFEAT';
+  | 'BGM_VICTORY';
 
 const SCALES: Record<BgmSceneId, { notes: number[]; tempoMs: number }> = {
   BGM_DOJO: { notes: [261.63, 293.66, 329.63, 392.0, 440.0], tempoMs: 900 },
   BGM_CAMPAIGN_MAP: { notes: [293.66, 329.63, 392.0, 440.0, 523.25], tempoMs: 750 },
-  BGM_CH01: { notes: [329.63, 392.0, 440.0, 523.25, 587.33], tempoMs: 600 },
-  BGM_CH02: { notes: [220.0, 261.63, 293.66, 329.63, 392.0], tempoMs: 680 },
-  BGM_CH03: { notes: [196.0, 233.08, 261.63, 293.66, 349.23], tempoMs: 520 },
   BGM_MONTHLY_BOSS: { notes: [174.61, 207.65, 233.08, 261.63, 311.13], tempoMs: 440 },
   BGM_TOWER: { notes: [246.94, 293.66, 329.63, 392.0, 493.88], tempoMs: 560 },
   BGM_VICTORY: { notes: [392.0, 440.0, 523.25, 587.33, 659.25], tempoMs: 420 },
-  BGM_DEFEAT: { notes: [220.0, 207.65, 196.0, 174.61], tempoMs: 950 },
 };
 
 export class ProceduralBgm {

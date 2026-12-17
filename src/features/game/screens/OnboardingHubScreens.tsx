@@ -1,18 +1,4 @@
 import { useGameStore } from '../state/useGameStore';
-import { LobbyScreen } from '../adventure/screens/LobbyScreen';
-
-export function WelcomeScreen() {
-  return <LobbyScreen />;
-}
-
-export function TutorialScreen() {
-  return <LobbyScreen />;
-}
-
-export function GameHubScreen() {
-  return <LobbyScreen />;
-}
-
 export function ConsentScreen() {
   const { policy, updateParentPolicy, navigate } = useGameStore();
   return (

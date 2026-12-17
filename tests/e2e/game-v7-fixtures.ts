@@ -105,7 +105,7 @@ function buildMockDailyPayload() {
 export async function setupApiMocks(page: Page, camera = false) {
   const dailyPayload = buildMockDailyPayload(); dailyPayload.flags.aiCameraEnabled = camera;
 
-  await page.route('**/api/v1/game/v7/**', async (route) => {
+  await page.route('**/api/v1/game/**', async (route) => {
     const url = route.request().url();
     if (url.endsWith('/progress')) {
       return route.fulfill({
@@ -114,7 +114,7 @@ export async function setupApiMocks(page: Page, camera = false) {
         body: JSON.stringify({
           playerId: 'stu-1',
           tenantId: 't1',
-          catalogVersion: 'v7.1',
+          catalogVersion: 'adventure.1',
           coins: 500,
           exp: 120,
           level: 3,

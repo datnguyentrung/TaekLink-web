@@ -6,9 +6,8 @@ import type { BossHudSnapshot, UltimateCastRecord } from '../boss/BossSimulation
 import { useBossPauseController } from '../boss/useBossPauseController';
 import { getChapterDefinition } from '../catalog/chapters';
 import { getBossSkillInfo } from '../catalog/skill-info';
-import { TECHNIQUE_CATALOG } from '../catalog/skills';
+import { TECHNIQUE_CATALOG, normalizeTechniqueId } from '../catalog/skills';
 import { getUltimateSpec } from '../catalog/ultimates';
-import { CombatSkillHud } from '../components/CombatSkillHud';
 import { CountdownOverlay } from '../components/CountdownOverlay';
 import { PauseOverlay } from '../components/PauseOverlay';
 import { SkillInfoModal } from '../components/SkillInfoModal';
@@ -26,6 +25,8 @@ export function BossArenaScreen() {
     adventureSelectedChapterId,
     adventureBossPracticeReplay,
     adventureVictoryInfo,
+    adventureSyncing,
+    autoBasicEnabled,
     adventureCompleteBossPractice,
     adventureReplayBossPractice,
     adventureTriggerBossLoot,
@@ -56,10 +57,12 @@ export function BossArenaScreen() {
   const [outcome, setOutcome] = useState<'victory' | 'defeat' | null>(null);
   const [activeCast, setActiveCast] = useState<UltimateCastRecord | null>(null);
   const [showRanges, setShowRanges] = useState(true);
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const joyPointerIdRef = useRef<number | null>(null);
 
   const practiceQueue = useMemo<TechniqueId[]>(() => {
-    const techs = activeRun?.climbingBuild.techniques ?? ['tolo'];
-    const specials = techs.filter((id) => id !== 'tolo' && id !== 'shot');
+    const techs = (activeRun?.climbingBuild.techniques ?? ['tolo']).map(normalizeTechniqueId);
+    const specials = techs.filter((id) => id !== 'tolo');
     return specials.length > 0 ? specials : ['tolo'];
   }, [activeRun?.climbingBuild.techniques]);
 
@@ -120,11 +123,16 @@ export function BossArenaScreen() {
     }
   }, [activeRun?.activeBuild]);
 
+  useEffect(() => {
+    engineRef.current?.setAutoBasicEnabled(autoBasicEnabled);
+  }, [autoBasicEnabled]);
+
   // Mount BossEngine
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const run = useGameStore.getState().adventureProgress.activeRun;
+    const state = useGameStore.getState();
+    const run = state.adventureProgress.activeRun;
     if (!run) return;
 
     const engine = new BossEngine({
@@ -133,6 +141,8 @@ export function BossArenaScreen() {
       build: run.activeBuild,
       stats: run.statSnapshot,
       ultimateId: run.equippedUltimateId,
+      loadout: state.adventureProgress.equippedLoadout ?? ['tolo'],
+      autoBasicEnabled: state.autoBasicEnabled,
       seed: run.seed,
       claimedLootThresholds: run.bossLootClaimedThresholds,
       spriteUrl: '/game/adventure/tbot.webp',
@@ -167,12 +177,11 @@ export function BossArenaScreen() {
           });
           setActiveCast(cast);
         },
-        onOutcome: (res) => {
+        onOutcome: (res, snap) => {
           setOutcome(res);
-          const snap = latestHudRef.current;
           const telemetry = {
-            clockSec: snap?.clockSec ?? 0,
-            damageDone: snap?.damageDone ?? 0,
+            clockSec: snap.clockSec,
+            damageDone: snap.damageDone,
             ultimateCasts: [...ultimateCastsRef.current],
           };
           if (res === 'victory') {
@@ -291,6 +300,33 @@ export function BossArenaScreen() {
                 {playerHp}/{playerMaxHp}
               </span>
             </div>
+            {/* Boss Guard Break Track */}
+            <div className="mt-1 flex items-center gap-2">
+              <span className="shrink-0 text-[9px] font-bold text-amber-300">
+                {(hud?.bossBrokenSec ?? 0) > 0 ? 'CHOÁNG' : 'PHÁ THẾ'}
+              </span>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full transition-all duration-100 ${
+                    (hud?.bossBrokenSec ?? 0) > 0
+                      ? 'bg-cyan-300'
+                      : 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                  }`}
+                  style={{
+                    width: `${
+                      (hud?.bossBrokenSec ?? 0) > 0
+                        ? Math.min(100, Math.round(((hud?.bossBrokenSec ?? 0) / 1.5) * 100))
+                        : Math.min(100, Math.round(hud?.bossGuard ?? 0))
+                    }%`,
+                  }}
+                />
+              </div>
+              <span className="shrink-0 text-[9px] font-bold text-amber-200">
+                {(hud?.bossBrokenSec ?? 0) > 0
+                  ? `${(hud?.bossBrokenSec ?? 0).toFixed(1)}s`
+                  : `${Math.round(hud?.bossGuard ?? 0)}/100`}
+              </span>
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -392,39 +428,200 @@ export function BossArenaScreen() {
 
       </div>
 
-      {/* Row 3 (shrink-0): Dedicated Bottom Combat Skill Strip + Radial Ultimate Button */}
+      {/* Row 3 (shrink-0): Hybrid Combat V2 Controls — Left 360° Joystick + Right Quick-Switch & Attack */}
       {showArenaHud && hud && (
-        <div className="arena-hud-bar min-w-0">
-          <CombatSkillHud
-            skillStates={hud.skillStates}
-            nextSkillId={hud.nextSkillId}
-            selectedSkillId={
-              pauseFlow.phase.kind === 'skill_info' ? pauseFlow.phase.skillId : null
-            }
-            disabled={Boolean(pendingOffer) || pauseBlockedByOverlay}
-            onSelectSkill={pauseFlow.inspectSkill}
-            className="min-w-0 flex-1"
-          />
-          <div className="shrink-0">
-            <UltimateRadialButton
-              ki={hud.ki}
-              status={hud.ultimateStatus}
-              ultimateId={ultSpec.id}
-              ultimateName={ultSpec.name}
-              reason={hud.ultimateReason}
-              onCast={() => {
-                if (hud.ultimateReady && !pauseBlockedByOverlay && !pendingOffer) {
-                  engineRef.current?.castUltimate();
-                }
+        <div
+          className="arena-hud-bar min-w-0 justify-between gap-2 px-2 py-1.5"
+          data-testid="hybrid-combat-hud"
+        >
+          {/* Left: 360° Movement Joystick */}
+          <div
+            data-testid="combat-joystick"
+            className="relative flex h-20 w-20 shrink-0 touch-none select-none items-center justify-center rounded-full border border-slate-700/90 bg-slate-900/85 shadow-inner sm:h-24 sm:w-24"
+            style={{ touchAction: 'none' }}
+            onPointerDown={(e) => {
+              if (Boolean(pendingOffer) || pauseBlockedByOverlay) return;
+              joyPointerIdRef.current = e.pointerId;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const rect = e.currentTarget.getBoundingClientRect();
+              const cx = rect.left + rect.width / 2;
+              const cy = rect.top + rect.height / 2;
+              const maxR = rect.width * 0.36;
+              const dx = e.clientX - cx;
+              const dy = e.clientY - cy;
+              const dist = Math.hypot(dx, dy);
+              const clamped = dist > maxR && dist > 0 ? maxR / dist : 1;
+              const kx = dx * clamped;
+              const ky = dy * clamped;
+              setJoyKnob({ x: kx, y: ky });
+              const mag = Math.min(1, dist / maxR);
+              if (mag < 0.12 || dist < 1) {
+                engineRef.current?.setJoystickVector(0, 0);
+              } else {
+                engineRef.current?.setJoystickVector((dx / dist) * mag, (dy / dist) * mag);
+              }
+            }}
+            onPointerMove={(e) => {
+              if (joyPointerIdRef.current !== e.pointerId) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const cx = rect.left + rect.width / 2;
+              const cy = rect.top + rect.height / 2;
+              const maxR = rect.width * 0.36;
+              const dx = e.clientX - cx;
+              const dy = e.clientY - cy;
+              const dist = Math.hypot(dx, dy);
+              const clamped = dist > maxR && dist > 0 ? maxR / dist : 1;
+              const kx = dx * clamped;
+              const ky = dy * clamped;
+              setJoyKnob({ x: kx, y: ky });
+              const mag = Math.min(1, dist / maxR);
+              if (mag < 0.12 || dist < 1) {
+                engineRef.current?.setJoystickVector(0, 0);
+              } else {
+                engineRef.current?.setJoystickVector((dx / dist) * mag, (dy / dist) * mag);
+              }
+            }}
+            onPointerUp={(e) => {
+              if (joyPointerIdRef.current === e.pointerId) {
+                joyPointerIdRef.current = null;
+                setJoyKnob({ x: 0, y: 0 });
+                engineRef.current?.setJoystickVector(0, 0);
+              }
+            }}
+            onPointerCancel={() => {
+              joyPointerIdRef.current = null;
+              setJoyKnob({ x: 0, y: 0 });
+              engineRef.current?.setJoystickVector(0, 0);
+            }}
+            onLostPointerCapture={() => {
+              joyPointerIdRef.current = null;
+              setJoyKnob({ x: 0, y: 0 });
+              engineRef.current?.setJoystickVector(0, 0);
+            }}
+          >
+            <div className="pointer-events-none h-10 w-10 rounded-full border border-slate-700/60" />
+            <div
+              className="pointer-events-none absolute h-8 w-8 rounded-full border border-sky-300/70 bg-sky-500/40 shadow"
+              style={{
+                transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
               }}
             />
+          </div>
+
+          {/* Right: Quick-Switch Slots (1-3) + Attack Button + Ultimate */}
+          <div className="flex min-w-0 flex-1 flex-col items-end gap-1.5">
+            {/* Quick-Switch Technique Slots */}
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
+              {hud.loadout.map((tid, idx) => {
+                const tech = TECHNIQUE_CATALOG[tid];
+                const isActive = hud.activeSkillId === tid;
+                return (
+                  <button
+                    key={tid}
+                    type="button"
+                    data-testid={`quick-switch-${tid}`}
+                    disabled={Boolean(pendingOffer) || pauseBlockedByOverlay || hud.chargeHeld}
+                    onClick={() => engineRef.current?.switchTechnique(tid)}
+                    className={`min-h-[30px] rounded-lg border px-2 py-0.5 text-[10px] font-extrabold transition ${
+                      isActive
+                        ? 'border-amber-400 bg-amber-500/25 text-amber-100'
+                        : 'border-slate-700 bg-slate-800/90 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    <span className="mr-1 text-slate-400">{idx + 1}.</span>
+                    {tech?.shortName ?? tid}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-label="Thông tin kỹ thuật"
+                disabled={Boolean(pendingOffer) || pauseBlockedByOverlay}
+                onClick={() => pauseFlow.inspectSkill(hud.activeSkillId)}
+                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-xs font-bold text-slate-300"
+              >
+                ⓘ
+              </button>
+            </div>
+
+            {/* Ultimate + Single Touch/Hold/Release Attack Button */}
+            <div className="flex items-center justify-end gap-2">
+              <div className="shrink-0">
+                <UltimateRadialButton
+                  ki={hud.ki}
+                  status={hud.ultimateStatus}
+                  ultimateId={ultSpec.id}
+                  ultimateName={ultSpec.name}
+                  reason={hud.ultimateReason}
+                  onCast={() => {
+                    if (hud.ultimateReady && !pauseBlockedByOverlay && !pendingOffer) {
+                      engineRef.current?.castUltimate();
+                    }
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                data-testid="hybrid-attack-btn"
+                disabled={Boolean(pendingOffer) || pauseBlockedByOverlay}
+                style={{ touchAction: 'none' }}
+                onPointerDown={(e) => {
+                  if (Boolean(pendingOffer) || pauseBlockedByOverlay) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  engineRef.current?.beginCharge();
+                }}
+                onPointerUp={() => {
+                  engineRef.current?.releaseCharge();
+                }}
+                onPointerCancel={() => {
+                  engineRef.current?.cancelCharge();
+                }}
+                onLostPointerCapture={() => {
+                  engineRef.current?.cancelCharge();
+                }}
+                className={`flex min-h-[54px] min-w-[96px] select-none flex-col items-center justify-center rounded-2xl border-2 px-3 py-1 text-center transition sm:min-w-[112px] ${
+                  hud.chargeHeld
+                    ? hud.chargeQuality === 'perfect'
+                      ? 'border-amber-300 bg-amber-500/35 text-amber-50 shadow-lg shadow-amber-500/25'
+                      : hud.chargeQuality === 'good'
+                        ? 'border-sky-300 bg-sky-500/30 text-sky-50'
+                        : 'border-slate-300 bg-slate-700/80 text-white'
+                    : hud.isCounterWindow
+                      ? 'border-emerald-400 bg-emerald-600/30 text-emerald-100'
+                      : hud.globalCooldown > 0
+                        ? 'border-slate-700 bg-slate-900/90 text-slate-400'
+                        : 'border-rose-500/80 bg-rose-600/25 text-white'
+                }`}
+              >
+                <span className="text-xs font-black leading-tight">
+                  {hud.chargeHeld
+                    ? hud.chargeQuality === 'perfect'
+                      ? 'PERFECT!'
+                      : hud.chargeQuality === 'good'
+                        ? 'GOOD!'
+                        : 'ĐANG TỤ...'
+                    : hud.isCounterWindow
+                      ? 'PHẢN ĐÒN!'
+                      : TECHNIQUE_CATALOG[hud.activeSkillId]?.shortName ?? 'Tấn công'}
+                </span>
+                <span className="mt-0.5 text-[9px] font-semibold opacity-85">
+                  {hud.globalCooldown > 0
+                    ? `Hồi ${hud.globalCooldown.toFixed(1)}s`
+                    : hud.chargeHeld
+                      ? 'Thả để tung'
+                      : hud.inRange
+                        ? 'Chạm / Giữ'
+                        : 'Ngoài tầm'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* Bottom Hint (desktop keyboard only) */}
       <div className="hidden sm:block shrink-0 bg-slate-950 py-1 text-center text-[10px] text-slate-400">
-        Kéo để di chuyển · Nội lực tự bắn trong tầm khi di chuyển · Thả tay dùng kỹ thuật · WASD / Phím mũi tên · Space: Tuyệt kỹ
+        WASD / Mũi tên: Di chuyển · 1/2/3: Đổi kỹ thuật · Space: Giữ/thả kỹ thuật · Phím khác: Tuyệt kỹ bằng nút
       </div>
 
       {/* Skill Info Modal (covers full stage and immediately pauses battle) */}
@@ -441,15 +638,15 @@ export function BossArenaScreen() {
       )}
 
       {/* Victory Sequence (Stages 2-4, unified full-stage backdrop) */}
-      {outcome === 'victory' && (
+      {outcome === 'victory' && adventureVictoryInfo && (
         <VictorySequence
           chapterName={chapter.name}
           bossName={chapter.boss.name}
-          coins={adventureVictoryInfo?.coins ?? 0}
-          exp={adventureVictoryInfo?.exp ?? 0}
+          coins={adventureVictoryInfo.coins}
+          exp={adventureVictoryInfo.exp}
           accountXp={profile.accountXp}
-          leveledUp={adventureVictoryInfo?.leveledUp}
-          nextChapterId={adventureVictoryInfo?.nextChapterId ?? null}
+          leveledUp={adventureVictoryInfo.leveledUp}
+          nextChapterId={adventureVictoryInfo.nextChapterId}
           onNextChapter={(nextId) => {
             void adventureStartOrContinueRun(nextId, true);
           }}
@@ -457,6 +654,22 @@ export function BossArenaScreen() {
             void adventureAbandonRunToLobby();
           }}
         />
+      )}
+
+      {outcome === 'victory' && !adventureVictoryInfo && (
+        <div className="modal-backdrop">
+          <div className="modal-panel min-w-0 space-y-3 text-center" role="status">
+            <p className="break-words text-sm font-bold text-slate-100">
+              {adventureSyncing ? 'Đang xác nhận kết quả trận đấu…' : 'Chưa xác nhận được kết quả trận đấu.'}
+            </p>
+            {!adventureSyncing && (
+              <button type="button" className="rpg-btn-secondary min-h-[44px] w-full whitespace-normal px-3 py-2"
+                onClick={() => navigate('U04_HUB')}>
+                Về Võ Đường
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Defeat Result Modal */}

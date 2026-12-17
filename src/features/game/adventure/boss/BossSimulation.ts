@@ -2,16 +2,19 @@ import type {
   BossConfig,
   BossId,
   CombatStats,
+  HybridEffectKind,
   RockObstacleDef,
   RunBuild,
   TechniqueId,
-  TechniqueSpec,
   UltimateSpec,
 } from '../contracts/adventure.types.ts';
 import {
   createSeededRng,
-  SPECIAL_TECHNIQUE_IDS,
+  HYBRID_COMBAT_CONFIG,
+  normalizeTechniqueId,
+  resolveTechniqueStats,
   TECHNIQUE_CATALOG,
+  type CastQuality,
 } from '../catalog/skills.ts';
 import { computeUltimateDamage, getUltimateSpec } from '../catalog/ultimates.ts';
 
@@ -64,12 +67,13 @@ export interface BossPlayerState {
   rate: number;
   kiGain: number;
   ki: number;
-  pierce: boolean;
-  homing: boolean;
-  shotRange: number;
   skills: TechniqueId[];
+  loadout: TechniqueId[];
+  activeTechniqueId: TechniqueId;
   invuln: number;
   anim: number;
+  globalCooldown: number;
+  globalCooldownTotal: number;
   cooldowns: Partial<Record<TechniqueId, number>>;
   lastSkill: TechniqueId | null;
 }
@@ -85,27 +89,47 @@ export interface BossEntityState {
   fsm: BossFsmState;
   stateTimer: number;
   phase: 1 | 2;
+  guard: number;
+  brokenTimer: number;
 }
 
-export interface ActiveSkillAction {
-  id: TechniqueId;
-  from: Point2D;
-  goal: Point2D;
+export interface ChargeState {
+  held: boolean;
+  ready: boolean;
   elapsed: number;
-  duration: number;
-  angle: number;
+  snapshotTechId: TechniqueId | null;
 }
 
-export interface PlayerProjectile {
+export interface HybridEffect {
+  castId: number;
+  techniqueId: TechniqueId;
+  effectKind: HybridEffectKind;
+  quality: CastQuality;
+  isCounter: boolean;
+  isCrit: boolean;
+  basic: boolean;
+  delay: number;
+  age: number;
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  t: number;
+  tx: number;
+  ty: number;
+  angle: number;
+  speed: number;
+  r: number;
+  range: number;
+  travel: number;
   damage: number;
-  pierce: boolean;
-  homing: boolean;
+  breakAmount: number;
+  knockbackBreakMult: number;
+  bouncesLeft: number;
+  legIndex: number;
+  hitLegs: Set<number>;
+  hitOut: boolean;
+  hitBack: boolean;
+  returning: boolean;
   way: Point2D[];
+  dead?: boolean;
 }
 
 export interface EnemyProjectile {
@@ -147,6 +171,9 @@ export interface ArenaFx {
   ring?: boolean;
   blast?: boolean;
   blastRadius?: number;
+  lightning?: boolean;
+  fromX?: number;
+  fromY?: number;
 }
 
 export interface UltimateCastRecord {
@@ -166,9 +193,12 @@ export interface BossSimulationEvents {
   practiceCompletedSkill: TechniqueId | null;
   hitSkill: TechniqueId | null;
   hitDamage: number;
+  hitstopSec: number;
+  shakeAmount: number;
   ultimateCast: UltimateCastRecord | null;
   telegraphStarted: boolean;
   phaseTransition: boolean;
+  guardBroken: boolean;
   outcome: 'victory' | 'defeat' | null;
 }
 
@@ -185,6 +215,7 @@ export interface SkillHudEntry {
   cooldownRemaining: number;
   cooldownTotal: number;
   active: boolean;
+  range: number;
 }
 
 export type UltimateHudStatus =
@@ -200,14 +231,26 @@ export interface BossHudSnapshot {
   bossMaxHp: number;
   bossFsm: BossFsmState;
   bossPhase: 1 | 2;
+  bossGuard: number;
+  bossBrokenSec: number;
   playerHp: number;
   playerMaxHp: number;
   ki: number;
   gap: number;
-  activeSkillId: TechniqueId | null;
+  centerDist: number;
+  activeSkillId: TechniqueId;
   nextSkillId: TechniqueId | null;
   skills: TechniqueId[];
+  loadout: TechniqueId[];
   skillStates: SkillHudEntry[];
+  globalCooldown: number;
+  globalCooldownTotal: number;
+  inRange: boolean;
+  isCounterWindow: boolean;
+  chargeHeld: boolean;
+  chargeReady: boolean;
+  chargeElapsed: number;
+  chargeQuality: CastQuality;
   cooldowns: Partial<Record<TechniqueId, number>>;
   ultimateReady: boolean;
   ultimateStatus: UltimateHudStatus;
@@ -215,18 +258,31 @@ export interface BossHudSnapshot {
   finishing: boolean;
   clockSec: number;
   damageDone: number;
+  stats: {
+    normal: number;
+    good: number;
+    perfect: number;
+    counter: number;
+    hits: number;
+    breaks: number;
+    miss: number;
+  };
   practiceSkill: TechniqueId | null;
   lastHitSkill: TechniqueId | null;
+  notice: string;
+  noticeColor: string;
 }
 
 export interface BossSimulationOptions {
   boss: BossConfig;
   build: RunBuild;
+  loadout?: TechniqueId[];
   stats?: CombatStats;
   ultimateId?: string;
   seed?: number;
   claimedLootThresholds?: number[];
   finisherDurationSec?: number;
+  autoBasicEnabled?: boolean;
 }
 
 const clamp = (v: number, min: number, max: number): number =>
@@ -235,12 +291,13 @@ const clamp = (v: number, min: number, max: number): number =>
 const dist = (a: Point2D, b: Point2D): number =>
   Math.hypot(a.x - b.x, a.y - b.y);
 
-/**
- * Pure, deterministic, DOM-free simulation for Boss Arena V2.1.
- * Owns player movement, circle/LOS collisions, Dijkstra homing routing,
- * LRU fair skill selection, Boss FSM, loot thresholds, practice mode,
- * and idempotent Ultimate cast/resolve.
- */
+export function qualityAt(elapsedSec: number): CastQuality {
+  const t = HYBRID_COMBAT_CONFIG.timing;
+  if (elapsedSec >= t.perfectMinSec && elapsedSec <= t.perfectMaxSec) return 'perfect';
+  if (elapsedSec >= t.goodMinSec && elapsedSec <= t.goodMaxSec) return 'good';
+  return 'normal';
+}
+
 export class BossSimulation {
   readonly bossConfig: BossConfig;
   readonly rocks: readonly RockObstacleDef[];
@@ -249,22 +306,23 @@ export class BossSimulation {
   mode: BossArenaMode = 'combat';
   player: BossPlayerState;
   boss: BossEntityState;
-  shots: PlayerProjectile[] = [];
+  build: RunBuild;
+  combatStats: CombatStats;
+  shots: HybridEffect[] = [];
   enemyShots: EnemyProjectile[] = [];
   fx: ArenaFx[] = [];
   loot: LootSeal[] = [];
   claimedThresholds: Set<number>;
 
   clock = 0;
-  damageDone = 0;
   nextAttack = 1.7;
-  nextShot = 0.35;
-  nextBasicShot = 0.35;
+  autoBasicEnabled = false;
+  nextBasicShot = 0.85;
   telegraph: BossTelegraph | null = null;
-  action: ActiveSkillAction | null = null;
-  activeTech: TechniqueId | null = null;
+  charge: ChargeState = { held: false, ready: false, elapsed: 0, snapshotTechId: null };
 
-  notice = '';
+  notice = 'Sẵn sàng';
+  noticeColor = '#f5c978';
   noticeTime = 0;
   lastHit: TechniqueId | null = null;
   hitFlash = 0;
@@ -279,1018 +337,1077 @@ export class BossSimulation {
   practiceDoneTimer = 0;
 
   activeCast: UltimateCastRecord | null = null;
-
+  private castCounter = 0;
+  private hybridCastSeq = 0;
   private rng: () => number;
-  private attackSeq = 0;
-  private lastUsedSeq: Partial<Record<TechniqueId, number>> = {};
-  private castSeq = 0;
-  private statsDamageMult: number;
-  private statsSpeedMult: number;
-  private statsCadenceMult: number;
+  private outcomeReported: 'victory' | 'defeat' | null = null;
+
+  damageDone = 0;
+  combatStatsCounters = {
+    normal: 0,
+    good: 0,
+    perfect: 0,
+    counter: 0,
+    hits: 0,
+    breaks: 0,
+    miss: 0,
+  };
 
   constructor(options: BossSimulationOptions) {
     this.bossConfig = options.boss;
-    this.rocks = options.boss.rocks.map((r) => ({ ...r }));
-    this.ultimateSpec = getUltimateSpec(options.ultimateId ?? 'cuon360');
-    this.rng = createSeededRng(options.seed ?? 1337);
+    this.rocks = options.boss.rocks ?? [];
+    this.ultimateSpec = getUltimateSpec(options.ultimateId);
+    this.rng = createSeededRng(options.seed ?? 1);
     this.claimedThresholds = new Set(options.claimedLootThresholds ?? []);
-
-    this.statsDamageMult = options.stats?.damageMult ?? 1;
-    this.statsSpeedMult = options.stats?.speedMult ?? 1;
-    this.statsCadenceMult = options.stats?.cadenceMult ?? 1;
     this.finisherDurationSec = options.finisherDurationSec ?? 0.85;
+    this.autoBasicEnabled = Boolean(options.autoBasicEnabled);
+    this.build = { ...options.build, techniques: [...options.build.techniques], enhancements: { ...options.build.enhancements }, appliedOfferIds: [...options.build.appliedOfferIds] };
+    this.combatStats = options.stats ?? {
+      damageMult: 1,
+      maxHp: options.build.maxHp || 100,
+      speedMult: 1,
+      cadenceMult: 1,
+      climbRecoverMult: 1,
+      sourceVersion: 1,
+    };
 
-    this.player = this.createPlayerState(options.build);
-    this.boss = this.createBossState(options.boss);
-  }
+    const loadout = this.resolveLoadout(options.loadout, options.build.techniques);
+    const maxHp = Math.max(1, options.build.maxHp || this.combatStats.maxHp || 100);
+    const baseSpeed = 165 * (this.combatStats.speedMult || 1);
 
-  private createPlayerState(build: RunBuild): BossPlayerState {
-    const skills: TechniqueId[] = [...build.techniques];
-    if (!skills.includes('tolo')) skills.unshift('tolo');
-    if (!skills.includes('shot')) skills.push('shot');
-
-    return {
+    this.player = {
       x: 180,
-      y: 452,
-      r: 12,
-      hp: Math.min(build.hp, build.maxHp),
-      maxHp: build.maxHp,
-      speed: 155 * build.moveMult * this.statsSpeedMult,
-      power: build.powerMult * this.statsDamageMult,
-      rate: build.rateMult * this.statsCadenceMult,
-      kiGain: build.kiGainMult,
+      y: 410,
+      r: 16,
+      hp: Math.min(maxHp, options.build.hp || maxHp),
+      maxHp,
+      speed: baseSpeed,
+      power: options.build.powerMult || 1,
+      rate: options.build.rateMult || 1,
+      kiGain: options.build.kiGainMult || 1,
       ki: 0,
-      pierce: build.pierce,
-      homing: build.homing,
-      shotRange: build.shotRange,
-      skills,
+      skills: loadout,
+      loadout,
+      activeTechniqueId: loadout[0],
       invuln: 0,
       anim: 0,
+      globalCooldown: 0,
+      globalCooldownTotal: 1.0,
       cooldowns: {},
       lastSkill: null,
     };
-  }
 
-  private createBossState(cfg: BossConfig): BossEntityState {
-    return {
-      id: cfg.id,
-      name: cfg.name,
-      x: cfg.spawnX,
-      y: cfg.spawnY,
-      r: cfg.radius,
-      hp: cfg.maxHp,
-      maxHp: cfg.maxHp,
+    this.boss = {
+      id: options.boss.id,
+      name: options.boss.name,
+      x: options.boss.spawnX,
+      y: options.boss.spawnY,
+      r: options.boss.radius,
+      hp: options.boss.maxHp,
+      maxHp: options.boss.maxHp,
       fsm: 'IDLE',
       stateTimer: 0,
       phase: 1,
+      guard: 0,
+      brokenTimer: 0,
     };
   }
 
-  syncBuild(build: RunBuild): void {
-    const prevHp = this.player.hp;
-    const prevMaxHp = this.player.maxHp;
-    const hpDiff = build.hp - prevHp;
-    const nextMaxHp = Math.max(prevMaxHp, build.maxHp);
-
-    this.player.skills = [...build.techniques];
-    if (!this.player.skills.includes('tolo')) this.player.skills.unshift('tolo');
-    if (!this.player.skills.includes('shot')) this.player.skills.push('shot');
-
-    this.player.speed = 155 * build.moveMult * this.statsSpeedMult;
-    this.player.power = build.powerMult * this.statsDamageMult;
-    this.player.rate = build.rateMult * this.statsCadenceMult;
-    this.player.kiGain = build.kiGainMult;
-    this.player.pierce = build.pierce;
-    this.player.homing = build.homing;
-    this.player.shotRange = build.shotRange;
-    this.player.maxHp = nextMaxHp;
-    if (hpDiff > 0) {
-      this.player.hp = Math.min(nextMaxHp, build.hp);
-    } else {
-      this.player.hp = Math.min(nextMaxHp, this.player.hp);
+  private resolveLoadout(requested?: TechniqueId[], owned?: TechniqueId[]): TechniqueId[] {
+    const raw = (requested && requested.length > 0 ? requested : owned) ?? ['tolo'];
+    const out: TechniqueId[] = [];
+    for (const id of raw) {
+      const norm = normalizeTechniqueId(id);
+      if (!out.includes(norm) && out.length < 3) {
+        out.push(norm);
+      }
     }
+    return out.length > 0 ? out : ['tolo'];
   }
 
-  resetForRetry(climbingBuild: RunBuild, seed?: number): void {
+  setAutoBasicEnabled(enabled: boolean): void {
+    this.autoBasicEnabled = enabled;
+  }
+
+  syncBuild(build: RunBuild): void {
+    this.build = {
+      ...build,
+      techniques: [...build.techniques],
+      enhancements: { ...build.enhancements },
+      appliedOfferIds: [...build.appliedOfferIds],
+    };
+    this.player.hp = Math.min(this.player.maxHp, build.hp);
+    this.player.power = build.powerMult;
+    this.player.rate = build.rateMult;
+    this.player.kiGain = build.kiGainMult;
+  }
+
+  resetForRetry(climbingBuild: RunBuild, seed?: number, loadout?: TechniqueId[]): void {
     if (seed !== undefined) {
       this.rng = createSeededRng(seed);
     }
-    this.player = this.createPlayerState(climbingBuild);
-    this.boss = this.createBossState(this.bossConfig);
+    this.syncBuild(climbingBuild);
+    const resolvedLoadout = this.resolveLoadout(loadout ?? this.player.loadout, climbingBuild.techniques);
+    this.player.loadout = resolvedLoadout;
+    this.player.skills = resolvedLoadout;
+    this.player.activeTechniqueId = resolvedLoadout[0];
+    this.player.x = 180;
+    this.player.y = 410;
+    this.player.hp = this.player.maxHp;
+    this.player.ki = 0;
+    this.player.invuln = 0;
+    this.player.globalCooldown = 0;
+    this.player.cooldowns = {};
+    this.player.lastSkill = null;
+
+    this.boss.x = this.bossConfig.spawnX;
+    this.boss.y = this.bossConfig.spawnY;
+    this.boss.hp = this.boss.maxHp;
+    this.boss.fsm = 'IDLE';
+    this.boss.stateTimer = 0;
+    this.boss.phase = 1;
+    this.boss.guard = 0;
+    this.boss.brokenTimer = 0;
+
     this.shots = [];
     this.enemyShots = [];
     this.fx = [];
     this.loot = [];
     this.claimedThresholds.clear();
     this.clock = 0;
-    this.damageDone = 0;
     this.nextAttack = 1.7;
-    this.nextShot = 0.35;
-    this.nextBasicShot = 0.35;
+    this.nextBasicShot = 0.85;
     this.telegraph = null;
-    this.action = null;
-    this.activeTech = null;
-    this.notice = '';
-    this.noticeTime = 0;
-    this.lastHit = null;
+    this.cancelCharge();
     this.hitFlash = 0;
     this.bossHitFlash = 0;
     this.finishing = false;
     this.finisherTimer = 0;
     this.phase2Triggered = false;
-    this.practice = false;
-    this.guideTarget = null;
-    this.practiceDoneTimer = 0;
     this.activeCast = null;
-    this.lastUsedSeq = {};
-    this.attackSeq = 0;
+    this.outcomeReported = null;
+    this.damageDone = 0;
+    this.combatStatsCounters = { normal: 0, good: 0, perfect: 0, counter: 0, hits: 0, breaks: 0, miss: 0 };
     this.mode = 'combat';
+    this.say('Sẵn sàng', '#f5c978', 1.2);
   }
 
   startPractice(skillId: TechniqueId): void {
-    const spec = TECHNIQUE_CATALOG[skillId];
+    const norm = normalizeTechniqueId(skillId);
     this.practice = true;
     this.mode = 'practice';
-    this.guideTarget = skillId;
-    this.practiceDoneTimer = 0;
-    this.player.x = this.boss.x;
-    this.player.y = clamp(
-      this.boss.y + this.player.r + this.boss.r + this.maxRange(skillId) + 35,
-      ARENA_BOUNDS.minPlayerY,
-      ARENA_BOUNDS.maxPlayerY
-    );
-    this.resolvePlayerCollisions();
-    this.player.cooldowns = {};
-    this.nextShot = 0;
-    this.nextBasicShot = 0;
-    this.action = null;
-    this.activeTech = null;
+    this.guideTarget = norm;
+    if (!this.player.loadout.includes(norm)) {
+      this.player.loadout = [norm, ...this.player.loadout].slice(0, 3);
+      this.player.skills = this.player.loadout;
+    }
+    this.player.activeTechniqueId = norm;
+    this.player.x = 180;
+    this.player.y = 310;
+    this.boss.x = 180;
+    this.boss.y = 157;
+    this.player.globalCooldown = 0;
     this.shots = [];
     this.enemyShots = [];
-    this.fx = [];
     this.telegraph = null;
-    this.notice = `${spec.name} • ${spec.activationMin}–${this.maxRange(skillId)}`;
-    this.noticeTime = 2.5;
-    this.lastHit = null;
-    this.hitFlash = 0;
-    this.bossHitFlash = 0;
-    this.finishing = false;
-    this.finisherTimer = 0;
-    this.phase2Triggered = false;
+    this.cancelCharge();
+    this.practiceDoneTimer = 0;
+    this.say(`Tập ${TECHNIQUE_CATALOG[norm].name}: giữ và thả!`, '#7dd3fc', 2.0);
   }
 
   beginCombat(): void {
     this.practice = false;
-    this.mode = 'combat';
     this.guideTarget = null;
     this.practiceDoneTimer = 0;
+    this.mode = 'combat';
     this.player.x = 180;
-    this.player.y = 452;
-    this.player.cooldowns = {};
-    this.player.ki = 0;
-    this.player.invuln = 0;
-    this.boss.fsm = 'IDLE';
-    this.boss.stateTimer = 0;
-    this.action = null;
-    this.activeTech = null;
-    this.lastHit = null;
-    this.hitFlash = 0;
-    this.bossHitFlash = 0;
-    this.finishing = false;
-    this.finisherTimer = 0;
-    this.phase2Triggered = false;
-    this.nextShot = 0.35;
-    this.nextBasicShot = 0.35;
-    this.nextAttack = 1.7;
-    this.telegraph = null;
+    this.player.y = 410;
+    this.player.globalCooldown = 0;
     this.shots = [];
     this.enemyShots = [];
-    this.fx = [];
-    this.notice = 'Tiến vào tầm kỹ thuật, rồi thả tay';
-    this.noticeTime = 3;
+    this.telegraph = null;
+    this.cancelCharge();
+    this.say('Chiến đấu!', '#f5c978', 1.2);
+  }
+
+  switchTechnique(techId: TechniqueId): boolean {
+    if (this.charge.held) return false;
+    if (!this.player.loadout.includes(techId)) return false;
+    if (this.player.activeTechniqueId === techId) return true;
+    this.player.activeTechniqueId = techId;
+    return true;
+  }
+
+  beginCharge(): void {
+    if (this.mode !== 'combat' && this.mode !== 'practice') return;
+    if (this.finishing || this.charge.held) return;
+    this.charge = {
+      held: true,
+      ready: this.player.globalCooldown <= 0,
+      elapsed: 0,
+      snapshotTechId: this.player.activeTechniqueId,
+    };
+    if (!this.charge.ready) {
+      this.say('Đang hồi kỹ thuật', '#c4d2c9', 0.5);
+    }
+  }
+
+  cancelCharge(): void {
+    this.charge = { held: false, ready: false, elapsed: 0, snapshotTechId: null };
+  }
+
+  isBossVulnerable(): boolean {
+    return (
+      this.practice ||
+      this.boss.fsm === 'VULNERABLE' ||
+      this.boss.fsm === 'RECOVERY' ||
+      this.boss.brokenTimer > 0
+    );
+  }
+
+  releaseCharge(): {
+    castId: number;
+    techniqueId: TechniqueId;
+    quality: CastQuality;
+    isCounter: boolean;
+    damage: number;
+    breakBudget: number;
+    hitstopSec: number;
+  } | null {
+    if (!this.charge.held) return null;
+    const elapsed = this.charge.elapsed;
+    const wasReady = this.charge.ready;
+    const techId = this.charge.snapshotTechId ?? this.player.activeTechniqueId;
+    this.charge = { held: false, ready: false, elapsed: 0, snapshotTechId: null };
+
+    if ((this.mode !== 'combat' && this.mode !== 'practice') || this.finishing) return null;
+    if (!wasReady || this.player.globalCooldown > 0) return null;
+
+    const spec = TECHNIQUE_CATALOG[techId] ?? TECHNIQUE_CATALOG.tolo;
+    const resolved = resolveTechniqueStats(
+      techId,
+      this.build,
+      this.combatStats.damageMult,
+      this.combatStats.cadenceMult
+    );
+
+    const d = dist(this.player, this.boss);
+    if (d > resolved.range) {
+      this.combatStatsCounters.miss++;
+      this.say('Ngoài tầm kỹ thuật', '#f49b83', 1.1);
+      return null;
+    }
+
+    const q = qualityAt(elapsed);
+    const qCfg = HYBRID_COMBAT_CONFIG.quality[q];
+    const inCounterRange = d <= HYBRID_COMBAT_CONFIG.counter.meleeRangeWorld;
+    const isCounter = q === 'perfect' && inCounterRange && this.isBossVulnerable();
+
+    const counterDmgMult = isCounter ? HYBRID_COMBAT_CONFIG.counter.damageMult : 1.0;
+    const counterBreakMult = isCounter ? HYBRID_COMBAT_CONFIG.counter.breakMult : 1.0;
+
+    let isCrit = false;
+    let critMult = 1.0;
+    if (resolved.critChance > 0 && this.rng() < resolved.critChance) {
+      isCrit = true;
+      critMult = resolved.critDamageMult;
+    }
+
+    const totalCastDamage = resolved.damagePerCast * qCfg.dmg * counterDmgMult * critMult;
+    const totalCastBreak = qCfg.breakBudget * counterBreakMult * (spec.effectKind === 'bolt_break' ? resolved.knockbackBreakMult : 1.0);
+    const castId = ++this.hybridCastSeq;
+
+    this.player.globalCooldown = resolved.cooldownSec;
+    this.player.globalCooldownTotal = resolved.cooldownSec;
+    this.player.lastSkill = techId;
+    this.combatStatsCounters[q]++;
+    if (isCounter) this.combatStatsCounters.counter++;
+
+    const label = isCounter ? 'PERFECT COUNTER' : qCfg.label;
+    this.say(
+      `${label}${isCrit ? ' · CHÍ MẠNG' : ''} ×${(qCfg.dmg * counterDmgMult).toFixed(2)}`,
+      qCfg.color,
+      1.4
+    );
+    this.fx.push({
+      x: this.player.x,
+      y: this.player.y - 34,
+      t: 0,
+      maxT: 0.7,
+      txt: label,
+      color: qCfg.color,
+    });
+
+    const count = resolved.effectCount;
+    const perEffectDmg = totalCastDamage / count;
+    const perEffectBreak = totalCastBreak / count;
+    const baseAngle = Math.atan2(this.boss.y - this.player.y, this.boss.x - this.player.x);
+
+    const staggerBase = spec.effectKind === 'bolt' && spec.delaySec > 0 ? resolved.delaySec : 0.08;
+
+    for (let i = 0; i < count; i++) {
+      if (this.shots.length >= HYBRID_COMBAT_CONFIG.caps.activeEffectsMax) break;
+      const spreadAngle = count > 1 ? (i - (count - 1) / 2) * 0.08 : 0;
+      const angle = baseAngle + spreadAngle;
+
+      if (spec.effectKind === 'lightning') {
+        // Instant single-target lightning strike on Boss
+        this.shots.push({
+          castId,
+          techniqueId: techId,
+          effectKind: 'lightning',
+          quality: q,
+          isCounter,
+          isCrit,
+          basic: false,
+          delay: i * staggerBase,
+          age: 0,
+          x: this.player.x,
+          y: this.player.y,
+          tx: this.boss.x,
+          ty: this.boss.y,
+          angle,
+          speed: 0,
+          r: resolved.size * qCfg.size,
+          range: resolved.range,
+          travel: 0,
+          damage: perEffectDmg,
+          breakAmount: perEffectBreak,
+          knockbackBreakMult: resolved.knockbackBreakMult,
+          bouncesLeft: 0,
+          legIndex: 0,
+          hitLegs: new Set(),
+          hitOut: false,
+          hitBack: false,
+          returning: false,
+          way: [],
+        });
+      } else if (spec.effectKind === 'meteor' || spec.effectKind === 'bomb') {
+        // Snapshot target Boss position at cast time
+        const offsetX = count > 1 ? Math.cos(angle + Math.PI / 2) * (i - (count - 1) / 2) * 14 : 0;
+        const offsetY = count > 1 ? Math.sin(angle + Math.PI / 2) * (i - (count - 1) / 2) * 14 : 0;
+        this.shots.push({
+          castId,
+          techniqueId: techId,
+          effectKind: spec.effectKind,
+          quality: q,
+          isCounter,
+          isCrit,
+          basic: false,
+          delay: i * 0.06,
+          age: 0,
+          x: this.player.x,
+          y: this.player.y,
+          tx: clamp(this.boss.x + offsetX, ARENA_BOUNDS.projMinX + 10, ARENA_BOUNDS.projMaxX - 10),
+          ty: clamp(this.boss.y + offsetY, ARENA_BOUNDS.projMinY + 10, ARENA_BOUNDS.projMaxY - 10),
+          angle,
+          speed: 0,
+          r: resolved.aoeRadius * qCfg.size,
+          range: resolved.range,
+          travel: 0,
+          damage: perEffectDmg,
+          breakAmount: perEffectBreak,
+          knockbackBreakMult: resolved.knockbackBreakMult,
+          bouncesLeft: 0,
+          legIndex: 0,
+          hitLegs: new Set(),
+          hitOut: false,
+          hitBack: false,
+          returning: false,
+          way: [],
+        });
+      } else {
+        // Projectile-based: bolt, bolt_break, boomerang_arc, return, ricochet
+        const speed = resolved.projectileSpeed * qCfg.speed;
+        const delay = spec.effectKind === 'bolt' && count > 1 ? i * staggerBase : i * 0.06;
+        this.shots.push({
+          castId,
+          techniqueId: techId,
+          effectKind: spec.effectKind,
+          quality: q,
+          isCounter,
+          isCrit,
+          basic: false,
+          delay,
+          age: 0,
+          x: this.player.x,
+          y: this.player.y,
+          tx: this.boss.x,
+          ty: this.boss.y,
+          angle,
+          speed,
+          r: resolved.size * qCfg.size,
+          range: resolved.range,
+          travel: 0,
+          damage: perEffectDmg,
+          breakAmount: perEffectBreak,
+          knockbackBreakMult: resolved.knockbackBreakMult,
+          bouncesLeft: resolved.bounces,
+          legIndex: 0,
+          hitLegs: new Set(),
+          hitOut: false,
+          hitBack: false,
+          returning: false,
+          way: [{ x: this.player.x, y: this.player.y }],
+        });
+      }
+    }
+
+    if (this.practice && this.guideTarget === techId && this.practiceDoneTimer <= 0) {
+      this.practiceDoneTimer = 0.5;
+    }
+
+    return {
+      castId,
+      techniqueId: techId,
+      quality: q,
+      isCounter,
+      damage: totalCastDamage,
+      breakBudget: totalCastBreak,
+      hitstopSec: qCfg.hitstopSec,
+    };
+  }
+
+  private say(msg: string, color = '#f5c978', sec = 1.2): void {
+    this.notice = msg;
+    this.noticeColor = color;
+    this.noticeTime = sec;
   }
 
   gap(): number {
     return Math.max(0, dist(this.player, this.boss) - this.player.r - this.boss.r);
   }
 
-  maxRange(id: TechniqueId): number {
-    return id === 'shot' ? this.player.shotRange : TECHNIQUE_CATALOG[id].activationMax;
+  centerDist(): number {
+    return dist(this.player, this.boss);
   }
 
-  inActivationBand(id: TechniqueId, d = this.gap()): boolean {
-    const spec = TECHNIQUE_CATALOG[id];
-    return d >= spec.activationMin && d <= this.maxRange(id);
+  private sweptHitsBoss(x1: number, y1: number, x2: number, y2: number, r: number): boolean {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const lenSq = vx * vx + vy * vy || 1;
+    const u = clamp(((this.boss.x - x1) * vx + (this.boss.y - y1) * vy) / lenSq, 0, 1);
+    const closestX = x1 + u * vx;
+    const closestY = y1 + u * vy;
+    return Math.hypot(this.boss.x - closestX, this.boss.y - closestY) <= r + this.boss.r;
   }
 
-  inImpactBand(id: TechniqueId, d = this.gap()): boolean {
-    const spec = TECHNIQUE_CATALOG[id];
-    const maxR = id === 'shot' ? this.player.shotRange : spec.impactMax;
-    return d >= spec.impactMin && d <= maxR;
-  }
+  private applyDamageToBoss(
+    dmg: number,
+    breakAmount: number,
+    quality: CastQuality,
+    techId: TechniqueId,
+    basic: boolean,
+    events: BossSimulationEvents,
+    isCrit = false
+  ): void {
+    if (this.mode === 'victory' || this.mode === 'defeat' || this.finishing) return;
+    const qCfg = HYBRID_COMBAT_CONFIG.quality[quality];
+    const actual = this.practice ? dmg : Math.min(this.boss.hp, dmg);
+    if (!this.practice) {
+      this.boss.hp -= actual;
+    }
+    this.damageDone += actual;
+    this.bossHitFlash = 0.14;
+    this.lastHit = techId;
+    this.combatStatsCounters.hits++;
+    events.hitSkill = techId;
+    events.hitDamage += actual;
 
-  blocked(a: Point2D, z: Point2D, pad = 1): RockObstacleDef | undefined {
-    const dx = z.x - a.x;
-    const dy = z.y - a.y;
-    const dd = dx * dx + dy * dy || 1;
-    return this.rocks.find((o) => {
-      const t = clamp(((o.x - a.x) * dx + (o.y - a.y) * dy) / dd, 0, 1);
-      return Math.hypot(a.x + dx * t - o.x, a.y + dy * t - o.y) < o.r + pad;
+    const spec = TECHNIQUE_CATALOG[techId];
+    const kiGain = (basic ? 3 : spec?.kiGain ?? 9) * this.player.kiGain;
+    this.player.ki = Math.min(this.ultimateSpec.kiCost, this.player.ki + kiGain);
+
+    // Guard break accumulation (never accumulate while already broken)
+    if (this.boss.brokenTimer <= 0 && breakAmount > 0) {
+      this.boss.guard = Math.min(HYBRID_COMBAT_CONFIG.bossBreak.maxGuard, this.boss.guard + breakAmount);
+      if (this.boss.guard >= HYBRID_COMBAT_CONFIG.bossBreak.maxGuard) {
+        this.boss.guard = 0;
+        this.boss.brokenTimer = HYBRID_COMBAT_CONFIG.bossBreak.brokenDurationSec;
+        this.boss.fsm = 'VULNERABLE';
+        this.telegraph = null;
+        this.combatStatsCounters.breaks++;
+        events.guardBroken = true;
+        this.say('PHÁ THẾ! · Boss choáng', '#ffe8a0', 1.6);
+        this.fx.push({ x: this.boss.x, y: this.boss.y, t: 0, maxT: 0.55, ring: true, color: '#ffe6a1' });
+      }
+    }
+
+    if (!basic) {
+      events.hitstopSec = Math.max(events.hitstopSec, qCfg.hitstopSec);
+      events.shakeAmount = Math.max(events.shakeAmount, quality === 'perfect' ? 5 : quality === 'good' ? 2 : 0);
+    }
+
+    const fxR = basic ? 16 : quality === 'perfect' ? 58 : quality === 'good' ? 38 : 24;
+    this.fx.push({
+      x: this.boss.x,
+      y: this.boss.y,
+      t: 0,
+      maxT: basic ? 0.18 : 0.36,
+      blast: true,
+      blastRadius: fxR,
+      color: qCfg.color,
     });
-  }
+    this.fx.push({
+      x: this.boss.x + (this.rng() - 0.5) * 28,
+      y: this.boss.y - 22,
+      t: 0,
+      maxT: 0.65,
+      txt: `-${Math.round(actual)}${isCrit ? '!' : ''}`,
+      color: qCfg.color,
+    });
 
-  route(a: Point2D, z: Point2D): Point2D[] | null {
-    if (!this.blocked(a, z, 5)) return [];
-
-    const candidates: Point2D[] = [];
-    for (const o of this.rocks) {
-      for (let i = 0; i < 16; i += 1) {
-        const angle = (i * Math.PI) / 8;
-        const rr = o.r + 19;
-        const q: Point2D = {
-          x: o.x + Math.cos(angle) * rr,
-          y: o.y + Math.sin(angle) * rr,
-        };
-        if (
-          q.x > 17 &&
-          q.x < 343 &&
-          q.y > 104 &&
-          q.y < 502 &&
-          !this.rocks.some((r) => dist(q, r) < r.r + 7)
-        ) {
-          candidates.push(q);
+    if (!this.practice) {
+      // Check Boss phase 2 transition & loot thresholds
+      if (!this.phase2Triggered && this.boss.hp <= this.boss.maxHp * this.bossConfig.phase2HpRatio) {
+        this.phase2Triggered = true;
+        this.boss.phase = 2;
+        events.phaseTransition = true;
+      }
+      for (const th of this.bossConfig.lootThresholds) {
+        if (!this.claimedThresholds.has(th) && this.boss.hp > 0 && this.boss.hp <= this.boss.maxHp * th) {
+          this.claimedThresholds.add(th);
+          this.loot.push({ x: 180, y: 280, r: 16, threshold: th });
         }
       }
-    }
-
-    const nodes: Point2D[] = [a, ...candidates, z];
-    const n = nodes.length;
-    const ds = new Array<number>(n).fill(Infinity);
-    const prev = new Array<number>(n).fill(-1);
-    const seen = new Set<number>();
-    ds[0] = 0;
-
-    for (let i = 0; i < n; i += 1) {
-      let u = -1;
-      for (let j = 0; j < n; j += 1) {
-        if (!seen.has(j) && (u < 0 || ds[j] < ds[u])) u = j;
-      }
-      if (u < 0 || !Number.isFinite(ds[u])) break;
-      if (u === n - 1) break;
-      seen.add(u);
-
-      for (let j = 0; j < n; j += 1) {
-        if (j !== u && !seen.has(j) && !this.blocked(nodes[u], nodes[j], 7)) {
-          const d = ds[u] + dist(nodes[u], nodes[j]);
-          if (d < ds[j]) {
-            ds[j] = d;
-            prev[j] = u;
-          }
-        }
+      if (this.boss.hp <= 0) {
+        this.boss.hp = 0;
+        this.triggerVictoryFinisher(events);
       }
     }
-
-    if (!Number.isFinite(ds[n - 1])) return null;
-    const path: Point2D[] = [];
-    let cur = n - 1;
-    while (prev[cur] > 0) {
-      cur = prev[cur];
-      path.unshift(nodes[cur]);
-    }
-    return path;
   }
 
-  /**
-   * Fair LRU/round-robin skill selector:
-   * 1. Ready special skills in activation band & LOS -> least-recently-used.
-   * 2. Fallback to 'tolo' if in band & LOS.
-   * 3. Fallback to 'shot' if in band & (LOS or pierce or homing route exists).
-   * 4. null if no valid skill.
-   */
-  selectSkill(d = this.gap()): TechniqueId | null {
-    if (this.practice) {
-      if (!this.guideTarget) return null;
-      return this.inActivationBand(this.guideTarget, d) &&
-        (!this.blocked(this.player, this.boss, 12) ||
-          (this.guideTarget === 'shot' &&
-            (this.player.pierce ||
-              (this.player.homing && this.route(this.player, this.boss) !== null))))
-        ? this.guideTarget
-        : null;
+  private triggerVictoryFinisher(events: BossSimulationEvents): void {
+    if (this.finishing || this.outcomeReported) return;
+    this.cancelCharge();
+    this.shots = [];
+    this.enemyShots = [];
+    this.telegraph = null;
+    if (this.finisherDurationSec <= 0) {
+      this.mode = 'victory';
+      this.outcomeReported = 'victory';
+      events.outcome = 'victory';
+    } else {
+      this.finishing = true;
+      this.finisherTimer = this.finisherDurationSec;
     }
+  }
 
-    const ownedSpecials = this.player.skills.filter((id) =>
-      (SPECIAL_TECHNIQUE_IDS as readonly string[]).includes(id)
-    );
-    const eligible = ownedSpecials.filter(
-      (id) =>
-        this.inActivationBand(id, d) &&
-        !((this.player.cooldowns[id] ?? 0) > 0) &&
-        !this.blocked(this.player, this.boss, 12)
-    );
-
-    if (eligible.length > 0) {
-      let best = eligible[0];
-      let bestSeq = this.lastUsedSeq[best] ?? 0;
-      for (let i = 1; i < eligible.length; i += 1) {
-        const candidate = eligible[i];
-        const seq = this.lastUsedSeq[candidate] ?? 0;
-        if (seq < bestSeq) {
-          best = candidate;
-          bestSeq = seq;
-        }
+  private hurtPlayer(dmg: number, events: BossSimulationEvents): void {
+    if (this.practice || this.mode !== 'combat' || this.finishing || this.player.invuln > 0) return;
+    this.player.hp = Math.max(0, this.player.hp - dmg);
+    this.player.invuln = 0.65;
+    this.hitFlash = 0.2;
+    events.shakeAmount = Math.max(events.shakeAmount, 5);
+    this.say(`Trúng đòn Boss -${dmg}`, '#ff9285', 1.0);
+    this.fx.push({ x: this.player.x, y: this.player.y - 18, t: 0, maxT: 0.65, txt: `-${dmg}`, color: '#ff8a77' });
+    if (this.player.hp <= 0) {
+      this.player.hp = 0;
+      this.cancelCharge();
+      this.shots = [];
+      this.enemyShots = [];
+      this.telegraph = null;
+      this.mode = 'defeat';
+      if (!this.outcomeReported) {
+        this.outcomeReported = 'defeat';
+        events.outcome = 'defeat';
       }
-      return best;
     }
-
-    if (this.inActivationBand('tolo', d) && !this.blocked(this.player, this.boss, 12)) {
-      return 'tolo';
-    }
-
-    if (this.canFireBasicShot(d)) {
-      return 'shot';
-    }
-
-    return null;
-  }
-
-  private canFireBasicShot(d = this.gap()): boolean {
-    return this.inActivationBand('shot', d) &&
-      (!this.blocked(this.player, this.boss, 3) || this.player.pierce ||
-        (this.player.homing && this.route(this.player, this.boss) !== null));
-  }
-
-  canCastUltimate(): { ok: boolean; reason: string | null } {
-    if (this.mode !== 'combat' || this.practice) {
-      return { ok: false, reason: 'not_in_combat' };
-    }
-    if (this.action) {
-      return { ok: false, reason: 'busy' };
-    }
-    if (this.player.ki < this.ultimateSpec.kiCost) {
-      return { ok: false, reason: 'insufficient_ki' };
-    }
-    const d = this.gap();
-    if (d < this.ultimateSpec.gapMin || d > this.ultimateSpec.gapMax) {
-      return {
-        ok: false,
-        reason: `Cần tầm ${this.ultimateSpec.gapMin}–${this.ultimateSpec.gapMax}`,
-      };
-    }
-    if (this.ultimateSpec.requiresLos && this.blocked(this.player, this.boss, 12)) {
-      return { ok: false, reason: 'Bị vật cản chắn đường' };
-    }
-    return { ok: true, reason: null };
   }
 
   castUltimate(): UltimateCastRecord | null {
-    const check = this.canCastUltimate();
-    if (!check.ok) {
-      if (this.player.ki >= this.ultimateSpec.kiCost && check.reason) {
-        this.notice = `${this.ultimateSpec.name}: ${check.reason}`;
-        this.noticeTime = 2;
-      }
-      return null;
-    }
+    if (this.mode !== 'combat' || this.finishing) return null;
+    if (this.player.ki < this.ultimateSpec.kiCost) return null;
+    if (this.activeCast && !this.activeCast.resolved) return null;
 
-    this.player.ki = Math.max(0, this.player.ki - this.ultimateSpec.kiCost);
-    const damage = computeUltimateDamage(this.ultimateSpec.id, this.player.power, 1);
-    const record: UltimateCastRecord = {
-      castId: `ult_${++this.castSeq}`,
+    this.player.ki = 0;
+    const dmg = computeUltimateDamage(
+      this.ultimateSpec.id,
+      this.player.power,
+      this.combatStats.damageMult
+    );
+    const cast: UltimateCastRecord = {
+      castId: `ult_${++this.castCounter}`,
       ultimateId: this.ultimateSpec.id,
-      damage,
+      damage: dmg,
       resolved: false,
     };
-    this.activeCast = record;
-    this.action = null;
-    this.activeTech = null;
+    this.activeCast = cast;
     this.mode = 'cinematic';
-    return record;
+    return cast;
   }
 
-  /**
-   * Idempotent Ultimate resolve: applies damage exactly once per castId.
-   */
-  resolveUltimate(castId?: string): boolean {
-    if (!this.activeCast || this.activeCast.resolved) {
+  resolveUltimate(castId: string): boolean {
+    if (!this.activeCast || this.activeCast.castId !== castId || this.activeCast.resolved) {
       return false;
     }
-    if (castId && this.activeCast.castId !== castId) {
-      return false;
-    }
-
     this.activeCast.resolved = true;
-    const damage = this.activeCast.damage;
-    if (this.mode === 'cinematic') {
-      this.mode = 'combat';
-    }
-    this.player.invuln = Math.max(this.player.invuln, 0.35);
-    this.fx.push({ x: this.player.x, y: this.player.y, t: 0.65, maxT: 0.65, ring: true });
-    this.notice = `${this.ultimateSpec.name.toUpperCase()}!`;
-    this.noticeTime = 2;
-    this.applyHitToBoss(damage, 0, null);
+    const dmg = this.activeCast.damage;
+    this.mode = 'combat';
+    const dummyEvents: BossSimulationEvents = {
+      lootPickedThreshold: null,
+      practiceCompletedSkill: null,
+      hitSkill: null,
+      hitDamage: 0,
+      hitstopSec: 0,
+      shakeAmount: 0,
+      ultimateCast: null,
+      telegraphStarted: false,
+      phaseTransition: false,
+      guardBroken: false,
+      outcome: null,
+    };
+    this.applyDamageToBoss(dmg, 35, 'perfect', this.player.activeTechniqueId, false, dummyEvents, false);
+    this.activeCast = null;
     return true;
   }
 
-  step(dt: number, input: BossInputVector): BossSimulationEvents {
+  step(rawDt: number, input: BossInputVector): BossSimulationEvents {
+    const dt = clamp(Number.isFinite(rawDt) ? rawDt : 0, 0, 0.05);
     const events: BossSimulationEvents = {
       lootPickedThreshold: null,
       practiceCompletedSkill: null,
       hitSkill: null,
       hitDamage: 0,
+      hitstopSec: 0,
+      shakeAmount: 0,
       ultimateCast: null,
       telegraphStarted: false,
       phaseTransition: false,
+      guardBroken: false,
       outcome: null,
     };
 
-    if (this.mode !== 'combat' && this.mode !== 'practice') {
+    if (this.mode === 'paused' || this.mode === 'cinematic' || this.mode === 'victory' || this.mode === 'defeat') {
       return events;
     }
 
+    this.clock += dt;
+    this.noticeTime = Math.max(0, this.noticeTime - dt);
+    this.hitFlash = Math.max(0, this.hitFlash - dt);
+    this.bossHitFlash = Math.max(0, this.bossHitFlash - dt);
+
+    for (const f of this.fx) f.t += dt;
+    this.fx = this.fx.filter((f) => f.t < f.maxT);
+
     if (this.finishing) {
-      this.finisherTimer = Math.max(0, this.finisherTimer - dt);
-      this.bossHitFlash = Math.max(0, this.bossHitFlash - dt);
-      this.tickFx(dt);
+      this.finisherTimer -= dt;
       if (this.finisherTimer <= 0) {
         this.finishing = false;
         this.mode = 'victory';
-        events.outcome = 'victory';
+        if (!this.outcomeReported) {
+          this.outcomeReported = 'victory';
+          events.outcome = 'victory';
+        }
       }
       return events;
     }
 
     if (this.practice && this.practiceDoneTimer > 0) {
       this.practiceDoneTimer -= dt;
-      this.tickFx(dt);
-      if (this.practiceDoneTimer <= 0) {
-        this.practiceDoneTimer = 0;
+      if (this.practiceDoneTimer <= 0 && this.guideTarget) {
         events.practiceCompletedSkill = this.guideTarget;
+        this.guideTarget = null;
       }
-      return events;
     }
 
-    if (!this.practice) {
-      this.clock += dt;
-    }
-
-    this.noticeTime -= dt;
-    this.hitFlash = Math.max(0, this.hitFlash - dt);
-    this.bossHitFlash = Math.max(0, this.bossHitFlash - dt);
     this.player.invuln = Math.max(0, this.player.invuln - dt);
-    this.player.anim = Math.max(0, this.player.anim - dt);
-    for (const id of Object.keys(this.player.cooldowns) as TechniqueId[]) {
-      const cd = this.player.cooldowns[id] ?? 0;
-      this.player.cooldowns[id] = Math.max(0, cd - dt);
+    this.player.globalCooldown = Math.max(0, this.player.globalCooldown - dt);
+    this.nextBasicShot = Math.max(0, this.nextBasicShot - dt);
+
+    if (this.charge.held && this.charge.ready) {
+      this.charge.elapsed += dt;
     }
 
+    // Movement (normalized vector, no diagonal speed boost)
     const mag = Math.hypot(input.moveX, input.moveY);
-    if (mag > 0.12) {
-      // Movement cancels melee wind-up; ranged attacks can fire while moving.
-      if (this.action) {
-        this.action = null;
-        this.activeTech = null;
+    if (mag > 0.01) {
+      const nx = input.moveX / Math.max(1, mag);
+      const ny = input.moveY / Math.max(1, mag);
+      const moveScale = clamp(mag, 0, 1);
+      this.player.x = clamp(
+        this.player.x + nx * moveScale * this.player.speed * dt,
+        ARENA_BOUNDS.minPlayerX,
+        ARENA_BOUNDS.maxPlayerX
+      );
+      this.player.y = clamp(
+        this.player.y + ny * moveScale * this.player.speed * dt,
+        ARENA_BOUNDS.minPlayerY,
+        ARENA_BOUNDS.maxPlayerY
+      );
+      this.player.anim += dt;
+    }
+
+    // Separate player from Boss body
+    const minBodyDist = this.player.r + this.boss.r - 8;
+    const bodyDist = dist(this.player, this.boss);
+    if (bodyDist < minBodyDist) {
+      const a = Math.atan2(this.player.y - this.boss.y, this.player.x - this.boss.x);
+      this.player.x = clamp(this.boss.x + minBodyDist * Math.cos(a), ARENA_BOUNDS.minPlayerX, ARENA_BOUNDS.maxPlayerX);
+      this.player.y = clamp(this.boss.y + minBodyDist * Math.sin(a), ARENA_BOUNDS.minPlayerY, ARENA_BOUNDS.maxPlayerY);
+    }
+
+    // Resolve rock collisions for player
+    for (const rock of this.rocks) {
+      const dRock = dist(this.player, rock);
+      const minR = this.player.r + rock.r;
+      if (dRock < minR && dRock > 0.001) {
+        const a = Math.atan2(this.player.y - rock.y, this.player.x - rock.x);
+        this.player.x = clamp(rock.x + minR * Math.cos(a), ARENA_BOUNDS.minPlayerX, ARENA_BOUNDS.maxPlayerX);
+        this.player.y = clamp(rock.y + minR * Math.sin(a), ARENA_BOUNDS.minPlayerY, ARENA_BOUNDS.maxPlayerY);
       }
-      const scale = Math.max(1, mag);
-      this.movePlayer(dt, input.moveX / scale, input.moveY / scale);
-    } else if (this.action) {
-      this.advanceSkill(dt, events);
     }
 
-    this.nextShot -= dt;
-    this.nextBasicShot -= dt;
-    if (!this.action && !this.finishing && (this.mode === 'combat' || this.mode === 'practice')) {
-      const selected = mag <= 0.12 ? this.selectSkill() : null;
-      if (selected && selected !== 'shot' && this.nextShot <= 0) {
-        this.beginSkill(selected);
-      } else if (
-        this.nextBasicShot <= 0 && this.canFireBasicShot() &&
-        (!this.practice || this.guideTarget === 'shot')
-      ) {
-        this.beginSkill('shot');
+    // Loot pickup
+    for (let i = this.loot.length - 1; i >= 0; i--) {
+      const seal = this.loot[i];
+      if (dist(this.player, seal) <= this.player.r + seal.r + 6) {
+        this.loot.splice(i, 1);
+        events.lootPickedThreshold = seal.threshold;
+        this.mode = 'paused';
+        this.cancelCharge();
+        return events;
       }
     }
 
-    if (this.practice) {
-      this.tickFx(dt);
-      return events;
+    // Optional Auto Basic (OFF by default, stops during charge, never triggers Perfect)
+    if (this.autoBasicEnabled && !this.charge.held && !this.practice && this.nextBasicShot <= 0) {
+      const d = dist(this.player, this.boss);
+      if (d <= 400) {
+        this.nextBasicShot = 0.85;
+        const angle = Math.atan2(this.boss.y - this.player.y, this.boss.x - this.player.x);
+        this.shots.push({
+          castId: 0,
+          techniqueId: 'tolo',
+          effectKind: 'bolt',
+          quality: 'normal',
+          isCounter: false,
+          isCrit: false,
+          basic: true,
+          delay: 0,
+          age: 0,
+          x: this.player.x,
+          y: this.player.y,
+          tx: this.boss.x,
+          ty: this.boss.y,
+          angle,
+          speed: 380,
+          r: 3,
+          range: 400,
+          travel: 0,
+          damage: 4,
+          breakAmount: 2,
+          knockbackBreakMult: 1,
+          bouncesLeft: 0,
+          legIndex: 0,
+          hitLegs: new Set(),
+          hitOut: false,
+          hitBack: false,
+          returning: false,
+          way: [],
+        });
+      }
     }
 
-    this.updatePlayerProjectiles(dt, events);
-    if (this.mode !== 'combat') {
-      return events;
+    // Boss AI
+    if (!this.practice) {
+      this.stepBossAi(dt, events);
     }
 
-    this.updateBossFsm(dt, events);
-    this.updateEnemyProjectiles(dt, events);
-    if (this.mode !== 'combat') {
-      return events;
-    }
+    // Hybrid effects update
+    this.stepHybridEffects(dt, events);
 
-    this.tickFx(dt);
-
-    const picked = this.loot.find((seal) => dist(this.player, seal) < 28);
-    if (picked) {
-      this.loot = this.loot.filter((seal) => seal !== picked);
-      events.lootPickedThreshold = picked.threshold;
-    }
+    // Enemy projectiles update
+    this.stepEnemyShots(dt, events);
 
     return events;
   }
 
-  private movePlayer(dt: number, dirX: number, dirY: number): void {
-    this.player.x = clamp(
-      this.player.x + dirX * dt * this.player.speed,
-      ARENA_BOUNDS.minPlayerX,
-      ARENA_BOUNDS.maxPlayerX
-    );
-    this.player.y = clamp(
-      this.player.y + dirY * dt * this.player.speed,
-      ARENA_BOUNDS.minPlayerY,
-      ARENA_BOUNDS.maxPlayerY
-    );
-    this.resolvePlayerCollisions();
-  }
-
-  private resolvePlayerCollisions(): void {
-    const obstacles: Array<{ x: number; y: number; r: number }> = [
-      ...this.rocks,
-      this.boss,
-    ];
-    for (const o of obstacles) {
-      const d = Math.hypot(this.player.x - o.x, this.player.y - o.y);
-      const minR = this.player.r + o.r;
-      if (d < minR) {
-        const nx = d > 1e-6 ? (this.player.x - o.x) / d : 0;
-        const ny = d > 1e-6 ? (this.player.y - o.y) / d : 1;
-        this.player.x = o.x + nx * minR;
-        this.player.y = o.y + ny * minR;
+  private stepBossAi(dt: number, events: BossSimulationEvents): void {
+    if (this.boss.brokenTimer > 0) {
+      this.boss.brokenTimer = Math.max(0, this.boss.brokenTimer - dt);
+      if (this.boss.brokenTimer === 0) {
+        this.boss.fsm = 'RECOVERY';
+        this.boss.stateTimer = this.bossConfig.recoverySec;
+        this.nextAttack = this.boss.phase === 2 ? this.bossConfig.attackCadencePhase2 : this.bossConfig.attackCadencePhase1;
       }
-    }
-    this.player.x = clamp(
-      this.player.x,
-      ARENA_BOUNDS.minPlayerX,
-      ARENA_BOUNDS.maxPlayerX
-    );
-    this.player.y = clamp(
-      this.player.y,
-      ARENA_BOUNDS.minPlayerY,
-      ARENA_BOUNDS.maxPlayerY
-    );
-  }
-
-  private beginSkill(id: TechniqueId): void {
-    const spec: TechniqueSpec = TECHNIQUE_CATALOG[id];
-    if (id === 'shot') {
-      this.nextBasicShot = spec.rate * this.player.rate;
-    } else {
-      this.nextShot = spec.rate * this.player.rate;
-    }
-    this.player.anim = 0.23;
-    this.activeTech = id;
-    this.player.lastSkill = id;
-    this.lastUsedSeq[id] = ++this.attackSeq;
-
-    if (spec.cooldown > 0) {
-      this.player.cooldowns[id] = spec.cooldown;
-    }
-
-    const angle = Math.atan2(
-      this.boss.y - this.player.y,
-      this.boss.x - this.player.x
-    );
-
-    if (id === 'shot') {
-      const way =
-        this.player.homing && !this.player.pierce
-          ? this.route(this.player, this.boss)
-          : null;
-      this.shots.push({
-        x: this.player.x,
-        y: this.player.y,
-        vx: Math.cos(angle) * 320,
-        vy: Math.sin(angle) * 320,
-        t: 4,
-        damage: spec.damage * this.player.power * (this.player.homing ? 0.85 : 1),
-        pierce: this.player.pierce,
-        homing: this.player.homing,
-        way: way ?? [],
-      });
       return;
     }
 
-    const d = this.gap();
-    const stepDist = Math.min(spec.step, Math.max(0, d - 38));
-    const goal: Point2D = {
-      x: this.player.x + Math.cos(angle) * stepDist,
-      y: this.player.y + Math.sin(angle) * stepDist,
-    };
+    this.boss.stateTimer = Math.max(0, this.boss.stateTimer - dt);
 
-    if (stepDist > 0 && this.blocked(this.player, goal, this.player.r + 2)) {
-      return;
-    }
-
-    this.action = {
-      id,
-      from: { x: this.player.x, y: this.player.y },
-      goal,
-      elapsed: 0,
-      duration: id === 'slide' ? 0.23 : 0.16,
-      angle,
-    };
-    this.notice = spec.name;
-    this.noticeTime = 0.65;
-  }
-
-  private advanceSkill(dt: number, events: BossSimulationEvents): void {
-    const a = this.action;
-    if (!a) return;
-
-    const spec = TECHNIQUE_CATALOG[a.id];
-    a.elapsed += dt;
-    const q = Math.min(1, a.elapsed / a.duration);
-    const ease = 1 - (1 - q) ** 2;
-
-    this.player.x = a.from.x + (a.goal.x - a.from.x) * ease;
-    this.player.y = a.from.y + (a.goal.y - a.from.y) * ease;
-    this.resolvePlayerCollisions();
-
-    if (q >= 1) {
-      this.action = null;
-      this.activeTech = null;
-      this.player.anim = 0.18;
-
-      const d = this.gap();
-      if (this.inImpactBand(a.id, d) && !this.blocked(this.player, this.boss, 12)) {
-        this.fx.push({
+    if (this.boss.fsm === 'IDLE') {
+      // Approach player to prevent pure kiting
+      const d = dist(this.player, this.boss);
+      if (d > 75) {
+        const a = Math.atan2(this.player.y - this.boss.y, this.player.x - this.boss.x);
+        this.boss.x = clamp(this.boss.x + Math.cos(a) * this.bossConfig.moveSpeed * dt, 45, ARENA_WIDTH - 45);
+        this.boss.y = clamp(this.boss.y + Math.sin(a) * this.bossConfig.moveSpeed * dt, 130, ARENA_HEIGHT - 95);
+      }
+      this.nextAttack -= dt;
+      if (this.nextAttack <= 0) {
+        const dur = this.boss.phase === 2 ? this.bossConfig.telegraphSecPhase2 : this.bossConfig.telegraphSecPhase1;
+        const type = this.rng() < 0.55 ? 'circle' : 'fan';
+        this.boss.fsm = 'TELEGRAPH';
+        this.boss.stateTimer = dur;
+        this.telegraph = {
+          type,
           x: this.player.x,
           y: this.player.y,
-          t: 0.55,
-          maxT: 0.55,
-          slash: true,
-          angle: a.angle,
-          color: spec.color,
-          id: a.id,
-        });
-        const dmg = spec.damage * this.player.power;
-        this.applyHitToBoss(dmg, spec.kiGain, a.id, events);
+          angle: Math.atan2(this.player.y - this.boss.y, this.player.x - this.boss.x),
+          remaining: dur,
+          duration: dur,
+          phase: this.boss.phase,
+        };
+        events.telegraphStarted = true;
       }
-    }
-  }
-
-  private updatePlayerProjectiles(
-    dt: number,
-    events: BossSimulationEvents
-  ): void {
-    for (const s of this.shots) {
-      if (s.homing && !s.pierce) {
-        if (s.way.length > 0 && dist(s, s.way[0]) < 11) {
-          s.way.shift();
-        }
-        const target = s.way[0] ?? this.boss;
-        const a = Math.atan2(target.y - s.y, target.x - s.x);
-        s.vx = Math.cos(a) * 320;
-        s.vy = Math.sin(a) * 320;
-      }
-
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.t -= dt;
-
-      if (!s.pierce && this.rocks.some((o) => dist(s, o) < o.r + 3)) {
-        s.t = 0;
-      } else if (dist(s, this.boss) < this.boss.r + 4) {
-        s.t = 0;
-        this.applyHitToBoss(s.damage, TECHNIQUE_CATALOG.shot.kiGain, 'shot', events);
-        if (this.mode !== 'combat') break;
-      }
-    }
-    this.shots = this.shots.filter((s) => s.t > 0);
-  }
-
-  private updateBossFsm(dt: number, events: BossSimulationEvents): void {
-    const cfg = this.bossConfig;
-    const phase: 1 | 2 = this.boss.hp / this.boss.maxHp < cfg.phase2HpRatio ? 2 : 1;
-    if (phase === 2 && !this.phase2Triggered) {
-      this.phase2Triggered = true;
-      events.phaseTransition = true;
-      this.fx.push({
-        x: this.boss.x,
-        y: this.boss.y,
-        t: 0.7,
-        maxT: 0.7,
-        ring: true,
-      });
-      this.notice = `${this.boss.name}: CUỒNG NỘ GIAI ĐOẠN 2!`;
-      this.noticeTime = 2;
-    }
-    this.boss.phase = phase;
-
-    switch (this.boss.fsm) {
-      case 'IDLE': {
-        // Gentle arena positioning during IDLE
-        const d = this.gap();
-        if (d > 110 && cfg.moveSpeed > 0) {
-          const angle = Math.atan2(
-            this.player.y - this.boss.y,
-            this.player.x - this.boss.x
-          );
-          this.boss.x = clamp(
-            this.boss.x + Math.cos(angle) * cfg.moveSpeed * 0.45 * dt,
-            60,
-            300
-          );
-          this.boss.y = clamp(
-            this.boss.y + Math.sin(angle) * cfg.moveSpeed * 0.45 * dt,
-            132,
-            260
-          );
-          for (const o of this.rocks) {
-            const rd = dist(this.boss, o);
-            const minR = this.boss.r + o.r + 4;
-            if (rd < minR) {
-              this.boss.x = o.x + ((this.boss.x - o.x) / (rd || 1)) * minR;
-              this.boss.y = o.y + ((this.boss.y - o.y) / (rd || 1)) * minR;
-            }
-          }
-        }
-
-        this.nextAttack -= dt;
-        if (this.nextAttack <= 0) {
-          const type: 'circle' | 'fan' = this.rng() < 0.5 ? 'circle' : 'fan';
-          const teleSec =
-            phase === 2 ? cfg.telegraphSecPhase2 : cfg.telegraphSecPhase1;
-          this.telegraph = {
-            type,
-            x: this.player.x,
-            y: this.player.y,
-            angle: Math.atan2(
-              this.player.y - this.boss.y,
-              this.player.x - this.boss.x
-            ),
-            remaining: teleSec,
-            duration: teleSec,
-            phase,
-          };
-          this.boss.fsm = 'TELEGRAPH';
-          events.telegraphStarted = true;
-        }
-        break;
-      }
-
-      case 'TELEGRAPH': {
-        if (!this.telegraph) {
-          this.boss.fsm = 'IDLE';
-          break;
-        }
-        this.telegraph.remaining -= dt;
+    } else if (this.boss.fsm === 'TELEGRAPH') {
+      if (this.telegraph) {
+        this.telegraph.remaining = Math.max(0, this.telegraph.remaining - dt);
         if (this.telegraph.remaining <= 0) {
-          this.boss.fsm = 'ATTACK';
           this.executeBossAttack(this.telegraph, events);
           this.telegraph = null;
           this.boss.fsm = 'RECOVERY';
-          this.boss.stateTimer = cfg.recoverySec;
+          this.boss.stateTimer = this.bossConfig.recoverySec;
         }
-        break;
+      } else {
+        this.boss.fsm = 'IDLE';
       }
-
-      case 'ATTACK': {
-        this.boss.fsm = 'RECOVERY';
-        this.boss.stateTimer = cfg.recoverySec;
-        break;
-      }
-
-      case 'RECOVERY': {
-        this.boss.stateTimer -= dt;
-        if (this.boss.stateTimer <= 0) {
-          this.boss.fsm = 'VULNERABLE';
-          this.boss.stateTimer = cfg.vulnerableSec;
-        }
-        break;
-      }
-
-      case 'VULNERABLE': {
-        this.boss.stateTimer -= dt;
-        if (this.boss.stateTimer <= 0) {
-          const cadence =
-            phase === 2 ? cfg.attackCadencePhase2 : cfg.attackCadencePhase1;
-          this.nextAttack = Math.max(
-            0.45,
-            cadence - cfg.recoverySec - cfg.vulnerableSec
-          );
-          this.boss.fsm = 'IDLE';
-        }
-        break;
+    } else if (this.boss.fsm === 'RECOVERY' || this.boss.fsm === 'VULNERABLE') {
+      if (this.boss.stateTimer <= 0) {
+        this.boss.fsm = 'IDLE';
+        this.nextAttack = this.boss.phase === 2 ? this.bossConfig.attackCadencePhase2 : this.bossConfig.attackCadencePhase1;
       }
     }
   }
 
-  private executeBossAttack(tele: BossTelegraph, events: BossSimulationEvents): void {
-    const cfg = this.bossConfig;
-    if (tele.type === 'circle') {
-      this.fx.push({
-        x: tele.x,
-        y: tele.y,
-        t: 0.45,
-        maxT: 0.45,
-        blast: true,
-        blastRadius: cfg.circleRadius,
-      });
-      if (dist(this.player, tele) < cfg.circleRadius + this.player.r) {
-        this.hurtPlayer(cfg.circleDamage, events);
+  private executeBossAttack(tel: BossTelegraph, events: BossSimulationEvents): void {
+    if (tel.type === 'circle') {
+      this.fx.push({ x: tel.x, y: tel.y, t: 0, maxT: 0.35, blast: true, blastRadius: this.bossConfig.circleRadius, color: '#f08070' });
+      if (dist(this.player, { x: tel.x, y: tel.y }) <= this.bossConfig.circleRadius + this.player.r * 0.5) {
+        this.hurtPlayer(this.bossConfig.circleDamage, events);
       }
     } else {
-      const n = tele.phase === 2 ? cfg.fanCountPhase2 : cfg.fanCountPhase1;
-      for (let i = 0; i < n; i += 1) {
-        const a = tele.angle + (i - (n - 1) / 2) * 0.23;
+      const fanCount = tel.phase === 2 ? this.bossConfig.fanCountPhase2 : this.bossConfig.fanCountPhase1;
+      const spread = 0.24;
+      for (let i = 0; i < fanCount; i++) {
+        const a = tel.angle + (i - (fanCount - 1) / 2) * spread;
         this.enemyShots.push({
           x: this.boss.x,
           y: this.boss.y,
-          vx: Math.cos(a) * cfg.projectileSpeed,
-          vy: Math.sin(a) * cfg.projectileSpeed,
-          t: 4,
-          damage: cfg.projectileDamage,
+          vx: Math.cos(a) * this.bossConfig.projectileSpeed,
+          vy: Math.sin(a) * this.bossConfig.projectileSpeed,
+          t: 0,
+          damage: this.bossConfig.projectileDamage,
         });
       }
     }
   }
 
-  private updateEnemyProjectiles(
-    dt: number,
-    events: BossSimulationEvents
-  ): void {
-    for (const s of this.enemyShots) {
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.t -= dt;
-
+  private stepEnemyShots(dt: number, events: BossSimulationEvents): void {
+    for (let i = this.enemyShots.length - 1; i >= 0; i--) {
+      const es = this.enemyShots[i];
+      es.x += es.vx * dt;
+      es.y += es.vy * dt;
+      es.t += dt;
+      if (dist(es, this.player) <= this.player.r + 5) {
+        this.hurtPlayer(es.damage, events);
+        this.enemyShots.splice(i, 1);
+        continue;
+      }
       if (
-        s.x < ARENA_BOUNDS.projMinX ||
-        s.x > ARENA_BOUNDS.projMaxX ||
-        s.y < ARENA_BOUNDS.projMinY ||
-        s.y > ARENA_BOUNDS.projMaxY ||
-        this.rocks.some((o) => dist(s, o) < o.r + 5)
+        es.x < ARENA_BOUNDS.projMinX - 20 ||
+        es.x > ARENA_BOUNDS.projMaxX + 20 ||
+        es.y < ARENA_BOUNDS.projMinY - 20 ||
+        es.y > ARENA_BOUNDS.projMaxY + 20 ||
+        es.t > 5
       ) {
-        s.t = 0;
-      } else if (dist(s, this.player) < this.player.r + 5) {
-        this.hurtPlayer(s.damage, events);
-        s.t = 0;
-        if (this.mode !== 'combat') break;
+        this.enemyShots.splice(i, 1);
       }
     }
-    this.enemyShots = this.enemyShots.filter((s) => s.t > 0);
   }
 
-  private applyHitToBoss(
-    rawDamage: number,
-    baseEnergy: number,
-    skillId: TechniqueId | null,
-    events?: BossSimulationEvents
-  ): void {
-    if (this.practice) {
-      if (skillId && skillId === this.guideTarget) {
-        this.practiceDoneTimer = 0.85;
-        this.lastHit = skillId;
-        this.hitFlash = 1.35;
-        if (events) {
-          events.hitSkill = skillId;
-        }
+  private stepHybridEffects(dt: number, events: BossSimulationEvents): void {
+    for (const s of this.shots) {
+      if (s.dead) continue;
+      if (s.delay > 0) {
+        s.delay -= dt;
+        continue;
       }
-      return;
-    }
+      s.age += dt;
 
-    if (skillId) {
-      this.lastHit = skillId;
-      this.hitFlash = 1.35;
-    }
-
-    const dealt = Math.min(this.boss.hp, rawDamage);
-    this.boss.hp -= dealt;
-    this.damageDone += dealt;
-    this.bossHitFlash = 0.14;
-
-    if (baseEnergy > 0) {
-      this.player.ki = Math.min(100, this.player.ki + baseEnergy * this.player.kiGain);
-    }
-
-    if (events) {
-      events.hitSkill = skillId;
-      events.hitDamage += dealt;
-    }
-
-    this.fx.push({
-      x: this.boss.x + (this.rng() - 0.5) * 28,
-      y: this.boss.y - 35,
-      t: 0.65,
-      maxT: 0.65,
-      txt: `-${Math.round(dealt)}`,
-      color: '#ffe0a0',
-    });
-
-    for (const threshold of this.bossConfig.lootThresholds) {
-      if (
-        this.boss.hp > 0 &&
-        this.boss.hp / this.boss.maxHp <= threshold &&
-        !this.claimedThresholds.has(threshold)
-      ) {
-        this.claimedThresholds.add(threshold);
-        const spawnX = threshold > 0.5 ? 112 : 248;
-        const spawnY = 390;
-        this.loot.push({ x: spawnX, y: spawnY, r: 13, threshold });
-      }
-    }
-
-    if (this.boss.hp <= 0) {
-      this.boss.hp = 0;
-      this.action = null;
-      this.activeTech = null;
-      this.telegraph = null;
-      this.enemyShots = [];
-      this.shots = [];
-      if (this.finisherDurationSec > 0) {
-        this.finishing = true;
-        this.finisherTimer = this.finisherDurationSec;
+      if (s.effectKind === 'lightning') {
         this.fx.push({
           x: this.boss.x,
           y: this.boss.y,
-          t: this.finisherDurationSec,
-          maxT: this.finisherDurationSec,
-          ring: true,
+          fromX: this.player.x,
+          fromY: this.player.y,
+          t: 0,
+          maxT: 0.25,
+          lightning: true,
+          color: HYBRID_COMBAT_CONFIG.quality[s.quality].color,
         });
+        if (dist(this.player, this.boss) <= s.range + 20) {
+          this.applyDamageToBoss(s.damage, s.breakAmount, s.quality, s.techniqueId, s.basic, events, s.isCrit);
+        } else {
+          this.combatStatsCounters.miss++;
+        }
+        s.dead = true;
+        continue;
+      }
+
+      if (s.effectKind === 'meteor' || s.effectKind === 'bomb') {
+        const triggerDelay = s.effectKind === 'meteor'
+          ? Math.max(HYBRID_COMBAT_CONFIG.caps.minDelaySec, 0.28)
+          : Math.max(HYBRID_COMBAT_CONFIG.caps.minDelaySec, 0.6);
+        if (s.age >= triggerDelay) {
+          if (dist(this.boss, { x: s.tx, y: s.ty }) <= s.r + this.boss.r) {
+            this.applyDamageToBoss(s.damage, s.breakAmount, s.quality, s.techniqueId, s.basic, events, s.isCrit);
+          } else {
+            this.combatStatsCounters.miss++;
+          }
+          this.fx.push({
+            x: s.tx,
+            y: s.ty,
+            t: 0,
+            maxT: 0.4,
+            blast: true,
+            blastRadius: s.r,
+            color: HYBRID_COMBAT_CONFIG.quality[s.quality].color,
+          });
+          s.dead = true;
+        }
+        continue;
+      }
+
+      // Projectile movement
+      const prevX = s.x;
+      const prevY = s.y;
+
+      if (s.effectKind === 'return' && s.returning) {
+        s.angle = Math.atan2(this.player.y - s.y, this.player.x - s.x);
+      } else if (s.effectKind === 'boomerang_arc' && !s.returning) {
+        s.angle += 0.9 * dt;
+      }
+
+      const remaining = (s.effectKind === 'return' && s.returning) ? Infinity : Math.max(0, s.range - s.travel);
+      const stepDist = Math.min(s.speed * dt, remaining);
+      s.x += Math.cos(s.angle) * stepDist;
+      s.y += Math.sin(s.angle) * stepDist;
+      s.travel += stepDist;
+
+      if (s.effectKind === 'return') {
+        if (!s.returning && !s.hitOut && this.sweptHitsBoss(prevX, prevY, s.x, s.y, s.r)) {
+          this.applyDamageToBoss(s.damage, s.breakAmount, s.quality, s.techniqueId, s.basic, events, s.isCrit);
+          s.hitOut = true;
+        }
+        if (s.returning && !s.hitBack && this.sweptHitsBoss(prevX, prevY, s.x, s.y, s.r)) {
+          this.applyDamageToBoss(s.damage, s.breakAmount, s.quality, s.techniqueId, s.basic, events, s.isCrit);
+          s.hitBack = true;
+        }
+        if (!s.returning && s.travel >= s.range - 0.5) {
+          s.returning = true;
+        }
+        if (s.returning && (dist(s, this.player) < 16 || s.age > 5.5)) {
+          s.dead = true;
+        }
+      } else if (s.effectKind === 'boomerang_arc') {
+        if (!s.hitOut && this.sweptHitsBoss(prevX, prevY, s.x, s.y, s.r)) {
+          this.applyDamageToBoss(s.damage, s.breakAmount, s.quality, s.techniqueId, s.basic, events, s.isCrit);
+          s.hitOut = true;
+        }
+        if (s.travel >= s.range - 0.5 || s.age > 3.0) {
+          s.dead = true;
+        }
+      } else if (s.effectKind === 'ricochet') {
+        if (!s.hitLegs.has(s.legIndex) && this.sweptHitsBoss(prevX, prevY, s.x, s.y, s.r)) {
+          s.hitLegs.add(s.legIndex);
+          this.applyDamageToBoss(s.damage, s.breakAmount, s.quality, s.techniqueId, s.basic, events, s.isCrit);
+        }
+        // Wall bounce check (corner bounce counts once per step)
+        let bounced = false;
+        if (s.x <= ARENA_BOUNDS.projMinX || s.x >= ARENA_BOUNDS.projMaxX) {
+          if (s.bouncesLeft > 0) {
+            s.x = clamp(s.x, ARENA_BOUNDS.projMinX, ARENA_BOUNDS.projMaxX);
+            s.angle = Math.PI - s.angle;
+            bounced = true;
+          } else {
+            s.dead = true;
+          }
+        }
+        if (!s.dead && (s.y <= ARENA_BOUNDS.projMinY || s.y >= ARENA_BOUNDS.projMaxY)) {
+          if (s.bouncesLeft > 0) {
+            s.y = clamp(s.y, ARENA_BOUNDS.projMinY, ARENA_BOUNDS.projMaxY);
+            s.angle = -s.angle;
+            bounced = true;
+          } else {
+            s.dead = true;
+          }
+        }
+        if (bounced) {
+          s.bouncesLeft--;
+          s.legIndex++;
+        }
+        if (s.travel >= s.range - 0.5) {
+          s.dead = true;
+        }
       } else {
-        this.mode = 'victory';
-        if (events) events.outcome = 'victory';
+        // bolt or bolt_break
+        if (this.sweptHitsBoss(prevX, prevY, s.x, s.y, s.r)) {
+          this.applyDamageToBoss(s.damage, s.breakAmount, s.quality, s.techniqueId, s.basic, events, s.isCrit);
+          if (s.effectKind === 'bolt_break' && this.boss.brokenTimer <= 0) {
+            // Slight knockback clamped inside arena
+            const kb = 10 * s.knockbackBreakMult;
+            this.boss.x = clamp(this.boss.x + Math.cos(s.angle) * kb, 45, ARENA_WIDTH - 45);
+            this.boss.y = clamp(this.boss.y + Math.sin(s.angle) * kb, 130, ARENA_HEIGHT - 95);
+          }
+          s.dead = true;
+        } else if (
+          s.travel >= s.range - 0.5 ||
+          s.x < ARENA_BOUNDS.projMinX - 30 ||
+          s.x > ARENA_BOUNDS.projMaxX + 30 ||
+          s.y < ARENA_BOUNDS.projMinY - 30 ||
+          s.y > ARENA_BOUNDS.projMaxY + 30
+        ) {
+          s.dead = true;
+        }
       }
     }
-  }
-
-  private hurtPlayer(damage: number, events: BossSimulationEvents): void {
-    if (this.player.invuln > 0 || this.practice) return;
-    this.player.hp = Math.max(0, this.player.hp - damage);
-    this.player.invuln = 0.85;
-    this.fx.push({
-      x: this.player.x,
-      y: this.player.y - 24,
-      t: 0.6,
-      maxT: 0.6,
-      txt: `-${damage}`,
-      color: '#ff8b79',
-    });
-    if (this.player.hp <= 0) {
-      this.action = null;
-      this.activeTech = null;
-      this.mode = 'defeat';
-      events.outcome = 'defeat';
-    }
-  }
-
-  private tickFx(dt: number): void {
-    for (const f of this.fx) {
-      f.t -= dt;
-    }
-    this.fx = this.fx.filter((f) => f.t > 0);
+    this.shots = this.shots.filter((s) => !s.dead);
   }
 
   getHudSnapshot(): BossHudSnapshot {
-    const d = this.gap();
-    const ult = this.canCastUltimate();
-    const ultimateStatus: UltimateHudStatus =
-      this.player.ki < this.ultimateSpec.kiCost
-        ? 'CHARGING'
-        : ult.ok
-          ? 'READY'
-          : ult.reason === 'Bị vật cản chắn đường'
-            ? 'BLOCKED'
-            : 'OUT_OF_RANGE';
+    const activeTech = this.player.activeTechniqueId;
+    const resolved = resolveTechniqueStats(
+      activeTech,
+      this.build,
+      this.combatStats.damageMult,
+      this.combatStats.cadenceMult
+    );
+    const d = this.centerDist();
+    const inRange = d <= resolved.range;
+    const isCounterWindow =
+      d <= HYBRID_COMBAT_CONFIG.counter.meleeRangeWorld && this.isBossVulnerable();
 
-    const skillStates: SkillHudEntry[] = this.player.skills.map((id) => {
-      const spec = TECHNIQUE_CATALOG[id];
-      const cd = this.player.cooldowns[id] ?? 0;
-      const maxR = this.maxRange(id);
-      const pad = id === 'shot' ? 3 : 12;
-      const isBlocked =
-        Boolean(this.blocked(this.player, this.boss, pad)) &&
-        !(id === 'shot' && (this.player.pierce || (this.player.homing && this.route(this.player, this.boss) !== null)));
-
-      let status: SkillHudStatus = 'READY';
-      if (cd > 0) {
-        status = 'COOLDOWN';
-      } else if (isBlocked) {
-        status = 'BLOCKED';
-      } else if (d < spec.activationMin) {
-        status = 'TOO_CLOSE';
-      } else if (d > maxR) {
-        status = 'TOO_FAR';
-      }
-
+    const skillStates: SkillHudEntry[] = this.player.loadout.map((id) => {
+      const r = resolveTechniqueStats(id, this.build, this.combatStats.damageMult, this.combatStats.cadenceMult);
+      const cdRem = this.player.globalCooldown;
+      const status: SkillHudStatus =
+        cdRem > 0 ? 'COOLDOWN' : d > r.range ? 'TOO_FAR' : 'READY';
       return {
         id,
         status,
-        cooldownRemaining: cd,
-        cooldownTotal: spec.cooldown,
-        active: this.activeTech === id,
+        cooldownRemaining: cdRem,
+        cooldownTotal: this.player.globalCooldownTotal || r.cooldownSec,
+        active: id === activeTech,
+        range: r.range,
       };
     });
+
+    const ultimateReady =
+      this.mode === 'combat' &&
+      !this.finishing &&
+      this.player.ki >= this.ultimateSpec.kiCost;
 
     return {
       mode: this.mode,
@@ -1299,23 +1416,38 @@ export class BossSimulation {
       bossMaxHp: this.boss.maxHp,
       bossFsm: this.boss.fsm,
       bossPhase: this.boss.phase,
+      bossGuard: this.boss.guard,
+      bossBrokenSec: this.boss.brokenTimer,
       playerHp: this.player.hp,
       playerMaxHp: this.player.maxHp,
       ki: this.player.ki,
-      gap: d,
-      activeSkillId: this.activeTech,
-      nextSkillId: this.selectSkill(d),
-      skills: [...this.player.skills],
+      gap: this.gap(),
+      centerDist: d,
+      activeSkillId: activeTech,
+      nextSkillId: activeTech,
+      skills: [...this.player.loadout],
+      loadout: [...this.player.loadout],
       skillStates,
-      cooldowns: { ...this.player.cooldowns },
-      ultimateReady: ult.ok,
-      ultimateStatus,
-      ultimateReason: ult.reason,
+      globalCooldown: this.player.globalCooldown,
+      globalCooldownTotal: this.player.globalCooldownTotal,
+      inRange,
+      isCounterWindow,
+      chargeHeld: this.charge.held,
+      chargeReady: this.charge.ready,
+      chargeElapsed: this.charge.elapsed,
+      chargeQuality: qualityAt(this.charge.elapsed),
+      cooldowns: { [activeTech]: this.player.globalCooldown },
+      ultimateReady,
+      ultimateStatus: ultimateReady ? 'READY' : 'CHARGING',
+      ultimateReason: ultimateReady ? null : 'Tích đủ 100 KI để tung Tuyệt kỹ',
       finishing: this.finishing,
       clockSec: this.clock,
       damageDone: this.damageDone,
-      practiceSkill: this.practice ? this.guideTarget : null,
+      stats: { ...this.combatStatsCounters },
+      practiceSkill: this.guideTarget,
       lastHitSkill: this.lastHit,
+      notice: this.noticeTime > 0 ? this.notice : '',
+      noticeColor: this.noticeColor,
     };
   }
 }

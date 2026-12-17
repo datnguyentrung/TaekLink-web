@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { setupApiMocks } from './game-v7-fixtures';
 
 async function checkWidth(page: Page) {
   const overflow = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('body *')]
@@ -19,38 +20,29 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
         user: { id: 'u1', phoneNumber: '0900000000' }, activeTenant: tenant, availableTenants: [tenant],
         activeContext: context, availableContexts: [context], requiresTenantSelection: false, requiresContextSelection: false,
       }));
-      localStorage.setItem('tk_game_state_v2', JSON.stringify({ schemaVersion: 62,
-        wallet: { goldG: 500, attendanceJ: 7, cardFragments: 2 },
-        guide: { coreState: 'DONE', coreStepId: 'F62.13' },
-      }));
     });
+    await setupApiMocks(page);
     await page.goto('/game');
-    await expect(page.getByTestId('v7-lobby')).toBeVisible();
+    await expect(page.getByTestId('lobby')).toBeVisible();
     await page.getByRole('button', { name: 'Vàng 500', exact: true }).click();
-    await expect(page.getByTestId('v7-wallet-screen')).toBeVisible();
-    await expect(page.getByTestId('v7-lobby')).toHaveCount(0);
+    await expect(page.getByTestId('wallet-screen')).toBeVisible();
+    await expect(page.getByTestId('lobby')).toHaveCount(0);
     await expect(page.getByTestId('wallet-balance')).toHaveText('500 G');
     await checkWidth(page);
     await page.screenshot({ path: testInfo.outputPath('gold.png'), fullPage: true });
     await page.getByRole('button', { name: '← Quay lại', exact: true }).click();
-    await expect(page.getByTestId('v7-lobby')).toBeVisible();
-    await page.getByRole('button', { name: 'Điểm chuyên cần 7', exact: true }).click();
-    await expect(page.getByTestId('wallet-balance')).toHaveText('7 J');
-    await checkWidth(page);
-    await page.screenshot({ path: testInfo.outputPath('attendance.png'), fullPage: true });
+    await expect(page.getByTestId('lobby')).toBeVisible();
+    await page.getByRole('button', { name: 'Vàng 500', exact: true }).click();
     await page.evaluate(() => { document.documentElement.style.fontSize = '24px'; });
     await checkWidth(page);
-    await page.screenshot({ path: testInfo.outputPath('attendance-large-text.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Vàng', exact: true }).click();
-    await expect(page.getByTestId('wallet-balance')).toHaveText('500 G');
-    await checkWidth(page);
+    await page.screenshot({ path: testInfo.outputPath('gold-large-text.png'), fullPage: true });
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await page.getByRole('button', { name: 'Xem ngoại hình TBot', exact: true }).click();
-    await expect(page.getByTestId('v7-collection-screen')).toBeVisible();
+    await expect(page.getByTestId('collection-screen')).toBeVisible();
     await expect(page.getByText('Ngoại hình TBot chỉ thay đổi hiển thị', { exact: false })).toBeVisible();
     await checkWidth(page);
-    await page.getByRole('button', { name: 'Điểm chuyên cần 7', exact: true }).click();
-    await page.getByRole('button', { name: 'Xem nhiệm vụ hằng ngày', exact: true }).click();
+    await page.getByRole('button', { name: 'Vàng 500', exact: true }).click();
+    await page.getByRole('button', { name: 'Làm nhiệm vụ nhận vàng', exact: true }).click();
     await expect(page.getByTestId('missions-screen')).toBeVisible();
   });
 }

@@ -12,7 +12,7 @@ async function openGame(page: Page) {
   });
   await page.goto('/game');
   await page.waitForLoadState('networkidle');
-  await expect(page.getByTestId('v7-lobby')).toBeVisible();
+  await expect(page.getByTestId('lobby')).toBeVisible();
 }
 
 async function noOverflow(page: Page) {
@@ -47,7 +47,7 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
     await openGame(page);
     // Observe the real engine through its public snapshot interface.
     await page.evaluate(async () => {
-      const path = '/src/features/game/v7/climbing/ClimbingEngine.ts';
+      const path = '/src/features/game/adventure/climbing/ClimbingEngine.ts';
       const { ClimbingEngine } = await import(path);
       const snapshot = ClimbingEngine.prototype.getSnapshot;
       ClimbingEngine.prototype.getSnapshot = function () {
@@ -59,9 +59,9 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
     const snapshot = () => page.evaluate(() => Reflect.get(window, 'jumpTestSnapshot') as {
       chargePower: number; grounded: boolean; heightPx: number;
     });
-    await page.getByTestId('v7-play-cta').click();
-    await page.getByTestId('v7-climb-tutorial-skip').click();
-    const jump = page.getByTestId('v7-ctrl-jump');
+    await page.getByTestId('play-cta').click();
+    await page.getByTestId('climb-tutorial-skip').click();
+    const jump = page.getByTestId('ctrl-jump');
     const zone = page.locator('.v7-jump-cancel-zone');
     const cue = page.locator('.v7-jump-swipe-cue');
     const box = (await jump.boundingBox())!;
@@ -165,9 +165,9 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await expect.poll(async () => (await snapshot()).chargePower).toBeGreaterThan(0.1);
-      await page.getByTestId('v7-climb-pause-btn').evaluate(el => (el as HTMLButtonElement).click());
+      await page.getByTestId('climb-pause-btn').evaluate(el => (el as HTMLButtonElement).click());
       await page.mouse.up();
-      await expect(page.getByTestId('v7-pause-overlay')).toBeVisible();
+      await expect(page.getByTestId('pause-overlay')).toBeVisible();
       await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
       await expect(jump).toHaveAttribute('aria-pressed', 'false');
       expect(await snapshot()).toMatchObject({ grounded: true, chargePower: 0 });
@@ -184,15 +184,15 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
     await openGame(page);
     await expect(page.getByRole('button', { name: 'Toàn màn hình', exact: true })).toBeVisible();
     await noOverflow(page);
-    await page.getByTestId('v7-lobby-collection-btn').click();
-    await expect(page.getByTestId('v7-collection-screen')).toBeVisible();
+    await page.getByTestId('lobby-collection-btn').click();
+    await expect(page.getByTestId('collection-screen')).toBeVisible();
     await noOverflow(page);
     await page.screenshot({ path: info.outputPath('collection.png') });
     await page.getByRole('button', { name: 'Võ đường', exact: true }).click();
-    await page.getByTestId('v7-play-cta').click();
-    await expect(page.getByTestId('v7-climbing-screen')).toBeVisible();
-    await page.getByTestId('v7-climb-tutorial-skip').click();
-    const music = page.getByTestId('v7-climb-music-btn');
+    await page.getByTestId('play-cta').click();
+    await expect(page.getByTestId('climbing-screen')).toBeVisible();
+    await page.getByTestId('climb-tutorial-skip').click();
+    const music = page.getByTestId('climb-music-btn');
     expect(await music.evaluate(el => ({
       select: getComputedStyle(el).userSelect,
       callout: getComputedStyle(el).getPropertyValue('-webkit-touch-callout'),
@@ -203,7 +203,7 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
     await music.click({ clickCount: 3 });
     await page.keyboard.press('ControlOrMeta+a');
     expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
-    const jump = page.getByTestId('v7-ctrl-jump');
+    const jump = page.getByTestId('ctrl-jump');
     const box = (await jump.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -221,7 +221,7 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
     await page.screenshot({ path: info.outputPath('fullscreen.png') });
     await page.getByRole('button', { name: 'Thoát toàn màn hình', exact: true }).click();
     await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
-    await page.getByTestId('v7-climb-pause-btn').click();
+    await page.getByTestId('climb-pause-btn').click();
     await noOverflow(page);
     await page.evaluate(() => { document.documentElement.style.fontSize = '20px'; });
     await noOverflow(page);
@@ -232,20 +232,20 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
       const { useGameStore } = await import(storePath);
       useGameStore.getState().v7TriggerClimbSeal('ch1_seal_1');
     });
-    await expect(page.getByTestId('v7-upgrade-modal')).toBeVisible();
+    await expect(page.getByTestId('upgrade-modal')).toBeVisible();
     // Stress long descriptions while inspecting all containers, including clipped ones.
-    await page.getByTestId('v7-upgrade-opt-0').locator('p').evaluate(el => {
+    await page.getByTestId('upgrade-opt-0').locator('p').evaluate(el => {
       el.textContent += ' Kỹ thuật liên hoàn nhiều đòn với mô tả dài để kiểm tra khả năng xuống dòng trên màn hình nhỏ.';
     });
     await noOverflow(page);
     await page.screenshot({ path: info.outputPath('upgrade-large-text.png') });
-    await page.getByTestId('v7-upgrade-opt-0').click();
+    await page.getByTestId('upgrade-opt-0').click();
     await page.evaluate(async () => {
       const storePath = '/src/features/game/state/useGameStore.ts';
       const { useGameStore } = await import(storePath);
       useGameStore.getState().v7StartBossAttempt({ practice: true });
     });
-    await expect(page.getByTestId('v7-boss-arena-screen')).toBeVisible();
+    await expect(page.getByTestId('boss-arena-screen')).toBeVisible();
     const arena = page.locator('canvas');
     const bounds = (await arena.boundingBox())!;
     await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
@@ -333,9 +333,9 @@ test(`iOS fullscreen guide opens immediately and stays centered at ${width}x${he
   await button.click();
   await page.keyboard.press('Escape');
   await expect(guide).toHaveCount(0);
-  await page.getByTestId('v7-play-cta').click();
-  await expect(page.getByTestId('v7-climbing-screen')).toBeVisible();
-  await page.getByTestId('v7-climb-tutorial-skip').click();
+  await page.getByTestId('play-cta').click();
+  await expect(page.getByTestId('climbing-screen')).toBeVisible();
+  await page.getByTestId('climb-tutorial-skip').click();
   await page.evaluate(() => { document.documentElement.style.fontSize = '20px'; });
   await page.getByRole('button', { name: 'Toàn màn hình', exact: true }).click();
   await expect(guide).toBeVisible();
@@ -347,7 +347,7 @@ test(`iOS fullscreen guide opens immediately and stays centered at ${width}x${he
     const { appRouter } = await import(routerPath);
     await appRouter.navigate('/login');
   });
-  await expect(page.getByTestId('v7-lobby')).toHaveCount(0);
+  await expect(page.getByTestId('lobby')).toHaveCount(0);
   await expect(page.locator('body')).not.toHaveClass(/tk-game-immersive/);
   await expect(page.locator('link[rel="manifest"][href="/game.webmanifest"]')).toHaveCount(0);
   expect(await page.evaluate(() => document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })))).toBe(true);

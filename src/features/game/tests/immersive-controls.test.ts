@@ -45,7 +45,7 @@ describe('Explicit browser fullscreen controls', () => {
 
 describe('Battle scroll-assist preservation', () => {
   it('keeps tk-game-root--scroll-assist alongside tk-game-root--battle when scrollAssistActive is true', () => {
-    useGameStore.setState({ screen: 'U28_BATTLE' });
+    useGameStore.setState({ screen: '_BOSS_ARENA' });
     immersive.scrollAssistActive = true;
 
     const markup = renderToStaticMarkup(createElement(GameLayout, null, createElement('div', null, 'battle')));
@@ -55,7 +55,7 @@ describe('Battle scroll-assist preservation', () => {
   });
 
   it('applies only tk-game-root--battle when scrollAssistActive is false', () => {
-    useGameStore.setState({ screen: 'U28_BATTLE' });
+    useGameStore.setState({ screen: '_BOSS_ARENA' });
     immersive.scrollAssistActive = false;
 
     const markup = renderToStaticMarkup(createElement(GameLayout, null, createElement('div', null, 'battle')));

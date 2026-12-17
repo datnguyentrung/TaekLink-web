@@ -37,12 +37,14 @@ export interface BossEngineOptions {
   canvas: HTMLCanvasElement;
   boss: BossConfig;
   build: RunBuild;
+  loadout?: TechniqueId[];
   stats?: CombatStats;
   ultimateId?: string;
   seed?: number;
   claimedLootThresholds?: number[];
   callbacks?: BossEngineCallbacks;
   spriteUrl?: string;
+  autoBasicEnabled?: boolean;
 }
 
 interface ActivePointerJoy extends JoystickVisualState {
@@ -87,11 +89,13 @@ export class BossEngine {
     this.sim = new BossSimulation({
       boss: options.boss,
       build: options.build,
+      loadout: options.loadout,
       stats: options.stats,
       ultimateId: options.ultimateId,
       seed: options.seed,
       claimedLootThresholds: options.claimedLootThresholds,
       finisherDurationSec: prefersReducedMotion() ? 0 : 0.85,
+      autoBasicEnabled: options.autoBasicEnabled,
     });
     this.renderer = new BossRenderer(ctx, options.spriteUrl);
     this.callbacks = options.callbacks ?? {};
@@ -152,6 +156,53 @@ export class BossEngine {
     this.showRangeNumbers = show;
   }
 
+  setAutoBasicEnabled(enabled: boolean): void {
+    this.sim.setAutoBasicEnabled(enabled);
+  }
+
+  setJoystickVector(dx: number, dy: number): void {
+    if (dx === 0 && dy === 0) {
+      this.joy = null;
+    } else {
+      this.joy = { id: -1, x: 0, y: 0, dx, dy };
+    }
+  }
+
+  beginCharge(): void {
+    gameAudio.unlockOnGesture();
+    this.sim.beginCharge();
+    this.emitHud();
+  }
+
+  releaseCharge(): void {
+    const res = this.sim.releaseCharge();
+    if (res) {
+      gameAudio.playCue(res.quality === 'perfect' ? 'CRITICAL' : 'UI_TAP');
+      if (res.quality === 'perfect' && !prefersReducedMotion() && typeof navigator !== 'undefined' && navigator.vibrate) {
+        try {
+          navigator.vibrate(22);
+        } catch {
+          // Ignore unsupported vibrate
+        }
+      }
+    }
+    this.emitHud();
+  }
+
+  cancelCharge(): void {
+    this.sim.cancelCharge();
+    this.emitHud();
+  }
+
+  switchTechnique(techId: TechniqueId): boolean {
+    const ok = this.sim.switchTechnique(techId);
+    if (ok) {
+      gameAudio.playCue('UI_TAP');
+      this.emitHud();
+    }
+    return ok;
+  }
+
   castUltimate(): UltimateCastRecord | null {
     const record = this.sim.castUltimate();
     if (record) {
@@ -202,6 +253,7 @@ export class BossEngine {
   private clearInput(): void {
     this.joy = null;
     this.keys.clear();
+    this.sim.cancelCharge();
   }
 
   private startLoop(): void {
@@ -231,14 +283,17 @@ export class BossEngine {
         if (events.phaseTransition) {
           gameAudio.playCue('SHIELD_BREAK');
         }
+        if (events.guardBroken) {
+          gameAudio.playCue('SHIELD_BREAK');
+        }
         if (events.hitSkill) {
           const isSpecial = (SPECIAL_TECHNIQUE_IDS as readonly string[]).includes(
             events.hitSkill
           );
           gameAudio.playCue(isSpecial ? 'CRITICAL' : 'HIT');
-          if (isSpecial && !prefersReducedMotion()) {
-            this.hitStopTimer = 0.04;
-          }
+        }
+        if (events.hitstopSec > 0 && !prefersReducedMotion()) {
+          this.hitStopTimer = Math.max(this.hitStopTimer, events.hitstopSec);
         }
 
         if (events.practiceCompletedSkill) {
@@ -345,6 +400,14 @@ export class BossEngine {
     gameAudio.unlockOnGesture();
     if (this.sim.mode !== 'combat' && this.sim.mode !== 'practice') return;
     const k = e.key.toLowerCase();
+    if (k === '1' || k === '2' || k === '3') {
+      const idx = Number(k) - 1;
+      const techId = this.sim.player.loadout[idx];
+      if (techId) {
+        this.switchTechnique(techId);
+      }
+      return;
+    }
     if (
       [
         'arrowup',
@@ -360,7 +423,9 @@ export class BossEngine {
     ) {
       e.preventDefault();
       if (k === ' ') {
-        this.castUltimate();
+        if (!e.repeat) {
+          this.beginCharge();
+        }
       } else {
         this.keys.add(k);
       }
@@ -368,7 +433,13 @@ export class BossEngine {
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
-    this.keys.delete(e.key.toLowerCase());
+    const k = e.key.toLowerCase();
+    if (k === ' ') {
+      e.preventDefault();
+      this.releaseCharge();
+    } else {
+      this.keys.delete(k);
+    }
   };
 
   private readonly onWindowBlur = (): void => {

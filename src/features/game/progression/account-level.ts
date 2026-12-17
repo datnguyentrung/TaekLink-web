@@ -14,11 +14,11 @@ export const ACCOUNT_TITLE_MILESTONES: readonly AccountTitleMilestone[] = [
 ];
 
 export interface XpSourceInfo {
-  id: 'DAILY_MISSIONS' | 'CAMPAIGN_FIRST_CLEAR' | 'ATTENDANCE';
+  id: 'DAILY_MISSIONS' | 'BOSS_VICTORY' | 'ATTENDANCE';
   title: string;
   rewardLabel: string;
   description: string;
-  targetScreen?: 'U05_MISSIONS' | 'U25_CHAPTER_MAP';
+  targetScreen?: 'U05_MISSIONS' | 'U04_HUB';
   actionLabel?: string;
 }
 
@@ -26,18 +26,18 @@ export const XP_SOURCES: readonly XpSourceInfo[] = [
   {
     id: 'DAILY_MISSIONS',
     title: 'Nhiệm vụ hằng ngày',
-    rewardLabel: 'Tối đa 100 XP/ngày',
-    description: 'Hoàn thành đăng nhập, tập luyện đòn thế và câu hỏi lý thuyết mỗi ngày.',
+    rewardLabel: 'Theo nhiệm vụ',
+    description: 'Hoàn thành bài tập vận động và Quiz võ đạo.',
     targetScreen: 'U05_MISSIONS',
     actionLabel: 'Đi làm nhiệm vụ ›',
   },
   {
-    id: 'CAMPAIGN_FIRST_CLEAR',
-    title: 'Vượt ải Chiến dịch lần đầu',
-    rewardLabel: '+10 / +30 XP',
-    description: 'Thắng lần đầu mỗi ải thường nhận +10 XP, ải Boss cuối chương nhận +30 XP.',
-    targetScreen: 'U25_CHAPTER_MAP',
-    actionLabel: 'Đi vượt ải ›',
+    id: 'BOSS_VICTORY',
+    title: 'Thắng Boss Võ Đạo Tháp',
+    rewardLabel: 'Theo chương',
+    description: 'Nhận XP khi chiến thắng Boss ở đỉnh tháp.',
+    targetScreen: 'U04_HUB',
+    actionLabel: 'Về Võ đường ›',
   },
   {
     id: 'ATTENDANCE',

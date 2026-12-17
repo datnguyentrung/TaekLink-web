@@ -5,7 +5,13 @@ import type {
   RunBuild,
   TechniqueId,
 } from '../contracts/adventure.types.ts';
-import { ENHANCEMENT_CATALOG, TECHNIQUE_CATALOG } from './skills.ts';
+import {
+  ENHANCEMENT_CATALOG,
+  TECHNIQUE_CATALOG,
+  createInitialRunBuild,
+  isModifierCompatibleWithTechnique,
+  resolveTechniqueStats,
+} from './skills.ts';
 import { TECHNIQUE_VISUALS, type RangeArchetypeLabel } from './technique-visuals.ts';
 
 export type SkillStatusTone = 'ready' | 'cooldown' | 'warn' | 'danger';
@@ -70,8 +76,7 @@ function resolveStatusDisplay(
 
 function collectModifiers(
   skillId: TechniqueId,
-  build: RunBuild | null | undefined,
-  effectiveMaxRange: number
+  build: RunBuild | null | undefined
 ): { modifiers: SkillModifierTag[]; relevantStacks: number } {
   if (!build) {
     return { modifiers: [], relevantStacks: 0 };
@@ -80,58 +85,15 @@ function collectModifiers(
   const modifiers: SkillModifierTag[] = [];
   let relevantStacks = 0;
 
-  const powerStacks = build.enhancements.power ?? 0;
-  if (powerStacks > 0) {
-    relevantStacks += powerStacks;
-    const bonusPct = Math.round((build.powerMult - 1) * 100);
+  for (const [rawId, stacks] of Object.entries(build.enhancements) as Array<[EnhancementId, number]>) {
+    if (!stacks || stacks <= 0) continue;
+    const spec = ENHANCEMENT_CATALOG[rawId];
+    if (!spec || !isModifierCompatibleWithTechnique(rawId, skillId)) continue;
+    relevantStacks += stacks;
     modifiers.push({
-      id: 'power',
-      label: `${ENHANCEMENT_CATALOG.power.name} ×${powerStacks} (+${bonusPct}% DMG)`,
+      id: rawId,
+      label: stacks > 1 ? `${spec.name} ×${stacks} (${spec.description})` : `${spec.name} (${spec.description})`,
     });
-  }
-
-  const speedStacks = build.enhancements.speed ?? 0;
-  if (speedStacks > 0) {
-    relevantStacks += speedStacks;
-    modifiers.push({
-      id: 'speed',
-      label: `${ENHANCEMENT_CATALOG.speed.name} ×${speedStacks} (Chu kỳ ×${build.rateMult.toFixed(2)})`,
-    });
-  }
-
-  const kiStacks = build.enhancements.ki ?? 0;
-  if (kiStacks > 0) {
-    relevantStacks += kiStacks;
-    const bonusPct = Math.round((build.kiGainMult - 1) * 100);
-    modifiers.push({
-      id: 'ki',
-      label: `${ENHANCEMENT_CATALOG.ki.name} ×${kiStacks} (+${bonusPct}% KI)`,
-    });
-  }
-
-  if (skillId === 'shot') {
-    const rangeStacks = build.enhancements.range ?? 0;
-    if (rangeStacks > 0) {
-      relevantStacks += rangeStacks;
-      modifiers.push({
-        id: 'range',
-        label: `${ENHANCEMENT_CATALOG.range.name} ×${rangeStacks} (Tầm ${effectiveMaxRange}px)`,
-      });
-    }
-    if (build.pierce) {
-      relevantStacks += 1;
-      modifiers.push({
-        id: 'pierce',
-        label: `${ENHANCEMENT_CATALOG.pierce.name} (Xuyên đá)`,
-      });
-    }
-    if (build.homing) {
-      relevantStacks += 1;
-      modifiers.push({
-        id: 'homing',
-        label: `${ENHANCEMENT_CATALOG.homing.name} (Vòng qua đá, -15% DMG)`,
-      });
-    }
   }
 
   return { modifiers, relevantStacks };
@@ -145,20 +107,20 @@ export function getBossSkillInfo(
   skillId: TechniqueId,
   context: BossSkillInfoContext = {}
 ): BossSkillInfo {
-  const spec = TECHNIQUE_CATALOG[skillId];
-  const visual = TECHNIQUE_VISUALS[skillId];
-  const build = context.build;
+  const spec = TECHNIQUE_CATALOG[skillId] ?? TECHNIQUE_CATALOG.tolo;
+  const visual = TECHNIQUE_VISUALS[skillId] ?? TECHNIQUE_VISUALS.tolo;
+  const build = context.build ?? createInitialRunBuild();
   const stats = context.stats;
 
-  const powerMult = (build?.powerMult ?? 1) * (stats?.damageMult ?? 1);
-  const homingPenalty = skillId === 'shot' && build?.homing ? 0.85 : 1;
-  const effectiveDamage = Math.round(spec.damage * powerMult * homingPenalty);
-
-  const rateMult = (build?.rateMult ?? 1) * (stats?.cadenceMult ?? 1);
-  const effectiveRateSec = Number((spec.rate * rateMult).toFixed(2));
-
-  const effectiveMaxRange =
-    skillId === 'shot' ? (build?.shotRange ?? spec.activationMax) : spec.activationMax;
+  const resolved = resolveTechniqueStats(
+    skillId,
+    build,
+    stats?.damageMult ?? 1,
+    stats?.cadenceMult ?? 1
+  );
+  const effectiveDamage = Math.round(resolved.damagePerCast);
+  const effectiveRateSec = Number(resolved.cooldownSec.toFixed(2));
+  const effectiveMaxRange = resolved.range;
 
   const effectiveKiGain = Number((spec.kiGain * (build?.kiGainMult ?? 1)).toFixed(1));
   const cooldownRemainingSec =
@@ -166,11 +128,7 @@ export function getBossSkillInfo(
       ? Number(context.hudEntry.cooldownRemaining.toFixed(1))
       : 0;
 
-  const { modifiers, relevantStacks } = collectModifiers(
-    skillId,
-    build,
-    effectiveMaxRange
-  );
+  const { modifiers, relevantStacks } = collectModifiers(skillId, build);
   const statusDisplay = resolveStatusDisplay(context.hudEntry);
 
   return {

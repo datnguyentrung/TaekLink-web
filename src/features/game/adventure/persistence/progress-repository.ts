@@ -54,6 +54,8 @@ export interface PlayerProgress {
   claims: Record<string, RewardClaimRecord>;
   activeRun: RunContext | null;
   tutorialFlags: TutorialFlags;
+  equippedLoadout?: TechniqueId[];
+  unlockedLoadoutSlots?: number;
   updatedAt: string;
 }
 
@@ -274,6 +276,11 @@ export function mapProgressDtoToPlayerProgress(dto: ProgressResponse): PlayerPro
         })
       : null,
     tutorialFlags,
+    equippedLoadout:
+      Array.isArray(dto.equippedLoadout) && dto.equippedLoadout.length > 0
+        ? dto.equippedLoadout
+        : ['tolo'],
+    unlockedLoadoutSlots: dto.unlockedLoadoutSlots ?? 1,
     updatedAt: dto.updatedAt ?? new Date().toISOString(),
   };
 }
@@ -508,9 +515,10 @@ export class RemoteProgressRepository {
   async startBossAttempt(
     runId: string,
     expectedRevision: number,
-    equippedUltimateId: string
+    equippedUltimateId: string,
+    loadout?: TechniqueId[]
   ): Promise<BossAttemptResponse> {
-    return this.api.startBossAttempt(runId, { expectedRevision, equippedUltimateId });
+    return this.api.startBossAttempt(runId, { expectedRevision, equippedUltimateId, loadout });
   }
 
   async finishBossAttempt(
@@ -558,6 +566,14 @@ export class RemoteProgressRepository {
 
   async abandonRun(runId: string): Promise<void> {
     await this.api.abandonRun(runId);
+  }
+
+  async equipLoadout(techniqueIds: TechniqueId[]): Promise<PlayerProgress> {
+    if (!this.api.equipLoadout) {
+      throw new Error('equipLoadout API not configured');
+    }
+    const dto = await this.api.equipLoadout({ techniqueIds });
+    return this.cache.cacheProgress(mapProgressDtoToPlayerProgress(dto));
   }
 
   async equipUltimate(ultimateId: string): Promise<PlayerProgress> {

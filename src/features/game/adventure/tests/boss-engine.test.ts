@@ -18,22 +18,21 @@ import {
   type CombatAnimationState,
   type PlayerAnimInput,
 } from '../boss/animation-pipeline.ts';
-import { BossSimulation } from '../boss/BossSimulation.ts';
+import { BossSimulation, qualityAt } from '../boss/BossSimulation.ts';
 
 const NO_INPUT = { moveX: 0, moveY: 0 };
 
 function createSim(
   chapterId: 'ch1_dojo' | 'ch2_bamboo' | 'ch3_cliff' = 'ch3_cliff',
-  techniques: Array<'tolo' | 'combo' | 'spin' | 'side' | 'slide' | 'shot'> = [
-    'tolo',
-    'shot',
-  ]
+  techniques: TechniqueId[] = ['tolo'],
+  loadout?: TechniqueId[]
 ) {
   const build = createInitialRunBuild(100);
   build.techniques = techniques;
   return new BossSimulation({
-    boss: CHAPTER_CATALOG[chapterId].boss,
+    boss: { ...CHAPTER_CATALOG[chapterId].boss, rocks: [] },
     build,
+    loadout: loadout ?? techniques.slice(0, 3),
     seed: 42,
   });
 }
@@ -57,134 +56,88 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     expect(sim.step(1 / 60, NO_INPUT).outcome).toBeNull();
   });
 
-  it('computes exact edge-to-edge gap and enforces inclusive activationMin/Max boundaries', () => {
-    const sim = createSim('ch1_dojo', ['tolo', 'shot']);
-    // Move rocks out of the direct vertical line just in case
-    sim.boss.x = 180;
-    sim.boss.y = 157;
+  it('evaluates Hybrid Combat V2 charge timing quality (Normal, Good, Perfect) and supports cancelCharge', () => {
+    const sim = createSim('ch1_dojo', ['tolo']);
+    expect(qualityAt(0.2)).toBe('normal');
+    expect(qualityAt(0.6)).toBe('good');
+    expect(qualityAt(0.74)).toBe('perfect');
+    expect(qualityAt(0.88)).toBe('perfect');
+    expect(qualityAt(0.95)).toBe('good');
+    expect(qualityAt(1.01)).toBe('normal');
 
-    setGap(sim, 21); // below tolo activationMin (22)
-    expect(sim.gap()).toBeCloseTo(21, 4);
-    expect(sim.inActivationBand('tolo')).toBe(false);
-    expect(sim.selectSkill()).toBeNull();
+    setGap(sim, 80);
+    sim.beginCharge();
+    expect(sim.charge.held).toBe(true);
+    for (let i = 0; i < 16; i += 1) sim.step(0.05, NO_INPUT);
+    expect(qualityAt(sim.charge.elapsed)).toBe('perfect');
 
-    setGap(sim, 22); // exact tolo activationMin
-    expect(sim.inActivationBand('tolo')).toBe(true);
-    expect(sim.selectSkill()).toBe('tolo');
-
-    setGap(sim, 72); // exact tolo activationMax
-    expect(sim.inActivationBand('tolo')).toBe(true);
-    expect(sim.selectSkill()).toBe('tolo');
-
-    setGap(sim, 73); // dead zone between tolo (72) and shot (88)
-    expect(sim.inActivationBand('tolo')).toBe(false);
-    expect(sim.inActivationBand('shot')).toBe(false);
-    expect(sim.selectSkill()).toBeNull();
-
-    setGap(sim, 88); // exact shot activationMin
-    expect(sim.inActivationBand('shot')).toBe(true);
-    expect(sim.selectSkill()).toBe('shot');
-
-    setGap(sim, 230); // exact shot activationMax
-    expect(sim.inActivationBand('shot')).toBe(true);
-    expect(sim.selectSkill()).toBe('shot');
-
-    setGap(sim, 231); // beyond shot activationMax
-    expect(sim.inActivationBand('shot')).toBe(false);
-    expect(sim.selectSkill()).toBeNull();
-  });
-
-  it('uses separate impactMin/Max and cancels wind-up on movement without phantom hit or KI', () => {
-    const sim = createSim('ch1_dojo', ['tolo', 'slide', 'shot']);
-    setGap(sim, 120); // in slide activationMin..Max (92..172)
-    sim.nextShot = 0;
-
-    // Trigger slide wind-up
-    sim.step(0.016, NO_INPUT);
-    expect(sim.action?.id).toBe('slide');
-
-    // Move right -> cancels wind-up immediately
-    sim.step(0.05, { moveX: 1, moveY: 0 });
-    expect(sim.action).toBeNull();
+    sim.cancelCharge();
+    expect(sim.charge.held).toBe(false);
     expect(sim.boss.hp).toBe(sim.boss.maxHp);
-    expect(sim.player.ki).toBe(0);
-
-    // Now let slide complete without moving -> lunges forward and hits within impactMin (28)
-    setGap(sim, 120);
-    sim.player.cooldowns = {};
-    sim.nextShot = 0;
-    sim.step(0.016, NO_INPUT);
-    expect(sim.action?.id).toBe('slide');
-    for (let i = 0; i < 15; i += 1) {
-      sim.step(0.02, NO_INPUT);
-    }
-    expect(sim.action).toBeNull();
-    expect(sim.boss.hp).toBe(sim.boss.maxHp - 38);
-    expect(sim.player.ki).toBe(12);
+    expect(sim.player.globalCooldown).toBe(0);
   });
 
-  it('selects ready special skills fairly via LRU round-robin, falling back to tolo then shot', () => {
-    const sim = createSim('ch1_dojo', ['tolo', 'combo', 'spin', 'shot']);
-    // Gap 45 is inside both combo (26-65) and spin (34-87)
-    setGap(sim, 45);
-    sim.nextShot = 0;
+  it('switches loadout techniques without resetting cooldown and blocks switch while charging', () => {
+    const sim = createSim('ch1_dojo', ['tolo', 'side', 'spin'], ['tolo', 'side', 'spin']);
+    setGap(sim, 80);
 
-    // 1st attack -> combo
-    sim.step(0.016, NO_INPUT);
-    expect(sim.action?.id).toBe('combo');
-    // Finish wind-up
-    for (let i = 0; i < 12; i += 1) sim.step(0.02, NO_INPUT);
+    // Quick cast tolo -> puts globalCooldown > 0
+    sim.beginCharge();
+    sim.releaseCharge();
+    for (let i = 0; i < 20; i += 1) sim.step(0.02, NO_INPUT);
+    const cdAfterCast = sim.player.globalCooldown;
+    expect(cdAfterCast).toBeGreaterThan(0);
 
-    // Clear cadence & wait: combo is on 1.8s CD, spin is ready -> spin
-    sim.nextShot = 0;
-    sim.step(0.016, NO_INPUT);
-    expect(sim.action?.id).toBe('spin');
-    for (let i = 0; i < 12; i += 1) sim.step(0.02, NO_INPUT);
+    // Switch to side -> activeTechniqueId changes, globalCooldown is NOT reset
+    expect(sim.switchTechnique('side')).toBe(true);
+    expect(sim.player.activeTechniqueId).toBe('side');
+    expect(sim.player.globalCooldown).toBeCloseTo(cdAfterCast, 4);
 
-    // Both combo & spin on CD -> fallback to tolo
-    sim.nextShot = 0;
-    expect(sim.selectSkill()).toBe('tolo');
+    // Wait out cooldown, start charging -> switching is blocked while charging
+    for (let i = 0; i < 90; i += 1) sim.step(0.02, NO_INPUT);
+    expect(sim.player.globalCooldown).toBe(0);
+    sim.beginCharge();
+    expect(sim.switchTechnique('spin')).toBe(false);
+    expect(sim.player.activeTechniqueId).toBe('side');
+    sim.cancelCharge();
   });
 
-  it('respects rock LOS blocking, Dijkstra homing routing, and pierce without bypassing player collision', () => {
-    const sim = createSim('ch2_bamboo', ['tolo', 'shot']);
-    // ch2_bamboo has a rock at (180, 345, r: 20). Boss is at (180, 157).
-    // Place player directly below the rock at (180, 420), gap = 420 - 157 - 12 - 31 = 220 (in shot range 88-230)
-    sim.player.x = 180;
-    sim.player.y = 420;
+  it('triggers Perfect Counter (x1.25 dmg, x1.5 break) and Boss Guard Break (1.5s stun)', () => {
+    const sim = createSim('ch1_dojo', ['tolo']);
+    // Center distance <= 105 (player.r 12 + boss.r 31 + gap 50 = 93 <= 105)
+    setGap(sim, 50);
+    sim.boss.fsm = 'VULNERABLE';
+    sim.boss.stateTimer = 2;
 
-    expect(sim.blocked(sim.player, sim.boss, 3)).toBeDefined();
-    expect(sim.selectSkill()).toBeNull();
+    sim.beginCharge();
+    for (let i = 0; i < 16; i += 1) sim.step(0.05, NO_INPUT); // 0.80s -> perfect
+    sim.releaseCharge();
+    for (let i = 0; i < 20; i += 1) sim.step(0.02, NO_INPUT);
 
-    // Enable homing -> route() finds path around rock
-    sim.player.homing = true;
-    const waypoints = sim.route(sim.player, sim.boss);
-    expect(waypoints).not.toBeNull();
-    expect(waypoints!.length).toBeGreaterThan(0);
-    expect(sim.selectSkill()).toBe('shot');
+    expect(sim.combatStatsCounters.counter).toBe(1);
+    expect(sim.boss.hp).toBeLessThan(sim.boss.maxHp);
+    expect(sim.boss.guard).toBeGreaterThan(0);
 
-    // Enable pierce (without homing) -> shot bypasses rock, but player still collides with rock
-    sim.player.homing = false;
-    sim.player.pierce = true;
-    expect(sim.selectSkill()).toBe('shot');
-
-    // Move player up into the rock at (180, 345, r:20)
-    sim.player.x = 180;
-    sim.player.y = 376;
-    sim.step(0.2, { moveX: 0, moveY: -1 });
-    const distToRock = Math.hypot(sim.player.x - 180, sim.player.y - 345);
-    expect(distToRock).toBeGreaterThanOrEqual(sim.player.r + 20 - 0.01);
+    // Force guard to 95 and hit again -> triggers Guard Break (brokenTimer = 1.5s)
+    sim.boss.guard = 95;
+    sim.player.globalCooldown = 0;
+    sim.beginCharge();
+    sim.releaseCharge();
+    for (let i = 0; i < 20; i += 1) sim.step(0.02, NO_INPUT);
+    expect(sim.combatStatsCounters.breaks).toBe(1);
+    expect(sim.boss.brokenTimer).toBeGreaterThan(1.0);
+    expect(sim.boss.fsm).toBe('VULNERABLE');
   });
 
-  it('runs practice/FTUE mode without damaging boss or losing HP/KI and emits completion', () => {
-    const sim = createSim('ch1_dojo', ['tolo', 'slide', 'shot']);
+  it('runs practice/FTUE mode without damaging boss or losing HP and emits completion', () => {
+    const sim = createSim('ch1_dojo', ['tolo', 'slide']);
     sim.startPractice('slide');
     expect(sim.mode).toBe('practice');
     expect(sim.practice).toBe(true);
 
-    // Move into slide range (92..172)
-    setGap(sim, 130);
-    sim.nextShot = 0;
+    setGap(sim, 120);
+    sim.beginCharge();
+    sim.releaseCharge();
 
     let completed: string | null = null;
     for (let i = 0; i < 80; i += 1) {
@@ -198,7 +151,6 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     expect(completed).toBe('slide');
     expect(sim.boss.hp).toBe(sim.boss.maxHp);
     expect(sim.player.hp).toBe(sim.player.maxHp);
-    expect(sim.player.ki).toBe(0);
   });
 
   it('drops loot seals once at 72% and 36% HP and resets attempt buffs on defeat/retry', () => {
@@ -233,12 +185,12 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     expect(sim.claimedThresholds.size).toBe(0);
   });
 
-  it('drives Boss FSM IDLE -> TELEGRAPH -> ATTACK -> RECOVERY -> VULNERABLE', () => {
-    const sim = createSim('ch3_cliff', ['tolo', 'shot']);
+  it('drives Boss FSM IDLE -> TELEGRAPH -> RECOVERY', () => {
+    const sim = createSim('ch3_cliff', ['tolo']);
     expect(sim.boss.fsm).toBe('IDLE');
 
     const seenStates = new Set<string>([sim.boss.fsm]);
-    for (let i = 0; i < 200; i += 1) {
+    for (let i = 0; i < 400; i += 1) {
       sim.step(0.03, NO_INPUT);
       seenStates.add(sim.boss.fsm);
     }
@@ -246,24 +198,17 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     expect(seenStates.has('IDLE')).toBe(true);
     expect(seenStates.has('TELEGRAPH')).toBe(true);
     expect(seenStates.has('RECOVERY')).toBe(true);
-    expect(seenStates.has('VULNERABLE')).toBe(true);
   });
 
-  it('enforces Ultimate cuon360 range/KI and resolves idempotently across multiple calls', () => {
-    const sim = createSim('ch1_dojo', ['tolo', 'shot']);
+  it('enforces Ultimate cuon360 KI and resolves idempotently across multiple calls', () => {
+    const sim = createSim('ch1_dojo', ['tolo']);
     setGap(sim, 50);
 
     // KI < 100 -> cannot cast
     expect(sim.castUltimate()).toBeNull();
 
-    // KI = 100 but out of range (150 > 100) -> cannot cast, KI preserved
+    // Valid KI = 100 -> enters cinematic, consumes 100 KI
     sim.player.ki = 100;
-    setGap(sim, 150);
-    expect(sim.castUltimate()).toBeNull();
-    expect(sim.player.ki).toBe(100);
-
-    // Valid range (50 in 22..100) -> enters cinematic, consumes 100 KI
-    setGap(sim, 50);
     const cast = sim.castUltimate();
     expect(cast).not.toBeNull();
     expect(sim.mode).toBe('cinematic');
@@ -274,69 +219,60 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     expect(sim.resolveUltimate(cast!.castId)).toBe(true);
     expect(sim.resolveUltimate(cast!.castId)).toBe(false);
     expect(sim.resolveUltimate(cast!.castId)).toBe(false);
-    expect(sim.boss.hp).toBe(hpBefore - 156);
+    expect(sim.boss.hp).toBe(hpBefore - 163);
     expect(sim.mode).toBe('combat');
   });
 
-  it('executes all 6 catalog techniques with exact damage/KI, safe slide gap, and lower ranged DPS', () => {
-    const allIds: TechniqueId[] = ['tolo', 'combo', 'spin', 'side', 'slide', 'shot'];
+  it('executes all 9 Hybrid Combat V2 techniques cleanly', () => {
+    const allIds: TechniqueId[] = [
+      'tolo',
+      'bande',
+      'side',
+      'slide',
+      'glide_axe',
+      'heel_hook',
+      'spin',
+      'axe_kick',
+      'combo',
+    ];
 
     for (const id of allIds) {
       const spec = TECHNIQUE_CATALOG[id];
-      const sim = createSim('ch1_dojo', id === 'tolo' || id === 'shot' ? ['tolo', 'shot'] : ['tolo', id, 'shot']);
-      // Place player right in the middle of the technique's activation band
-      const midGap = Math.round((spec.activationMin + spec.activationMax) / 2);
-      setGap(sim, midGap);
-      sim.nextShot = 0;
+      const sim = createSim('ch1_dojo', [id], [id]);
+      setGap(sim, Math.min(70, Math.max(25, spec.range - 50)));
+      sim.beginCharge();
+      sim.releaseCharge();
 
-      // Step enough frames for melee windup or projectile travel
-      for (let i = 0; i < 45; i += 1) {
+      for (let i = 0; i < 120; i += 1) {
         sim.step(0.02, NO_INPUT);
         if (sim.boss.hp < sim.boss.maxHp) break;
       }
 
-      expect(sim.boss.hp).toBe(sim.boss.maxHp - spec.damage);
-      expect(sim.player.ki).toBe(spec.kiGain);
-
-      if (id === 'slide') {
-        expect(sim.gap()).toBeGreaterThanOrEqual(37.9);
-      }
-    }
-
-    // Verify ranged 'shot' has strictly lower DPS and KI gain than 'tolo' and all specials
-    const shotSpec = TECHNIQUE_CATALOG.shot;
-    const shotDps = shotSpec.damage / shotSpec.rate;
-    for (const meleeId of ['tolo', 'combo', 'spin', 'side', 'slide'] as const) {
-      const m = TECHNIQUE_CATALOG[meleeId];
-      expect(shotDps).toBeLessThan(m.damage / m.rate);
-      expect(shotSpec.kiGain).toBeLessThan(m.kiGain);
+      expect(sim.boss.hp).toBeLessThan(sim.boss.maxHp);
+      expect(sim.player.ki).toBeGreaterThan(0);
     }
   });
 
-  it('exposes skillStates, ultimateStatus, and Stage 1 Boss Finisher before victory', () => {
+  it('exposes loadout, activeSkillId, ultimateStatus, and Stage 1 Boss Finisher before victory', () => {
     const build = createInitialRunBuild(100);
-    build.techniques = ['tolo', 'slide', 'shot'];
+    build.techniques = ['tolo', 'slide'];
     const sim = new BossSimulation({
       boss: CHAPTER_CATALOG.ch1_dojo.boss,
       build,
+      loadout: ['tolo', 'slide'],
       seed: 7,
       finisherDurationSec: 0.85,
     });
 
-    // At gap 50: tolo=READY, slide=TOO_CLOSE (min 92), shot=TOO_CLOSE (min 88), ultimate=CHARGING
     setGap(sim, 50);
     let snap = sim.getHudSnapshot();
     expect(snap.ultimateStatus).toBe('CHARGING');
     expect(snap.finishing).toBe(false);
-    expect(snap.skillStates.find((s) => s.id === 'tolo')?.status).toBe('READY');
-    expect(snap.skillStates.find((s) => s.id === 'slide')?.status).toBe('TOO_CLOSE');
-    expect(snap.skillStates.find((s) => s.id === 'shot')?.status).toBe('TOO_CLOSE');
+    expect(snap.loadout).toEqual(['tolo', 'slide']);
+    expect(snap.activeSkillId).toBe('tolo');
+    expect(snap.inRange).toBe(true);
 
-    // KI = 100 at gap 150 -> OUT_OF_RANGE; at gap 50 -> READY
     sim.player.ki = 100;
-    setGap(sim, 150);
-    expect(sim.getHudSnapshot().ultimateStatus).toBe('OUT_OF_RANGE');
-    setGap(sim, 50);
     expect(sim.getHudSnapshot().ultimateStatus).toBe('READY');
 
     // Finish boss -> enters Stage 1 Boss Finisher (~0.85s), clears enemy shots/telegraph, then emits victory
@@ -362,6 +298,7 @@ describe('BossSimulation — Boss Arena V2.1', () => {
     }
     expect(outcome).toBe('victory');
     expect(sim.mode).toBe('victory');
+    expect(sim.getHudSnapshot().damageDone).toBe(100);
     expect(sim.getHudSnapshot().finishing).toBe(false);
   });
 

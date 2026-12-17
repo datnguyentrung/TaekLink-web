@@ -1,5 +1,9 @@
 import type { BossId, TechniqueId } from '../contracts/adventure.types.ts';
-import { SPECIAL_TECHNIQUE_IDS, TECHNIQUE_CATALOG } from '../catalog/skills.ts';
+import {
+  HYBRID_COMBAT_CONFIG,
+  resolveTechniqueStats,
+  TECHNIQUE_CATALOG,
+} from '../catalog/skills.ts';
 import {
   getCachedImageSync,
   loadCachedImage,
@@ -17,6 +21,7 @@ import {
   ARENA_BOUNDS,
   ARENA_HEIGHT,
   ARENA_WIDTH,
+  qualityAt,
   type BossSimulation,
 } from './BossSimulation.ts';
 
@@ -296,80 +301,32 @@ export class BossRenderer {
     }
   }
 
-  private bandDistance(
-    sim: BossSimulation,
-    id: TechniqueId,
-    d: number
-  ): number {
-    return Math.max(
-      TECHNIQUE_CATALOG[id].activationMin - d,
-      0,
-      d - sim.maxRange(id)
-    );
-  }
-
-  private resolveFocusSkill(sim: BossSimulation, d: number): TechniqueId {
-    if (sim.guideTarget) return sim.guideTarget;
-    if (sim.action) return sim.action.id;
-
-    const specials = sim.player.skills.filter((k) =>
-      (SPECIAL_TECHNIQUE_IDS as readonly string[]).includes(k)
-    );
-    const readySpecial = specials.find(
-      (k) =>
-        sim.inActivationBand(k, d) && !((sim.player.cooldowns[k] ?? 0) > 0)
-    );
-    if (readySpecial) return readySpecial;
-
-    const nearestSpecial = specials
-      .slice()
-      .sort(
-        (a, b) => this.bandDistance(sim, a, d) - this.bandDistance(sim, b, d)
-      )[0];
-    if (nearestSpecial) return nearestSpecial;
-
-    const selected = sim.selectSkill(d);
-    if (selected) return selected;
-
-    if (d < 22) return 'tolo';
-    if (d > sim.player.shotRange) return 'shot';
-    return 'tolo';
-  }
-
   private drawBands(sim: BossSimulation): void {
-    const d = sim.gap();
-    const id = this.resolveFocusSkill(sim, d);
-    const spec = TECHNIQUE_CATALOG[id];
-    const maxR = sim.maxRange(id);
-    const offset = sim.player.r + sim.boss.r;
+    const id = sim.player.activeTechniqueId;
+    const spec = TECHNIQUE_CATALOG[id] ?? TECHNIQUE_CATALOG.tolo;
+    const resolved = resolveTechniqueStats(
+      id,
+      sim.build,
+      sim.combatStats.damageMult,
+      sim.combatStats.cadenceMult
+    );
     const g = this.ctx;
+    const canCounter = sim.isBossVulnerable();
 
     g.save();
-    g.beginPath();
-    g.arc(sim.boss.x, sim.boss.y, maxR + offset, 0, Math.PI * 2);
-    g.arc(
-      sim.boss.x,
-      sim.boss.y,
-      spec.activationMin + offset,
-      0,
-      Math.PI * 2,
-      true
-    );
-    g.fillStyle = sim.practice
-      ? '#a4e6a82e'
-      : id === 'shot'
-        ? '#76bfff0b'
-        : '#8bf1b615';
-    g.fill('evenodd');
-
     g.setLineDash([5, 5]);
-    g.strokeStyle = spec.color + (sim.practice ? 'ee' : '99');
-    g.lineWidth = sim.practice ? 2.5 : 1.4;
-    for (const r of [spec.activationMin + offset, maxR + offset]) {
-      g.beginPath();
-      g.arc(sim.boss.x, sim.boss.y, r, 0, Math.PI * 2);
-      g.stroke();
-    }
+    g.strokeStyle = canCounter ? '#99e6aeaa' : '#d7bd7455';
+    g.lineWidth = canCounter ? 1.8 : 1.1;
+    g.beginPath();
+    g.arc(sim.boss.x, sim.boss.y, HYBRID_COMBAT_CONFIG.counter.meleeRangeWorld, 0, Math.PI * 2);
+    g.stroke();
+
+    g.setLineDash([3, 6]);
+    g.strokeStyle = spec.color + (sim.practice ? 'dd' : '66');
+    g.lineWidth = sim.practice ? 2.0 : 1.2;
+    g.beginPath();
+    g.arc(sim.player.x, sim.player.y, resolved.range, 0, Math.PI * 2);
+    g.stroke();
     g.setLineDash([]);
     g.restore();
   }
@@ -636,9 +593,56 @@ export class BossRenderer {
   }
 
   private drawProjectiles(sim: BossSimulation): void {
+    const g = this.ctx;
     for (const s of sim.shots) {
-      this.circle(s.x, s.y, 8, '#8ae6ff35');
-      this.circle(s.x, s.y, 4, '#c8f7ff');
+      if (s.delay > 0) continue;
+      const color = HYBRID_COMBAT_CONFIG.quality[s.quality].color;
+      if (s.effectKind === 'meteor' || s.effectKind === 'bomb') {
+        const totalDelay = s.effectKind === 'meteor' ? 0.28 : 0.6;
+        const progress = clamp(s.age / totalDelay, 0.05, 1);
+        g.save();
+        g.fillStyle = `${color}22`;
+        g.beginPath();
+        g.arc(s.tx, s.ty, s.r, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = color;
+        g.lineWidth = 2;
+        g.stroke();
+        g.beginPath();
+        g.arc(s.tx, s.ty, s.r * progress, 0, Math.PI * 2);
+        g.stroke();
+        this.circle(s.tx, s.ty, 5, color);
+        g.restore();
+        continue;
+      }
+
+      if (s.effectKind === 'lightning') continue;
+
+      g.save();
+      g.shadowColor = color;
+      g.shadowBlur = s.quality === 'perfect' ? 14 : 6;
+      const tailLen = s.basic ? 10 : s.quality === 'perfect' ? 36 : 20;
+      g.strokeStyle = `${color}88`;
+      g.lineWidth = Math.max(2, s.r * 1.25);
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(s.x - Math.cos(s.angle) * tailLen, s.y - Math.sin(s.angle) * tailLen);
+      g.lineTo(s.x, s.y);
+      g.stroke();
+
+      if (s.effectKind === 'return' || s.effectKind === 'boomerang_arc') {
+        g.translate(s.x, s.y);
+        g.rotate(s.age * 10);
+        g.strokeStyle = color;
+        g.lineWidth = Math.max(2.5, s.r * 0.65);
+        g.beginPath();
+        g.arc(0, 0, s.r, -1.3, 1.5);
+        g.stroke();
+      } else {
+        this.circle(s.x, s.y, s.r, color);
+        this.circle(s.x, s.y, Math.max(1.5, s.r * 0.4), '#fff8db');
+      }
+      g.restore();
     }
     for (const s of sim.enemyShots) {
       this.circle(s.x, s.y, 8, '#ff8d4b30');
@@ -664,8 +668,8 @@ export class BossRenderer {
         playerHp: p.hp,
         playerInvuln: p.invuln,
         playerAnim: p.anim,
-        activeTech: sim.activeTech,
-        action: sim.action,
+        activeTech: sim.player.activeTechniqueId,
+        action: null,
         telegraphActive: sim.telegraph !== null,
         finishing: sim.finishing,
         isMoving: Boolean(opts.isMoving),
@@ -695,29 +699,6 @@ export class BossRenderer {
     g.restore();
 
     const mascotImg = getCachedImageSync(this.spriteUrl);
-
-    // Subtle afterimage on slide lunge
-    if (pose.showAfterimage && sim.action) {
-      const fx = sim.action.from.x + (p.x - sim.action.from.x) * 0.45;
-      const fy = sim.action.from.y + (p.y - sim.action.from.y) * 0.45 + 5;
-      g.save();
-      g.globalAlpha = 0.28;
-      if (!this.drawPlayerSpriteFrame(g, pose, fx, fy, pose.facing) && mascotImg && mascotImg.naturalWidth > 0) {
-        const w =
-          (PLAYER_DRAW_HEIGHT * mascotImg.naturalWidth) /
-          mascotImg.naturalHeight;
-        g.translate(fx, fy);
-        g.scale(pose.facing, 1);
-        g.drawImage(
-          mascotImg,
-          -w / 2,
-          -PLAYER_DRAW_HEIGHT,
-          w,
-          PLAYER_DRAW_HEIGHT
-        );
-      }
-      g.restore();
-    }
 
     g.save();
     g.globalAlpha = pose.transform.alpha;
@@ -793,44 +774,23 @@ export class BossRenderer {
   private drawFx(sim: BossSimulation): void {
     const g = this.ctx;
     for (const f of sim.fx) {
-      if (f.slash) {
-        // Compact impact flash + directional shock ring (replaces crude slash arcs)
-        const progress = 1 - clamp(f.t / Math.max(0.01, f.maxT), 0, 1);
-        const alpha = clamp(f.t / 0.22, 0, 1);
-        const ix = f.x + Math.cos(f.angle ?? 0) * 26;
-        const iy = f.y + Math.sin(f.angle ?? 0) * 26;
-        const color = f.color ?? '#ffe49e';
-
+      const progress = clamp(f.t / Math.max(0.01, f.maxT), 0, 1);
+      if (f.lightning && f.fromX !== undefined && f.fromY !== undefined) {
         g.save();
-        g.globalAlpha = alpha;
-        const radius = 14 + progress * 18;
-        g.strokeStyle = color;
-        g.lineWidth = 2.5;
+        g.globalAlpha = 1 - progress;
+        g.strokeStyle = f.color ?? '#fde047';
+        g.lineWidth = 4;
         g.beginPath();
-        g.arc(ix, iy, radius, 0, Math.PI * 2);
+        g.moveTo(f.fromX, f.fromY);
+        g.lineTo((f.fromX + f.x) / 2 + 12, (f.fromY + f.y) / 2 - 8);
+        g.lineTo(f.x, f.y);
         g.stroke();
-
-        // Crisp 4-point impact sparkle
-        g.fillStyle = '#fff9e6';
-        g.translate(ix, iy);
-        const starR = 11 * (1 - progress * 0.5);
-        g.beginPath();
-        for (let i = 0; i < 4; i += 1) {
-          const a = (i * Math.PI) / 2;
-          g.lineTo(Math.cos(a) * starR, Math.sin(a) * starR);
-          g.lineTo(
-            Math.cos(a + Math.PI / 4) * (starR * 0.28),
-            Math.sin(a + Math.PI / 4) * (starR * 0.28)
-          );
-        }
-        g.closePath();
-        g.fill();
         g.restore();
       } else if (f.ring) {
         this.circle(
           f.x,
           f.y,
-          35 + (1 - f.t / Math.max(0.01, f.maxT)) * 65,
+          35 + progress * 65,
           '#f9d27318',
           '#ffe49e'
         );
@@ -840,79 +800,106 @@ export class BossRenderer {
         this.txt(
           f.txt,
           f.x,
-          f.y - (f.maxT - f.t) * 30,
+          f.y - progress * 28,
           14,
           f.color ?? '#ffe0a0'
         );
       }
     }
+
+    // Timing ring around TBot while charging
+    if (sim.charge.held && sim.charge.ready) {
+      const p = sim.player;
+      const r = 26;
+      const startAngle = -Math.PI / 2;
+      const scale = HYBRID_COMBAT_CONFIG.timing.ringScaleSec;
+      const TAU = Math.PI * 2;
+      g.save();
+      g.lineCap = 'round';
+      g.strokeStyle = '#17231edc';
+      g.lineWidth = 7;
+      g.beginPath();
+      g.arc(p.x, p.y, r, 0, TAU);
+      g.stroke();
+      g.strokeStyle = '#b3c9b36b';
+      g.lineWidth = 4;
+      g.stroke();
+      g.strokeStyle = '#62b88b';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(p.x, p.y, r, startAngle + (0.6 / scale) * TAU, startAngle + (1.0 / scale) * TAU);
+      g.stroke();
+      g.strokeStyle = '#ffe18c';
+      g.lineWidth = 6;
+      g.beginPath();
+      g.arc(p.x, p.y, r, startAngle + (0.74 / scale) * TAU, startAngle + (0.88 / scale) * TAU);
+      g.stroke();
+      const curAngle = startAngle + clamp(sim.charge.elapsed / scale, 0, 1) * TAU;
+      g.strokeStyle = '#e1f4e6';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.arc(p.x, p.y, r - 5, startAngle, curAngle);
+      g.stroke();
+      this.circle(p.x + r * Math.cos(curAngle), p.y + r * Math.sin(curAngle), 4.5, '#fff4c9');
+
+      const q = qualityAt(sim.charge.elapsed);
+      if (q !== 'normal') {
+        this.txt(q === 'perfect' ? 'THẢ!' : 'GOOD', p.x, p.y + 42, 12, HYBRID_COMBAT_CONFIG.quality[q].color);
+      } else if (sim.charge.elapsed > 1.0) {
+        this.txt('QUÁ LỰC', p.x, p.y + 42, 10, '#fb9a81');
+      }
+      g.restore();
+    }
   }
 
   private drawHud(sim: BossSimulation, opts: BossRenderOptions): void {
     const g = this.ctx;
-    const b = sim.boss;
-    const p = sim.player;
-
-    // Distance & active/next skill readout (Boss/Player HP bars owned by React Top HUD)
-    const d = sim.gap();
-    const nextId = sim.action?.id ?? sim.selectSkill(d);
+    const activeId = sim.player.activeTechniqueId;
+    const spec = TECHNIQUE_CATALOG[activeId] ?? TECHNIQUE_CATALOG.tolo;
+    const resolved = resolveTechniqueStats(
+      activeId,
+      sim.build,
+      sim.combatStats.damageMult,
+      sim.combatStats.cadenceMult
+    );
+    const d = Math.round(sim.centerDist());
+    const inRange = d <= resolved.range;
     const showRange = opts.showRangeNumbers ?? true;
-    const rangePrefix = showRange ? `Cự ly ${Math.round(d)}  •  ` : '';
+    const rangePrefix = showRange ? `Cự ly ${d}/${resolved.range}  •  ` : '';
     this.txt(
-      `${rangePrefix}${nextId ? TECHNIQUE_CATALOG[nextId].name : 'Chưa có đòn hợp lệ'}`,
+      `${rangePrefix}${spec.name}`,
       180,
       79,
       11,
-      nextId ? '#b8efd8' : '#ffba9d'
+      inRange ? '#b8efd8' : '#ffba9d'
     );
 
-    // Practice header (combat skill strip moved to React CombatSkillHud)
+    if (sim.boss.brokenTimer > 0) {
+      this.txt(`PHÁ THẾ ${sim.boss.brokenTimer.toFixed(1)}s`, sim.boss.x, sim.boss.y - 44, 12, '#ffe0a0');
+    }
+
     if (sim.practice && sim.guideTarget) {
-      const spec = TECHNIQUE_CATALOG[sim.guideTarget];
+      const pSpec = TECHNIQUE_CATALOG[sim.guideTarget];
       const idx = (opts.practiceIndex ?? 0) + 1;
       const total = opts.practiceTotal ?? 1;
       this.txt(
-        `TẬP ${idx}/${total} · ${spec.name} · ${spec.activationMin}–${sim.maxRange(sim.guideTarget)}`,
+        `TẬP ${idx}/${total} · ${pSpec.name}`,
         180,
         93,
         10,
         '#ffe3a2'
       );
-    }
-
-    // Practice banner or TRÚNG hit banner
-    if (sim.mode === 'practice' && sim.guideTarget) {
-      const spec = TECHNIQUE_CATALOG[sim.guideTarget];
-      const maxR = sim.maxRange(sim.guideTarget);
-      const ready =
-        sim.inActivationBand(sim.guideTarget, d) && !sim.blocked(p, b, 12);
       g.fillStyle = '#132b38e8';
       g.fillRect(26, 465, 308, 39);
       const msg =
         sim.practiceDoneTimer > 0
-          ? `ĐÃ TRÚNG • ${spec.name}`
-          : ready
-            ? 'Đúng tầm! THẢ TAY để đánh'
-            : d > maxR
-              ? 'Tiến vào vòng sáng'
-              : d < spec.activationMin
-                ? 'Lùi ra vòng sáng'
-                : 'Đổi hướng để tránh vật cản';
-      this.txt(msg, 180, 482, 12, ready ? '#c1f6bc' : '#ffe2a5');
-      this.txt('Boss chưa tấn công · Tập tự do', 180, 496, 10, '#c4d6da');
-    } else if (sim.mode === 'combat' && sim.hitFlash > 0 && sim.lastHit) {
-      g.fillStyle = '#142d38dc';
-      g.fillRect(70, 103, 220, 22);
-      this.txt(
-        `TRÚNG • ${TECHNIQUE_CATALOG[sim.lastHit].name}`,
-        180,
-        118,
-        11,
-        TECHNIQUE_CATALOG[sim.lastHit].color
-      );
+          ? `ĐÃ TRÚNG • ${pSpec.name}`
+          : inRange
+            ? 'Giữ nút Kỹ thuật -> căn vòng vàng -> THẢ!'
+            : 'Tiến lại gần Boss trong tầm đánh';
+      this.txt(msg, 180, 488, 12, inRange ? '#c1f6bc' : '#ffe2a5');
     }
 
-    // Floating joystick (25-35% opacity)
     if (opts.joystick) {
       const j = opts.joystick;
       this.circle(j.x, j.y, 40, '#dceee548', '#e4f3ef55');
@@ -925,12 +912,8 @@ export class BossRenderer {
       );
     }
 
-    // Bottom notice/hint (KI bar replaced by React UltimateRadialButton)
-    if (sim.practice || sim.noticeTime > 0) {
-      const bottomText = sim.practice
-        ? 'Kéo để căn cự ly · Thả tay để thi triển'
-        : sim.notice;
-      this.txt(bottomText, 180, 520, 10, '#dfcda4');
+    if (sim.noticeTime > 0 && sim.notice) {
+      this.txt(sim.notice, 180, 520, 10, sim.noticeColor || '#dfcda4');
     }
   }
 

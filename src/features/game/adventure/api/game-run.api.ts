@@ -239,6 +239,8 @@ export interface ProgressResponse {
   activeRun: RunDto | null;
   revision: number;
   updatedAt?: string;
+  equippedLoadout?: TechniqueId[];
+  unlockedLoadoutSlots?: number;
 }
 
 export type RunResponse = RunDto;
@@ -296,9 +298,14 @@ export interface BossGateRequest {
   expectedRevision: number;
 }
 
+export interface EquipLoadoutRequest {
+  techniqueIds: TechniqueId[];
+}
+
 export interface StartBossAttemptRequest {
   expectedRevision: number;
   equippedUltimateId: string;
+  loadout?: TechniqueId[];
 }
 
 export interface BossAttemptResponse {
@@ -309,6 +316,7 @@ export interface BossAttemptResponse {
   status: string;
   runRevision: number;
   startedAt: string;
+  equippedLoadout?: TechniqueId[];
 }
 
 export interface UltimateCastEventDto {
@@ -370,18 +378,6 @@ export interface PatchTutorialFlagsRequest {
   flags: Partial<TutorialFlags>;
 }
 
-export interface GameInventoryItemDto {
-  inventoryId?: string;
-  itemType: 'CARD' | 'HERO' | 'EQUIPMENT';
-  itemCode: string;
-  level: number;
-  rarityRank?: number | null;
-  equippedSlot?: string | null;
-  metadata?: Record<string, unknown> | string | null;
-  unlockedAt?: string;
-  updatedAt?: string;
-}
-
 export interface GameRewardLedgerEntryDto {
   ledgerId?: string;
   entryType: 'WALLET_TX' | 'REWARD_CLAIM';
@@ -395,28 +391,6 @@ export interface GameRewardLedgerEntryDto {
   sessionId?: string | null;
   metadata?: Record<string, unknown> | string | null;
   createdAt?: string;
-}
-
-export interface GameBootstrapResponse {
-  profile: Record<string, unknown>;
-  player?: Record<string, unknown>;
-  wallet: {
-    goldG?: number;
-    attendanceJ?: number;
-    cardFragments?: number;
-    debtG?: number;
-    debtJ?: number;
-    savedStamina?: number;
-    anchorEpochSec?: number;
-    dailyPotionCount?: number;
-    version?: number;
-  };
-  stamina: number;
-  staminaAnchorEpochSec: number;
-  stats?: Record<string, unknown> | null;
-  parentPolicy?: Record<string, unknown> | null;
-  catalogVersion: string;
-  catalogHash: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -454,12 +428,11 @@ export interface GameApiClient {
     req: FinishBossAttemptRequest
   ): Promise<BossAttemptFinishResponse>;
   abandonRun(runId: string): Promise<AbandonRunResponse>;
+  equipLoadout?(req: EquipLoadoutRequest): Promise<ProgressResponse>;
   equipUltimate(req: EquipUltimateRequest): Promise<ProgressResponse>;
   equipSkin(req: EquipSkinRequest): Promise<ProgressResponse>;
   unlockSkin(skinId: string): Promise<ProgressResponse>;
   patchTutorialFlags(req: PatchTutorialFlagsRequest): Promise<ProgressResponse>;
-  getBootstrap?(visualId?: 'P01' | 'P02'): Promise<GameBootstrapResponse>;
-  getInventory?(itemType?: 'CARD' | 'HERO' | 'EQUIPMENT'): Promise<GameInventoryItemDto[]>;
   getLedger?(entryType?: 'WALLET_TX' | 'REWARD_CLAIM'): Promise<GameRewardLedgerEntryDto[]>;
 }
 
@@ -581,6 +554,13 @@ export const adventureGameApi: GameApiClient = {
         .then((r) => r.data)
     ),
 
+  equipLoadout: (req) =>
+    wrapRequest(() =>
+      javaHttpClient
+        .put<ProgressResponse>(`${_API_BASE}/loadout`, req, { headers: adventureHeaders() })
+        .then((r) => r.data)
+    ),
+
   equipUltimate: (req) =>
     wrapRequest(() =>
       javaHttpClient
@@ -606,26 +586,6 @@ export const adventureGameApi: GameApiClient = {
     wrapRequest(() =>
       javaHttpClient
         .patch<ProgressResponse>(`${_API_BASE}/tutorial-flags`, req, { headers: adventureHeaders() })
-        .then((r) => r.data)
-    ),
-
-  getBootstrap: (visualId) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .get<GameBootstrapResponse>(`${_API_BASE}/bootstrap`, {
-          params: visualId ? { visualId } : undefined,
-          headers: adventureHeaders(),
-        })
-        .then((r) => r.data)
-    ),
-
-  getInventory: (itemType) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .get<GameInventoryItemDto[]>(`${_API_BASE}/inventory`, {
-          params: itemType ? { itemType } : undefined,
-          headers: adventureHeaders(),
-        })
         .then((r) => r.data)
     ),
 

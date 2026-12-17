@@ -14,7 +14,6 @@ const TBOT_LINES = [
 
 export function LobbyScreen() {
   const {
-    dailyPoints,
     adventureProgress,
     adventureSelectedChapterId,
     adventureActiveSkinId,
@@ -175,7 +174,6 @@ export function LobbyScreen() {
           >
             <div className="flex items-center justify-between gap-1.5">
               <span className="truncate text-[11px] font-extrabold text-emerald-300">Nhiệm vụ</span>
-              <span className="shrink-0 whitespace-nowrap text-xs font-extrabold text-white">{dailyPoints}/100</span>
             </div>
             <span className="mt-0.5 truncate text-[10px] text-slate-300">
               Vận động &amp; Quiz võ đạo

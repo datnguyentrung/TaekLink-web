@@ -13,19 +13,56 @@ export type SceneState =
   | 'BOSS_DEFEAT'
   | 'PAUSED';
 
-export type TechniqueId = 'tolo' | 'combo' | 'spin' | 'side' | 'slide' | 'shot';
+export type TechniqueId =
+  | 'tolo'
+  | 'bande'
+  | 'side'
+  | 'slide'
+  | 'glide_axe'
+  | 'heel_hook'
+  | 'spin'
+  | 'axe_kick'
+  | 'combo';
 
-export type SpecialTechniqueId = 'combo' | 'spin' | 'side' | 'slide';
+export type SpecialTechniqueId =
+  | 'bande'
+  | 'side'
+  | 'slide'
+  | 'glide_axe'
+  | 'heel_hook'
+  | 'spin'
+  | 'axe_kick'
+  | 'combo';
+
+export type HybridEffectKind =
+  | 'bolt'
+  | 'bolt_break'
+  | 'boomerang_arc'
+  | 'return'
+  | 'ricochet'
+  | 'meteor'
+  | 'bomb'
+  | 'lightning';
 
 export type EnhancementId =
-  | 'power'
-  | 'speed'
-  | 'move'
-  | 'ki'
-  | 'pierce'
-  | 'range'
-  | 'homing'
-  | 'heal';
+  | 'than_toc'
+  | 'khong_lo'
+  | 'tinh_gon'
+  | 'cu_dai'
+  | 'tam_xa'
+  | 'nhan_doi'
+  | 'tam_lien'
+  | 'lien_xa'
+  | 'cuong_kich'
+  | 'tu_luc'
+  | 'cuong_luc'
+  | 'bao_luc'
+  | 'trong_kich'
+  | 'pha_the'
+  | 'khuech_dai'
+  | 'du_luc'
+  | 'chan_luc'
+  | 'tuc_phat';
 
 export type UpgradeCategory = 'technique' | 'enhancement';
 
@@ -34,25 +71,32 @@ export interface TechniqueSpec {
   name: string;
   shortName: string;
   kind: 'melee' | 'ranged';
+  effectKind: HybridEffectKind;
   isStarter: boolean;
-  /** Inclusive minimum edge-to-edge gap (px) required to start the technique. */
-  activationMin: number;
-  /** Inclusive maximum edge-to-edge gap (px) required to start the technique. */
-  activationMax: number;
-  /** Inclusive minimum edge-to-edge gap (px) required at impact frame. */
-  impactMin: number;
-  /** Inclusive maximum edge-to-edge gap (px) required at impact frame. */
-  impactMax: number;
+  /** World units range (0..maxRange) */
+  range: number;
+  /** Damage per cast (or per hit for ricochet/return) */
   damage: number;
-  /** Attack cycle duration in seconds. */
+  /** Attack rate (casts/sec); cooldown = 1 / rate */
   rate: number;
-  /** Fraction of cycle spent in windup before impact check. */
+  /** Projectile speed in world units/sec (0 for meteor/bomb/lightning) */
+  projectileSpeed: number;
+  /** Base visual/hitbox radius in world units */
+  size: number;
+  /** Number of effects per cast (e.g. 2 for Kẹp Tolo) */
+  effectCount: number;
+  /** Delay in seconds (e.g. 0.6s for Đá chẻ bomb, 0.28s for Lướt chẻ meteor, 0.09s for 2nd bolt) */
+  delaySec: number;
+  /** Max wall bounces for ricochet */
+  bounces: number;
+  /** Legacy compatibility fields */
+  activationMin: number;
+  activationMax: number;
+  impactMin: number;
+  impactMax: number;
   windupRatio: number;
-  /** Max forward lunge step in world px. */
   step: number;
-  /** Individual cooldown in seconds (0 = no per-skill cooldown). */
   cooldown: number;
-  /** Base KI gained on actual hit. */
   kiGain: number;
   color: string;
   description: string;
@@ -62,7 +106,7 @@ export interface EnhancementSpec {
   id: EnhancementId;
   name: string;
   description: string;
-  kind: 'stat' | 'projectile' | 'heal';
+  kind: 'stat' | 'projectile' | 'multishot' | 'aoe' | 'ricochet' | 'knockback' | 'delay';
   maxStacks: number;
   incompatibleWith?: EnhancementId[];
 }

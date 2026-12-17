@@ -37,60 +37,36 @@ function createMemoryStorage(): StorageLike {
 }
 
 describe(' Catalog: skills & deterministic upgrade offers', () => {
-  it('defines exact V2.1 technique parameters', () => {
+  it('defines exact Hybrid Combat V2 technique parameters (9 techniques, 18 modifiers)', () => {
+    expect(Object.keys(TECHNIQUE_CATALOG)).toHaveLength(9);
+    expect(Object.keys(ENHANCEMENT_CATALOG)).toHaveLength(18);
     expect(TECHNIQUE_CATALOG.tolo).toMatchObject({
-      activationMin: 22,
-      activationMax: 72,
-      damage: 24,
-      rate: 0.67,
-      step: 10,
-      cooldown: 0,
-      kiGain: 9,
+      activationMin: 0,
+      activationMax: 175,
+      range: 175,
+      damage: 25,
+      rate: 0.75,
+      effectKind: 'bolt',
     });
     expect(TECHNIQUE_CATALOG.combo).toMatchObject({
-      activationMin: 26,
-      activationMax: 65,
-      damage: 33,
-      rate: 0.76,
-      step: 7,
-      cooldown: 1.8,
-      kiGain: 12,
+      range: 310,
+      damage: 14,
+      effectKind: 'lightning',
     });
     expect(TECHNIQUE_CATALOG.spin).toMatchObject({
-      activationMin: 34,
-      activationMax: 87,
-      damage: 48,
-      rate: 1.12,
-      step: 8,
-      cooldown: 3.1,
-      kiGain: 12,
+      range: 390,
+      damage: 15,
+      effectKind: 'return',
     });
     expect(TECHNIQUE_CATALOG.side).toMatchObject({
-      activationMin: 55,
-      activationMax: 112,
-      damage: 34,
-      rate: 0.88,
-      step: 14,
-      cooldown: 1.7,
-      kiGain: 12,
+      range: 390,
+      damage: 20,
+      effectKind: 'bolt_break',
     });
     expect(TECHNIQUE_CATALOG.slide).toMatchObject({
-      activationMin: 92,
-      activationMax: 172,
-      damage: 38,
-      rate: 1.05,
-      step: 48,
-      cooldown: 2.5,
-      kiGain: 12,
-    });
-    expect(TECHNIQUE_CATALOG.shot).toMatchObject({
-      activationMin: 88,
-      activationMax: 230,
-      damage: 8,
-      rate: 0.78,
-      step: 0,
-      cooldown: 0,
-      kiGain: 3,
+      range: 390,
+      damage: 15,
+      effectKind: 'bolt',
     });
   });
 
@@ -123,22 +99,12 @@ describe(' Catalog: skills & deterministic upgrade offers', () => {
     expect(offer1.options.every((o) => o.category === 'technique')).toBe(true);
   });
 
-  it('enforces enhancement caps, range cap 330, heal hp<90 guard, and idempotent apply', () => {
+  it('enforces enhancement caps, compatible-only offers, and idempotent apply', () => {
     let build = createInitialRunBuild(100);
-    expect(ENHANCEMENT_CATALOG.power.maxStacks).toBe(3);
-    expect(ENHANCEMENT_CATALOG.pierce.maxStacks).toBe(1);
+    expect(ENHANCEMENT_CATALOG.cuong_luc.maxStacks).toBe(3);
+    expect(ENHANCEMENT_CATALOG.tuc_phat.maxStacks).toBe(2);
 
-    // At full HP (100), heal should never be offered
-    const fullHpOffer = generateUpgradeOffer({
-      offerId: 'full_hp',
-      source: 'boss_loot',
-      sourceId: 'th_72',
-      seed: 42,
-      build,
-    });
-    expect(fullHpOffer.options.some((o) => o.id === 'heal')).toBe(false);
-
-    // Apply range twice -> 230 * 1.2 = 276, 276 * 1.2 = 331 -> capped at 330
+    const tamXaSpec = ENHANCEMENT_CATALOG.tam_xa;
     const rangeOffer1 = {
       offerId: 'r1',
       source: 'boss_loot' as const,
@@ -146,30 +112,29 @@ describe(' Catalog: skills & deterministic upgrade offers', () => {
       seed: 1,
       options: [
         {
-          id: 'range',
+          id: 'tam_xa',
           category: 'enhancement' as const,
-          name: 'Viễn Kích',
+          name: tamXaSpec.name,
           description: '',
           currentStacks: 0,
-          maxStacks: 2,
+          maxStacks: tamXaSpec.maxStacks,
         },
       ],
       selectedId: null,
     };
-    build = applyUpgradeChoice(build, rangeOffer1, 'range').build;
-    expect(build.shotRange).toBe(276);
+    build = applyUpgradeChoice(build, rangeOffer1, 'tam_xa').build;
+    expect(build.enhancements.tam_xa).toBe(1);
 
     // Re-applying the same offerId must be idempotent
-    const duplicateApply = applyUpgradeChoice(build, rangeOffer1, 'range').build;
-    expect(duplicateApply.shotRange).toBe(276);
-    expect(duplicateApply.enhancements.range).toBe(1);
+    const duplicateApply = applyUpgradeChoice(build, rangeOffer1, 'tam_xa').build;
+    expect(duplicateApply.enhancements.tam_xa).toBe(1);
 
-    const rangeOffer2 = { ...rangeOffer1, offerId: 'r2' };
-    build = applyUpgradeChoice(build, rangeOffer2, 'range').build;
-    expect(build.shotRange).toBe(330);
-    expect(build.enhancements.range).toBe(2);
+    for (let stack = 2; stack <= tamXaSpec.maxStacks; stack += 1) {
+      build = applyUpgradeChoice(build, { ...rangeOffer1, offerId: `r${stack}` }, 'tam_xa').build;
+    }
+    expect(build.enhancements.tam_xa).toBe(tamXaSpec.maxStacks);
 
-    // Once range is at cap 2, it should not appear in future offers
+    // Once tam_xa is at cap, it should not appear in future offers
     for (let s = 1; s <= 20; s += 1) {
       const nextOffer = generateUpgradeOffer({
         offerId: `check_${s}`,
@@ -178,7 +143,7 @@ describe(' Catalog: skills & deterministic upgrade offers', () => {
         seed: s,
         build,
       });
-      expect(nextOffer.options.some((o) => o.id === 'range')).toBe(false);
+      expect(nextOffer.options.some((o) => o.id === 'tam_xa')).toBe(false);
     }
   });
 });
@@ -194,8 +159,8 @@ describe(' Catalog: ultimates', () => {
       requiresLos: false,
       videoUrl: '/game/adventure/cuon360.mp4',
     });
-    expect(computeUltimateDamage('cuon360', 1)).toBe(156);
-    expect(computeUltimateDamage('cuon360', 1.2)).toBe(187);
+    expect(computeUltimateDamage('cuon360', 1)).toBe(163);
+    expect(computeUltimateDamage('cuon360', 1.2)).toBe(195);
 
     const locked = ULTIMATE_LIST.filter((u) => !u.ownedByDefault);
     expect(locked).toHaveLength(2);
@@ -364,7 +329,7 @@ describe(' ProgressRepository', () => {
       seed: 99,
       options: [
         {
-          id: 'power',
+          id: 'cuong_luc',
           category: 'enhancement' as const,
           name: 'Cường Lực',
           description: '',
@@ -374,9 +339,9 @@ describe(' ProgressRepository', () => {
       ],
       selectedId: null,
     };
-    const bossApplied = applyUpgradeChoice(run.activeBuild, bossOffer, 'power');
+    const bossApplied = applyUpgradeChoice(run.activeBuild, bossOffer, 'cuong_luc');
     run = { ...run, activeBuild: bossApplied.build };
-    expect(run.activeBuild.powerMult).toBe(1.2);
+    expect(run.activeBuild.powerMult).toBe(1.25);
 
     const afterDefeat = repo.resetOnBossDefeat(run);
     expect(afterDefeat.scene).toBe('BOSS_DEFEAT');

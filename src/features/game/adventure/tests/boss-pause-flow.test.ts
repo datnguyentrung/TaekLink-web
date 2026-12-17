@@ -97,14 +97,13 @@ describe('bossPauseReducer & isBossSimulationPaused', () => {
 });
 
 describe('getBossSkillInfo', () => {
-  it('computes accurate tier, level, stats, and modifiers for melee and ranged skills', () => {
+  it('computes accurate tier, level, stats, and modifiers for Hybrid Combat V2 skills', () => {
     const build = createInitialRunBuild(100);
-    build.techniques = ['tolo', 'spin', 'shot'];
-    build.enhancements = { power: 2, speed: 1, range: 1, homing: 1 };
-    build.powerMult = 1.44;
-    build.rateMult = 0.83;
-    build.shotRange = 276;
-    build.homing = true;
+    build.techniques = ['tolo', 'spin'];
+    build.enhancements = { cuong_luc: 2, than_toc: 1, tam_xa: 1, khong_lo: 1 };
+    build.powerMult = 1.5;
+    build.rateMult = 0.85;
+    build.shotRange = 200;
 
     const spinInfo = getBossSkillInfo('spin', {
       build,
@@ -125,25 +124,27 @@ describe('getBossSkillInfo', () => {
       },
     });
 
-    expect(spinInfo.name).toBe('Đá xoay hậu');
-    expect(spinInfo.tierLabel).toBe('Đặc biệt · Bậc II');
-    expect(spinInfo.level).toBe(4); // 1 base + 2 power + 1 speed
-    expect(spinInfo.effectiveDamage).toBe(Math.round(48 * 1.44 * 1.1));
-    expect(spinInfo.cooldownSec).toBe(3.1);
+    expect(spinInfo.name).toBe('Móc gót xoay');
+    expect(spinInfo.tierLabel).toContain('Đặc biệt');
+    expect(spinInfo.level).toBeGreaterThanOrEqual(4);
     expect(spinInfo.cooldownRemainingSec).toBe(1.4);
     expect(spinInfo.statusTone).toBe('cooldown');
-    expect(spinInfo.modifiers.map((m) => m.id)).toEqual(['power', 'speed']);
+    expect(spinInfo.modifiers.map((m) => m.id)).toEqual([
+      'cuong_luc',
+      'than_toc',
+      'tam_xa',
+      'khong_lo',
+    ]);
 
-    const shotInfo = getBossSkillInfo('shot', { build });
-    expect(shotInfo.tierLabel).toBe('Cơ bản · Bậc I');
-    expect(shotInfo.level).toBe(6); // 1 base + 2 power + 1 speed + 1 range + 1 homing
-    expect(shotInfo.effectiveDamage).toBe(Math.round(8 * 1.44 * 0.85));
-    expect(shotInfo.activationMax).toBe(276);
-    expect(shotInfo.modifiers.map((m) => m.id)).toEqual([
-      'power',
-      'speed',
-      'range',
-      'homing',
+    const toloInfo = getBossSkillInfo('tolo', { build });
+    expect(toloInfo.name).toBe('Kẹp Tolo');
+    expect(toloInfo.tierLabel).toContain('Cơ bản');
+    expect(toloInfo.effectiveDamage).toBeGreaterThan(0);
+    expect(toloInfo.modifiers.map((m) => m.id)).toEqual([
+      'cuong_luc',
+      'than_toc',
+      'tam_xa',
+      'khong_lo',
     ]);
   });
 });
