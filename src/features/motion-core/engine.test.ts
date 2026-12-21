@@ -170,4 +170,33 @@ describe('motion-core engine', () => {
     expect(events[0].timestampMs).toBeGreaterThan(0)
     expect(handle.finish()).toEqual([])
   })
+
+  it('does not count duplicate reps when tracking flickers right after completion', () => {
+    const engine = createEngine(defaults('run', 'front'))
+    // Complete one valid knee lift on left leg (0 -> peak -> reset at t=264)
+    const seq = [-0.8, 0.25, 0.48, 0.52, 0.3, -0.8, -0.8]
+    const allEvents = seq.flatMap((h, i) => engine.push(frame(i * 44, h)).events)
+    // Immediate post-completion re-trigger within minRearmMs (60ms) should be suppressed
+    const bounce = [0.25, 0.48, -0.8].flatMap((h, i) =>
+      engine.push(frame(264 + 15 + i * 12, h)).events,
+    )
+    expect(allEvents.length).toBeLessThanOrEqual(1)
+    expect(bounce.length).toBe(0)
+  })
+
+  it('preserves fast run attempt across a 1-frame motion blur without losing the rep', () => {
+    const engine = createEngine(defaults('run', 'front'))
+    const frames = [-0.8, 0.25, 0.48, 0.52, 0.42, 0.2, -0.8, -0.8].map((h, i) => {
+      const f = frame(i * 45, h)
+      // Simulate brief motion blur on knee visibility during descent (frame 4)
+      if (i === 4) {
+        f.people[0][25] = { ...f.people[0][25], visibility: 0.28, presence: 0.85 }
+      }
+      return f
+    })
+    const events = frames.flatMap((f) => engine.push(f).events)
+    expect(events).toHaveLength(1)
+    expect(events[0].side).toBe('left')
+    expect(events[0].status).not.toBe('invalid')
+  })
 })

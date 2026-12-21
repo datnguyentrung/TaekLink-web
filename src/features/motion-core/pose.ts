@@ -30,6 +30,15 @@ export async function createMediaPipePoseAdapter(
     runningMode: 'VIDEO',
     numPoses: options.numPoses ?? 2,
     outputSegmentationMasks: false,
+    ...(options.minPoseDetectionConfidence !== undefined
+      ? { minPoseDetectionConfidence: options.minPoseDetectionConfidence }
+      : {}),
+    ...(options.minPosePresenceConfidence !== undefined
+      ? { minPosePresenceConfidence: options.minPosePresenceConfidence }
+      : {}),
+    ...(options.minTrackingConfidence !== undefined
+      ? { minTrackingConfidence: options.minTrackingConfidence }
+      : {}),
   })
   let previous = -Infinity
   return {

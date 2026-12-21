@@ -15,13 +15,27 @@ export {
 } from './engine'
 
 export { createMediaPipePoseAdapter, createOfflineScanAdapter } from './pose'
+export { createOneEuroFilter1D, createOneEuroFilter3D } from './one-euro-filter'
+export {
+  BODY_REGION_LANDMARKS,
+  createPoseRefinementEngine,
+  DEFAULT_POSE_REFINEMENT_CONFIG,
+  MOTION_PROFILES,
+} from './pose-refinement'
+export { replayPoseSequence } from './pose-replay-harness'
 export { key, keys, profile, valid } from './profile'
 export { startMotionSession } from './session'
 
 export type {
+  AnalysisEligibility,
+  AnalysisPolicy,
+  BodyRegion,
   Config,
+  DeepPartial,
   Exercise,
   Frame,
+  KinematicConfig,
+  LandmarkSource,
   LiveMotionStatus,
   LiveMotionUpdate,
   Mark,
@@ -34,14 +48,26 @@ export type {
   MotionId,
   MotionOutcome,
   MotionPhase,
+  MotionProfileName,
+  MotionProfilePreset,
   MotionSessionHandle,
   MotionSessionOptions,
+  OneEuroConfig,
+  OneEuroFilter1D,
+  OneEuroFilter3D,
   Point,
   PoseDetector,
+  PoseRefinementConfig,
+  PoseRefinementEngine,
   PoseSource,
+  RecoveryConfig,
+  RefinedLandmark,
+  RefinedPose,
   Rep,
   Sample,
   Side,
   Status,
+  TrackingGapPolicy,
+  TrackingState,
   View,
 } from './types'

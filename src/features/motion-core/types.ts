@@ -9,6 +9,27 @@ import type {
   MotionPhase,
 } from '../game/adventure/contracts/mission.contracts'
 
+import type { RefinedPose } from './pose-refinement'
+
+export type {
+  AnalysisEligibility,
+  AnalysisPolicy,
+  BodyRegion,
+  DeepPartial,
+  KinematicConfig,
+  LandmarkSource,
+  MotionProfileName,
+  MotionProfilePreset,
+  PoseRefinementConfig,
+  PoseRefinementEngine,
+  RecoveryConfig,
+  RefinedLandmark,
+  RefinedPose,
+  TrackingGapPolicy,
+  TrackingState,
+} from './pose-refinement'
+export type { OneEuroConfig, OneEuroFilter1D, OneEuroFilter3D } from './one-euro-filter'
+
 export type {
   MotionEngineConfig,
   MotionEngineHandle,
@@ -80,6 +101,8 @@ export type Sample = {
   angle: number
   reached: boolean
   events: Rep[]
+  /** Refined pose output (raw + smoothed/predicted landmarks with provenance) for rendering & debugging. */
+  refinedPose?: RefinedPose
 }
 
 export type PoseSource = TexImageSource | HTMLVideoElement | HTMLCanvasElement
@@ -94,6 +117,9 @@ export interface MediaPipePoseOptions {
   wasmRoot: string
   numPoses?: number
   delegate?: 'CPU' | 'GPU'
+  minPoseDetectionConfidence?: number
+  minPosePresenceConfidence?: number
+  minTrackingConfidence?: number
 }
 
 export type LiveMotionStatus = 'calibrating' | 'active' | 'tracking_lost'
@@ -110,6 +136,7 @@ export interface LiveMotionUpdate {
   processed: number
   dropped: number
   fps: number
+  cameraFps?: number
 }
 
 export interface MotionSessionOptions {
@@ -121,6 +148,8 @@ export interface MotionSessionOptions {
   onUpdate: (update: LiveMotionUpdate) => void
   signal?: AbortSignal
   getRotation?: () => number
+  preferFastCapture?: boolean
+  fastExposure?: boolean
 }
 
 export interface MotionSessionHandle {

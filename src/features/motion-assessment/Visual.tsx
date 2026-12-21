@@ -34,7 +34,14 @@ const joints = Array.from(new Set(bones.flat()))
 
 export function Overlay({ sample, frame, options, mirror }: OverlayProps) {
   if (!sample) return null
-  const points = options.raw && frame?.people.length === 1 ? frame.people[0] : sample.points
+  const refinedLandmarks = !options.raw ? sample.refinedPose?.landmarks : undefined
+  const useRefined = !!refinedLandmarks?.length
+  const points =
+    options.raw && frame?.people.length === 1
+      ? frame.people[0]
+      : useRefined
+        ? refinedLandmarks!
+        : sample.points
   if (!points.length) return null
   const ratio = frame?.aspect || 9 / 16
   const w = 500 * Math.max(1, ratio)
@@ -46,7 +53,15 @@ export function Overlay({ sample, frame, options, mirror }: OverlayProps) {
   const knee = sample.side === 'left' ? 25 : 26
   const accent = reached ? '#54ffa7' : '#ffdc65'
   const guide = h * targetY
-  const available = joints.filter((i) => points[i] && Number.isFinite(x(i) + y(i)))
+  const isPredicted = (id: number) => {
+    const lm = refinedLandmarks?.[id]
+    return !!lm && (lm.source === 'MODEL_ESTIMATED' || lm.source === 'TEMPORAL_PREDICTED')
+  }
+  const available = joints.filter((i) => {
+    if (!points[i] || !Number.isFinite(x(i) + y(i))) return false
+    if (useRefined && !refinedLandmarks![i]?.renderable) return false
+    return true
+  })
   return (
     <svg
       className="mv-overlay"
@@ -55,25 +70,39 @@ export function Overlay({ sample, frame, options, mirror }: OverlayProps) {
       preserveAspectRatio="none"
     >
       {options.skeleton && (
-        <g opacity={issue ? 0.45 : 0.92} strokeLinecap="round">
-          {bones.map(
-            ([a, b]) =>
-              available.includes(a) &&
-              available.includes(b) && (
-                <line
-                  key={a + '-' + b}
-                  x1={x(a)}
-                  y1={y(a)}
-                  x2={x(b)}
-                  y2={y(b)}
-                  stroke={a % 2 ? '#63f5ec' : '#e8f4ff'}
-                  strokeWidth="3.4"
-                />
-              ),
-          )}
-          {available.map((i) => (
-            <circle key={i} cx={x(i)} cy={y(i)} r="5" fill="#fff" stroke="#113248" strokeWidth="2" />
-          ))}
+        <g opacity={issue ? 0.55 : 0.92} strokeLinecap="round">
+          {bones.map(([a, b]) => {
+            if (!available.includes(a) || !available.includes(b)) return null
+            const predicted = useRefined && (isPredicted(a) || isPredicted(b))
+            return (
+              <line
+                key={a + '-' + b}
+                x1={x(a)}
+                y1={y(a)}
+                x2={x(b)}
+                y2={y(b)}
+                stroke={predicted ? '#fbbf24' : a % 2 ? '#63f5ec' : '#e8f4ff'}
+                strokeWidth="3.4"
+                strokeDasharray={predicted ? '6 4' : undefined}
+                strokeOpacity={predicted ? 0.72 : 1}
+              />
+            )
+          })}
+          {available.map((i) => {
+            const predicted = useRefined && isPredicted(i)
+            return (
+              <circle
+                key={i}
+                cx={x(i)}
+                cy={y(i)}
+                r={predicted ? '4.5' : '5'}
+                fill={predicted ? '#fbbf24' : '#fff'}
+                fillOpacity={predicted ? 0.8 : 1}
+                stroke={predicted ? '#78350f' : '#113248'}
+                strokeWidth="2"
+              />
+            )
+          })}
         </g>
       )}
       {options.target && !issue && available.includes(joint) && (
