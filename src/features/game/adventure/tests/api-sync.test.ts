@@ -4,13 +4,10 @@ import {
   ApiError,
   _CATALOG_VERSION,
   parseApiError,
-  type BossAttemptFinishResponse,
   type GameApiClient,
   type ProgressResponse,
   type RunDto,
 } from '../api/game-run.api';
-import { createInitialRunBuild } from '../catalog/skills';
-import { mapPhysicalSnapshotToCombatStats } from '../catalog/student-stat-adapter';
 import {
   LocalCacheRepository,
   RemoteProgressRepository,
@@ -19,37 +16,20 @@ import {
 } from '../persistence/progress-repository';
 import { setApiClientForTesting, useGameStore } from '../../state/useGameStore';
 
+const RUN_ID = '3a24222d-59f7-4d86-8130-9058f11cffac';
+
 function makeRunDto(overrides: Partial<RunDto> = {}): RunDto {
-  const stats = mapPhysicalSnapshotToCombatStats(null);
-  const build = createInitialRunBuild(stats.maxHp);
   return {
-    runId: '3a24222d-59f7-4d86-8130-9058f11cffac',
+    runId: RUN_ID,
     chapterId: 'ch1_dojo',
     catalogVersion: _CATALOG_VERSION,
     status: 'ACTIVE',
     scene: 'CLIMBING',
     seed: 4242,
-    gateUnlocked: false,
     lastSafeX: 180,
     lastSafeY: 0,
     bestHeight: 0,
     visitedPlatformIds: ['ch1_p0'],
-    collectedSealIds: [],
-    bossLootClaimedThresholds: [],
-    physicalSnapshot: {
-      studentId: 'student_1',
-      version: 1,
-      source: 'default_baseline',
-      updatedAt: '2026-12-16T00:00:00Z',
-      strength: 50,
-      endurance: 50,
-      speed: 50,
-      agility: 50,
-    },
-    combatStats: stats,
-    climbingBuild: build,
-    activeBuild: build,
-    activeBossAttemptId: null,
     revision: 2,
     startedAt: '2026-12-16T00:00:00Z',
     ...overrides,
@@ -66,22 +46,9 @@ function makeProgressDto(overrides: Partial<ProgressResponse> = {}): ProgressRes
     level: 3,
     unlockedChapterIds: ['ch1_dojo'],
     completedChapterIds: [],
-    ownedUltimateIds: ['cuon360'],
-    equippedUltimateId: 'cuon360',
     ownedSkinIds: ['tbot_classic'],
     activeSkinId: 'tbot_classic',
-    tutorialFlags: { climbDone: true, bossPracticeDone: true },
-    physicalSnapshot: {
-      studentId: 'student_1',
-      version: 1,
-      source: 'default_baseline',
-      updatedAt: '2026-12-16T00:00:00Z',
-      strength: 50,
-      endurance: 50,
-      speed: 50,
-      agility: 50,
-    },
-    combatStats: mapPhysicalSnapshotToCombatStats(null),
+    tutorialFlags: { climbDone: true },
     activeRun: null,
     revision: 5,
     updatedAt: '2026-12-16T00:00:00Z',
@@ -91,74 +58,19 @@ function makeProgressDto(overrides: Partial<ProgressResponse> = {}): ProgressRes
 
 function createMockApi(overrides: Partial<GameApiClient> = {}): GameApiClient {
   const defaultProgress = makeProgressDto();
-  const defaultRun = makeRunDto();
   return {
     getCatalog: vi.fn(),
     getProgress: vi.fn().mockResolvedValue(defaultProgress),
-    startRun: vi.fn().mockResolvedValue(defaultRun),
+    startRun: vi.fn().mockResolvedValue(makeRunDto()),
     getActiveRun: vi.fn().mockResolvedValue(null),
     checkpointRun: vi.fn().mockResolvedValue({
       run: makeRunDto({ revision: 3 }),
       coinsDelta: 10,
       totalCoins: 260,
     }),
-    createOffer: vi.fn().mockResolvedValue({
-      offerId: 'srv_offer_1',
-      sourceType: 'climb_seal',
-      sourceId: 'ch1_seal_1',
-      choices: [
-        {
-          id: 'combo',
-          category: 'technique',
-          name: 'Liên Hoàn',
-          description: 'Đòn liên hoàn',
-          currentStacks: 0,
-          maxStacks: 1,
-        },
-      ],
-      status: 'PENDING',
-      selectedOptionId: null,
-      runRevision: 3,
-    }),
-    selectOffer: vi.fn().mockResolvedValue(
-      makeRunDto({
-        revision: 4,
-        scene: 'CLIMBING',
-      })
-    ),
-    enterBossGate: vi.fn().mockResolvedValue(makeRunDto({ revision: 5, scene: 'BOSS_GATE', gateUnlocked: true })),
-    startBossAttempt: vi.fn().mockResolvedValue({
-      attemptId: '21114245-345d-427a-a962-a4b2c4b36a15',
-      runId: '3a24222d-59f7-4d86-8130-9058f11cffac',
-      chapterId: 'ch1_dojo',
-      equippedUltimateId: 'cuon360',
-      status: 'ACTIVE',
-      runRevision: 6,
-      startedAt: '2026-12-16T00:00:00Z',
-    }),
-    finishBossAttempt: vi.fn().mockResolvedValue({
-      verified: true,
-      outcome: 'victory',
-      rewardCoins: 60,
-      rewardExp: 120,
-      newCoins: 310,
-      newExp: 300,
-      newLevel: 4,
-      leveledUp: true,
-      unlockedChapterId: 'ch2_bamboo',
-      progress: makeProgressDto({
-        coins: 310,
-        exp: 300,
-        level: 4,
-        unlockedChapterIds: ['ch1_dojo', 'ch2_bamboo'],
-        completedChapterIds: ['ch1_dojo'],
-        revision: 7,
-      }),
-    } satisfies BossAttemptFinishResponse),
+    completeRun: vi.fn().mockResolvedValue({ completed: true }),
     abandonRun: vi.fn().mockResolvedValue({ abandoned: true }),
-    equipUltimate: vi.fn().mockResolvedValue(defaultProgress),
     equipSkin: vi.fn().mockResolvedValue(defaultProgress),
-    purchaseTechnique: vi.fn().mockResolvedValue(defaultProgress),
     unlockSkin: vi.fn().mockResolvedValue(
       makeProgressDto({
         coins: 130,
@@ -197,8 +109,8 @@ describe(' API Error Parsing', () => {
     const parsedNet = parseApiError(networkErr);
     expect(parsedNet.code).toBe('NETWORK_ERROR');
     expect(parsedNet.retryable).toBe(true);
-    expect(mapBackendSceneToScene('BOSS_ARENA')).toBe('BOSS_COMBAT');
-    expect(mapBackendSceneToScene('VICTORY')).toBe('BOSS_VICTORY');
+    expect(mapBackendSceneToScene('BOSS_ARENA')).toBe('CLIMBING');
+    expect(mapBackendSceneToScene('VICTORY')).toBe('CLIMBING');
   });
 });
 
@@ -259,10 +171,9 @@ describe('useGameStore  server-authoritative sync flows', () => {
     vi.clearAllMocks();
   });
 
-  it('hydrates progress, runs full boss victory flow, and applies server-authoritative rewards', async () => {
+  it('hydrates progress and starts a climb run straight into the climbing screen', async () => {
     const mockApi = createMockApi();
-    const cache = new LocalCacheRepository(createMemoryStorage());
-    setApiClientForTesting(mockApi, cache);
+    setApiClientForTesting(mockApi, new LocalCacheRepository(createMemoryStorage()));
 
     await useGameStore.getState().adventureHydrateProgress();
     expect(useGameStore.getState().adventureHydrated).toBe(true);
@@ -270,146 +181,78 @@ describe('useGameStore  server-authoritative sync flows', () => {
     expect(useGameStore.getState().profile.accountLevel).toBe(3);
 
     await useGameStore.getState().adventureStartOrContinueRun('ch1_dojo', true);
-    expect(useGameStore.getState().screen).toBe('_LOADOUT');
-    expect(mockApi.startRun).not.toHaveBeenCalled();
-    useGameStore.getState().goBack();
-    expect(useGameStore.getState().screen).toBe('U04_HUB');
-    await useGameStore.getState().adventureStartOrContinueRun('ch1_dojo', true);
-    await useGameStore.getState().adventureStartRun('ch1_dojo');
     expect(mockApi.startRun).toHaveBeenCalledWith({
       chapterId: 'ch1_dojo',
       catalogVersion: _CATALOG_VERSION,
     });
-    expect(useGameStore.getState().adventureProgress.activeRun?.runId).toBe('3a24222d-59f7-4d86-8130-9058f11cffac');
+    expect(useGameStore.getState().screen).toBe('_CLIMBING');
+    expect(useGameStore.getState().adventureProgress.activeRun?.runId).toBe(RUN_ID);
 
     await useGameStore.getState().adventureCompleteClimbTutorial();
     expect(mockApi.patchTutorialFlags).not.toHaveBeenCalled();
+  });
 
-    await useGameStore.getState().adventureTriggerClimbSeal('ch1_seal_1');
-    const pendingOffer = useGameStore.getState().adventureProgress.activeRun?.pendingOffer;
-    expect(pendingOffer).toBeTruthy();
-    expect(mockApi.createOffer).not.toHaveBeenCalled();
+  it('records a death on the spikes with a per-mode record and no reward or unlock', async () => {
+    const mockApi = createMockApi();
+    setApiClientForTesting(mockApi, new LocalCacheRepository(createMemoryStorage()));
+    useGameStore.setState({ adventureClimbResult: null, adventureBestHeightByMode: { ASCENSION: 0, RUSH: 0 } });
 
-    const chosenOptionId = pendingOffer!.options[0].id;
-    await useGameStore.getState().adventureSelectUpgradeOption(chosenOptionId);
-    expect(mockApi.selectOffer).not.toHaveBeenCalled();
-
-    await useGameStore.getState().adventureEnterBossGate();
-    expect(useGameStore.getState().screen).toBe('_BOSS_GATE');
-    expect(mockApi.enterBossGate).toHaveBeenCalledWith('3a24222d-59f7-4d86-8130-9058f11cffac', { expectedRevision: 2 });
-
-    const attemptId = '21114245-345d-427a-a962-a4b2c4b36a15';
-    await useGameStore.getState().adventureStartBossAttempt();
-    expect(useGameStore.getState().adventureProgress.activeRun?.bossAttemptId).toBe(attemptId);
-    expect(mockApi.startBossAttempt).toHaveBeenCalledTimes(1);
-
-    await useGameStore.getState().adventureResolveBossVictory({
-      clockSec: 42.5,
-      damageDone: 540,
-      ultimateCasts: [],
-    });
-
-    expect(mockApi.finishBossAttempt).toHaveBeenCalledWith(
-      '3a24222d-59f7-4d86-8130-9058f11cffac',
-      attemptId,
-      expect.objectContaining({
-        collectedSealIds: ['ch1_seal_1'],
-        offerSelections: [
-          {
-            sourceType: 'climb_seal',
-            sourceId: 'ch1_seal_1',
-            optionId: chosenOptionId,
-          },
-        ],
-        tutorialFlags: { climbDone: true },
-      })
-    );
+    await useGameStore.getState().adventureHydrateProgress();
+    useGameStore.getState().adventureSetClimbMode('RUSH');
+    await useGameStore.getState().adventureStartRun('ch1_dojo');
+    await useGameStore.getState().adventureFinishClimb({ heightPx: 640, timeMs: 21000, reachedSummit: false });
 
     const state = useGameStore.getState();
-    expect(state.adventureVictoryInfo).toMatchObject({
-      chapterId: 'ch1_dojo',
-      nextChapterId: 'ch2_bamboo',
-      coins: 60,
-      exp: 120,
-      leveledUp: true,
-      newLevel: 4,
+    expect(state.adventureClimbResult).toMatchObject({
+      mode: 'RUSH',
+      heightPx: 640,
+      bestHeightPx: 640,
+      newRecord: true,
+      reachedSummit: false,
     });
-    expect(state.wallet.goldG).toBe(310);
-    expect(state.profile.accountXp).toBe(300);
-    expect(state.profile.accountLevel).toBe(4);
-    expect(state.adventureProgress.unlockedChapterIds).toContain('ch2_bamboo');
-  });
+    expect(state.adventureBestHeightByMode).toEqual({ ASCENSION: 0, RUSH: 640 });
+    expect(state.adventureProgress.activeRun).toBeNull();
+    expect(state.adventureProgress.unlockedChapterIds).toEqual(['ch1_dojo']);
+    expect(mockApi.abandonRun).toHaveBeenCalledWith(RUN_ID);
 
-  it('handles 409 REVISION_CONFLICT by refetching progress and showing sync notice', async () => {
-    const mockApi = createMockApi({
-      finishBossAttempt: vi.fn().mockRejectedValue(
-        new ApiError({
-          code: 'REVISION_CONFLICT',
-          status: 409,
-          detail: 'Stale revision',
-          retryable: false,
-        })
-      ),
-    });
-    const cache = new LocalCacheRepository(createMemoryStorage());
-    setApiClientForTesting(mockApi, cache);
-
+    // A lower retry does not replace the record
+    useGameStore.setState({ adventureClimbResult: null });
     await useGameStore.getState().adventureStartRun('ch1_dojo');
-    await useGameStore.getState().adventureStartBossAttempt();
-    await useGameStore.getState().adventureResolveBossVictory();
-
-    expect(mockApi.getProgress).toHaveBeenCalled();
-    expect(useGameStore.getState().adventureSyncNotice).toContain('đồng bộ lại');
+    await useGameStore.getState().adventureFinishClimb({ heightPx: 300, timeMs: 9000, reachedSummit: false });
+    expect(useGameStore.getState().adventureClimbResult).toMatchObject({ bestHeightPx: 640, newRecord: false });
   });
-  it('keeps rewards unchanged when the server rejects the boss result', async () => {
-    const mockApi = createMockApi({
-      finishBossAttempt: vi.fn().mockRejectedValue(new ApiError({
-        code: 'VERIFICATION_REJECTED',
-        status: 422,
-        detail: 'INSUFFICIENT_DAMAGE_FOR_VICTORY',
-        retryable: false,
-      })),
-    });
+
+  it('unlocks the next chapter locally when the summit is reached', async () => {
+    const mockApi = createMockApi();
+    setApiClientForTesting(mockApi, new LocalCacheRepository(createMemoryStorage()));
+    useGameStore.setState({ adventureClimbResult: null });
+
+    await useGameStore.getState().adventureHydrateProgress();
+    await useGameStore.getState().adventureStartRun('ch1_dojo');
+    await useGameStore.getState().adventureFinishClimb({ heightPx: 1240, timeMs: 90000, reachedSummit: true });
+
+    const state = useGameStore.getState();
+    expect(state.adventureClimbResult?.reachedSummit).toBe(true);
+    expect(state.adventureProgress.completedChapterIds).toContain('ch1_dojo');
+    expect(state.adventureProgress.unlockedChapterIds).toContain('ch2_bamboo');
+    // The summit is recorded server-side; a death only abandons the run
+    expect(mockApi.completeRun).toHaveBeenCalledTimes(1);
+    expect(mockApi.abandonRun).not.toHaveBeenCalled();
+  });
+
+  it('resets the climbDone tutorial flag and syncs via patchTutorialFlags', async () => {
+    const mockApi = createMockApi();
     setApiClientForTesting(mockApi, new LocalCacheRepository(createMemoryStorage()));
 
     await useGameStore.getState().adventureHydrateProgress();
     await useGameStore.getState().adventureStartRun('ch1_dojo');
-    await useGameStore.getState().adventureStartBossAttempt();
-    await useGameStore.getState().adventureResolveBossVictory({ clockSec: 19.342, damageDone: 539.99 });
-
-    expect(mockApi.finishBossAttempt).toHaveBeenCalledTimes(1);
-    expect(useGameStore.getState()).toMatchObject({
-      adventureVictoryInfo: null,
-      wallet: { goldG: 250 },
-      inlineError: 'Máy chủ chưa xác nhận kết quả trận đấu.',
-    });
-  });
-
-  it('resets climbDone and bossPracticeDone tutorial flags and syncs via patchTutorialFlags', async () => {
-    const mockApi = createMockApi();
-    const cache = new LocalCacheRepository(createMemoryStorage());
-    setApiClientForTesting(mockApi, cache);
-
-    await useGameStore.getState().adventureHydrateProgress();
-    await useGameStore.getState().adventureStartRun('ch1_dojo');
-    expect(useGameStore.getState().adventureProgress.tutorialFlags).toEqual({
-      climbDone: true,
-      bossPracticeDone: true,
-    });
+    expect(useGameStore.getState().adventureProgress.tutorialFlags).toEqual({ climbDone: true });
 
     await useGameStore.getState().adventureResetTutorials();
 
-    expect(mockApi.patchTutorialFlags).toHaveBeenCalledWith({
-      flags: { climbDone: false, bossPracticeDone: false },
-    });
-    expect(useGameStore.getState().adventureProgress.tutorialFlags).toEqual({
-      climbDone: false,
-      bossPracticeDone: false,
-    });
-    expect(useGameStore.getState().adventureProgress.activeRun?.tutorialFlags).toEqual({
-      climbDone: false,
-      bossPracticeDone: false,
-    });
+    expect(mockApi.patchTutorialFlags).toHaveBeenCalledWith({ flags: { climbDone: false } });
+    expect(useGameStore.getState().adventureProgress.tutorialFlags).toEqual({ climbDone: false });
+    expect(useGameStore.getState().adventureProgress.activeRun?.tutorialFlags).toEqual({ climbDone: false });
     expect(useGameStore.getState().adventurePendingTutorialFlags).toBeNull();
   });
 });

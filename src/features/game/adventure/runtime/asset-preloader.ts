@@ -1,6 +1,5 @@
 import { gameAssetRegistry } from '../../assets/asset-registry';
 import { gameAudio } from '../../audio/GameAudioDirector';
-import { BOSS_FLOOR_URLS, BOSS_SCENERY_URLS, BOSS_PROP_URLS, BOSS_SPRITE_URLS, RESERVE_PILLAR_URL, SEAL_ORB_URL } from '../boss/BossRenderer';
 import { loadCachedImage } from './lifecycle';
 
 export interface PreloadProgress {
@@ -31,19 +30,12 @@ const CHAPTER_BG_URLS = [
   '/backgrounds/ch03/BG_CH03_FLAME_TOWER.png',
 ];
 
-const TECHNIQUE_ICON_URLS = [
-  '/game/adventure/icons/tech-punch.png',
-  '/game/adventure/icons/tech-kick.png',
-  '/game/adventure/icons/tech-block.png',
-  '/game/adventure/icons/tech-special.png',
-];
 
 const CRITICAL_AUDIO_OGG_URLS = [
   '/game/audio/sfx/hit_light.ogg',
   '/game/audio/sfx/hit_heavy.ogg',
   '/game/audio/sfx/block.ogg',
   '/game/audio/sfx/jump.ogg',
-  '/game/audio/sfx/seal_collect.ogg',
 ];
 
 function getSkinAssetUrls(skinId: string): string[] {
@@ -81,8 +73,8 @@ async function runWithConcurrency<T>(
 }
 
 /**
- * Preloads critical  boot assets (current skin, chapter backgrounds, boss sprites,
- * technique icons, and .ogg audio) with concurrency batching and 0..100% progress.
+ * Preloads critical  boot assets (current skin, chapter backgrounds,
+ * and .ogg audio) with concurrency batching and 0..100% progress.
  * Explicitly excludes .mp4 (12MB) and MediaPipe .task/.wasm (33.6MB) from blocking boot.
  */
 export async function preloadCriticalAssets(options: PreloadOptions = {}): Promise<void> {
@@ -92,13 +84,6 @@ export async function preloadCriticalAssets(options: PreloadOptions = {}): Promi
     new Set([
       ...getSkinAssetUrls(activeSkinId),
       ...CHAPTER_BG_URLS,
-      ...Object.values(BOSS_SPRITE_URLS),
-      ...Object.values(BOSS_FLOOR_URLS),
-      ...Object.values(BOSS_SCENERY_URLS),
-      ...Object.values(BOSS_PROP_URLS),
-      RESERVE_PILLAR_URL,
-      SEAL_ORB_URL,
-      ...TECHNIQUE_ICON_URLS,
     ]),
   ).filter((url) => !isExcludedAsset(url));
 

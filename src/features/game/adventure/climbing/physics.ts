@@ -1,4 +1,9 @@
-import type { ChapterDefinition } from '../contracts/adventure.types';
+import { HAZARD_CONFIG, stepHazards } from './hazards.ts';
+import { ENV_CONFIG } from './environment.ts';
+import type { ChapterDefinition, EnvZoneDef, HazardDef } from '../contracts/adventure.types';
+import type { ClimbMode } from '../catalog/climb-modes';
+import { createCameraStrategy, type CameraStrategy } from './camera-strategy';
+import { createRiseState, stepRise, type RiseState } from './hazard-rise';
 
 /**
  * Pure headless 120Hz Climbing Physics, Swept AABB Collision,
@@ -64,14 +69,19 @@ export interface ClimbPlatform {
   solid?: boolean;
   coins?: number;
   isGatePlatform?: boolean;
+  type?: 'moving' | 'crumble' | 'bounce' | 'ice';
+  motion?: { amp: number; periodMs: number; phase?: number };
+  /** Runtime flag: crumble platform is about to break (visual shake). */
+  crumbling?: boolean;
+  /** Optional risky-route platform (bonus coins, harder landing). */
+  risky?: boolean;
 }
 
-export interface ClimbSeal {
-  id: string;
-  x: number;
-  y: number;
-  radius?: number;
-}
+export const PLATFORM_CONFIG = {
+  crumbleStandMs: 1100,
+  crumbleRespawnMs: 2600,
+  bounceHeight: 300,
+} as const;
 
 export interface ClimbGate {
   x: number;
@@ -86,7 +96,8 @@ export interface ClimbLevelDef {
   spawnX: number;
   spawnY: number;
   platforms: readonly ClimbPlatform[];
-  seals: readonly ClimbSeal[];
+  hazards?: readonly HazardDef[];
+  zones?: readonly EnvZoneDef[];
   gate: ClimbGate;
 }
 
@@ -126,23 +137,36 @@ export interface ClimbStepEvents {
   hardLanded: boolean;
   coinsEarned: number;
   newlyVisitedPlatformIds: string[];
-  triggeredSealId: string | null;
-  atBossGate: boolean;
+  atSummit: boolean;
+  diedOnSpikes: boolean;
+  hazardHit: boolean;
 }
 
 export interface ClimbWorldState {
   player: ClimbPlayerState;
   cameraY: number;
+  cameraStrategy: CameraStrategy;
   viewportHeight: number;
   bestHeightPx: number;
   visitedPlatformIds: Set<string>;
-  collectedSealIds: Set<string>;
-  pendingSealId: string | null;
+  rise: RiseState;
+  /** Elapsed simulation time driving moving platforms. */
+  timeMs: number;
+  /** Remaining invulnerability after a trap hit. */
+  hazardImmuneMs: number;
+  /** Coin multiplier from challenge modifiers (>= 1). */
+  coinMult: number;
+  /** Per-crumble-platform state: time stood on and remaining broken time. */
+  crumble: Record<string, { standMs: number; brokenMs: number }>;
+  /** Platforms at their current positions (moving offsets applied, broken ones removed). */
+  live: readonly ClimbPlatform[];
   lastSafeX: number;
   lastSafeY: number;
   climbRecoverMult: number;
   accumulator: number;
   prevJumpHeld: boolean;
+  /** Id of the platform touched by the most recent landing (set even for bounce pads). */
+  lastLandedPlatformId: string | null;
 }
 
 export function clamp(v: number, min: number, max: number): number {
@@ -210,13 +234,12 @@ export function chapterToClimbLevel(chapter: ChapterDefinition): ClimbLevelDef {
       solid: p.kind === 'solid',
       coins: p.coinReward,
       isGatePlatform: p.kind === 'checkpoint',
+      type: p.kind === 'moving' || p.kind === 'crumble' || p.kind === 'bounce' || p.kind === 'ice' ? p.kind : undefined,
+      motion: p.motion,
+      risky: p.route === 'risky',
     })),
-    seals: chapter.seals.map((s) => ({
-      id: s.id,
-      x: s.x,
-      y: s.y,
-      radius: 16,
-    })),
+    hazards: chapter.hazards,
+    zones: chapter.zones,
     gate: {
       x: chapter.gateX - 28,
       y: chapter.gateY - 64,
@@ -239,7 +262,9 @@ export function createInitialClimbState(
     viewportHeight?: number;
     climbRecoverMult?: number;
     visitedPlatformIds?: Iterable<string>;
-    collectedSealIds?: Iterable<string>;
+    mode?: ClimbMode;
+    riseSpeedMult?: number;
+    coinMult?: number;
     restorePos?: { x: number; y: number } | null;
   },
 ): ClimbWorldState {
@@ -272,20 +297,53 @@ export function createInitialClimbState(
     visited.add(player.groundedPlatformId);
   }
 
+  const mode: ClimbMode = options?.mode ?? 'ASCENSION';
+  const cameraStrategy = createCameraStrategy(mode);
+  const initialCameraY = cameraStrategy.initialCameraY(startY, viewportHeight);
+  const initialSpikeY = cameraStrategy.initialSpikeY(initialCameraY, viewportHeight);
+
   return {
     player,
-    cameraY: startY - viewportHeight * 0.62,
+    cameraY: initialCameraY,
+    cameraStrategy,
     viewportHeight,
     bestHeightPx: Math.max(0, level.floorY - startY),
     visitedPlatformIds: visited,
-    collectedSealIds: new Set<string>(options?.collectedSealIds ?? []),
-    pendingSealId: null,
+    timeMs: 0,
+    hazardImmuneMs: 0,
+    coinMult: Math.max(1, options?.coinMult ?? 1),
+    crumble: {},
+    live: level.platforms,
+    rise: createRiseState(
+      mode,
+      initialSpikeY,
+      options?.riseSpeedMult ?? 1,
+    ),
     lastSafeX: player.x,
     lastSafeY: player.y,
     climbRecoverMult: clamp(options?.climbRecoverMult ?? 1, 0.7, 1),
     accumulator: 0,
     prevJumpHeld: false,
+    lastLandedPlatformId: null,
   };
+}
+
+/**
+ * Updates viewport height and delegates camera/spike alignment to the active CameraStrategy.
+ */
+export function resizeClimbViewport(
+  world: ClimbWorldState,
+  newViewportHeight: number,
+): void {
+  if (newViewportHeight <= 0) return;
+  world.viewportHeight = newViewportHeight;
+  const adjusted = world.cameraStrategy.onViewportResize(
+    world.cameraY,
+    world.rise.spikeY,
+    newViewportHeight,
+  );
+  world.cameraY = adjusted.cameraY;
+  world.rise.spikeY = adjusted.spikeY;
 }
 
 /**
@@ -336,15 +394,76 @@ function isPlayerAtGate(player: ClimbPlayerState, gate: ClimbGate): boolean {
 /**
  * Advances the simulation by a single fixed 120Hz tick (dt = 1/120).
  */
-export function stepFixedTick(
+/**
+ * Advances moving/crumbling platforms and returns a level whose platforms sit at their
+ * current positions. Static levels are returned as-is (no allocation).
+ */
+function updateDynamicPlatforms(
   world: ClimbWorldState,
   level: ClimbLevelDef,
+  dtMs: number,
+): ClimbLevelDef {
+  if (!level.platforms.some((pl) => pl.type)) return level;
+  const p = world.player;
+  const prevT = world.timeMs - dtMs;
+
+  const offsetAt = (pl: ClimbPlatform, t: number): number =>
+    pl.type === 'moving' && pl.motion
+      ? pl.motion.amp * Math.sin((t / pl.motion.periodMs) * Math.PI * 2 + (pl.motion.phase ?? 0))
+      : 0;
+
+  // Carry the rider with a moving platform
+  if (p.grounded && p.groundedPlatformId) {
+    const ride = level.platforms.find((pl) => pl.id === p.groundedPlatformId);
+    if (ride?.type === 'moving') {
+      p.x = clamp(
+        p.x + offsetAt(ride, world.timeMs) - offsetAt(ride, prevT),
+        PLAYER_HITBOX.halfWidth,
+        JUMP_CONFIG.worldWidth - PLAYER_HITBOX.halfWidth,
+      );
+    }
+  }
+
+  const live: ClimbPlatform[] = [];
+  for (const pl of level.platforms) {
+    if (pl.type === 'crumble') {
+      const st = (world.crumble[pl.id] ??= { standMs: 0, brokenMs: 0 });
+      if (st.brokenMs > 0) {
+        st.brokenMs = Math.max(0, st.brokenMs - dtMs);
+        if (st.brokenMs === 0) st.standMs = 0;
+        else continue;
+      } else if (p.grounded && p.groundedPlatformId === pl.id) {
+        st.standMs += dtMs;
+        if (st.standMs >= PLATFORM_CONFIG.crumbleStandMs) {
+          st.brokenMs = PLATFORM_CONFIG.crumbleRespawnMs;
+          continue;
+        }
+      } else if (st.standMs > 0) {
+        st.standMs = Math.max(0, st.standMs - dtMs * 0.5);
+      }
+      live.push({ ...pl, crumbling: st.standMs > 0 });
+    } else if (pl.type === 'moving') {
+      live.push({ ...pl, x: pl.x + offsetAt(pl, world.timeMs) });
+    } else {
+      live.push(pl);
+    }
+  }
+  world.live = live;
+  return { ...level, platforms: live };
+}
+
+export function stepFixedTick(
+  world: ClimbWorldState,
+  baseLevel: ClimbLevelDef,
   input: ClimbInputState,
   dt: number = JUMP_CONFIG.fixedDt,
 ): ClimbStepEvents {
   const p = world.player;
   const dir = resolveMoveDir(input);
   const dtMs = dt * 1000;
+  world.timeMs += dtMs;
+  world.hazardImmuneMs = Math.max(0, world.hazardImmuneMs - dtMs);
+  const level = updateDynamicPlatforms(world, baseLevel, dtMs);
 
   const events: ClimbStepEvents = {
     jumped: false,
@@ -352,8 +471,9 @@ export function stepFixedTick(
     hardLanded: false,
     coinsEarned: 0,
     newlyVisitedPlatformIds: [],
-    triggeredSealId: null,
-    atBossGate: false,
+    atSummit: false,
+    diedOnSpikes: false,
+    hazardHit: false,
   };
 
   // Update facing when grounded and not locked in hard land / recover
@@ -401,17 +521,20 @@ export function stepFixedTick(
       p.softLandTimerMs = 0;
       events.jumped = true;
     } else {
-      // Walking / Decelerating on ground
+      // Walking / Decelerating on ground (ice keeps momentum)
+      const onIce = level.platforms.some((pl) => pl.id === p.groundedPlatformId && pl.type === 'ice');
+      const accelMult = onIce ? ENV_CONFIG.iceAccelMult : 1;
+      const decelMult = onIce ? ENV_CONFIG.iceDecelMult : 1;
       if (dir !== 0) {
         const targetVx = dir * JUMP_CONFIG.walkSpeed;
-        const delta = JUMP_CONFIG.walkAccel * dt;
+        const delta = JUMP_CONFIG.walkAccel * accelMult * dt;
         if (p.vx < targetVx) {
           p.vx = Math.min(targetVx, p.vx + delta);
         } else if (p.vx > targetVx) {
           p.vx = Math.max(targetVx, p.vx - delta);
         }
       } else {
-        const decel = JUMP_CONFIG.walkDecel * dt;
+        const decel = JUMP_CONFIG.walkDecel * decelMult * dt;
         if (Math.abs(p.vx) <= decel) {
           p.vx = 0;
         } else {
@@ -588,16 +711,28 @@ export function stepFixedTick(
       p.y = landedY;
       p.fallDistance = Math.max(0, p.y - p.fallStartY);
       p.vy = 0;
-      p.vx = 0;
+      p.vx = landedPlat?.type === 'ice' ? p.vx * ENV_CONFIG.iceLandingKeep : 0;
       p.grounded = true;
       p.groundedPlatformId = landedPlat ? landedPlat.id : '__floor__';
       events.landed = true;
+      world.lastLandedPlatformId = landedPlat ? landedPlat.id : '__floor__';
 
       if (p.fallDistance >= FALL_THRESHOLDS.hardLandDistance) {
         p.hardLandTimerMs = FALL_THRESHOLDS.hardLandDurationMs * world.climbRecoverMult;
         events.hardLanded = true;
       } else if (p.fallDistance > 16) {
         p.softLandTimerMs = FALL_THRESHOLDS.softLandDurationMs;
+      }
+
+      // Bounce pad: spring straight back into the air
+      if (landedPlat?.type === 'bounce') {
+        p.grounded = false;
+        p.groundedPlatformId = null;
+        p.vy = -Math.sqrt(2 * JUMP_CONFIG.riseGravity * PLATFORM_CONFIG.bounceHeight);
+        p.fallStartY = p.y;
+        p.fallDistance = 0;
+        p.hardLandTimerMs = 0;
+        p.softLandTimerMs = 0;
       }
 
       // Safe checkpoint & first-time coin reward
@@ -607,7 +742,7 @@ export function stepFixedTick(
       if (landedPlat && !world.visitedPlatformIds.has(landedPlat.id)) {
         world.visitedPlatformIds.add(landedPlat.id);
         events.newlyVisitedPlatformIds.push(landedPlat.id);
-        events.coinsEarned += landedPlat.coins ?? 5;
+        events.coinsEarned += Math.round((landedPlat.coins ?? 5) * world.coinMult);
       }
     } else {
       p.y = nextY;
@@ -621,50 +756,79 @@ export function stepFixedTick(
     p.fallDistance = 0;
   }
 
+  // Traps: wind drifts airborne players, contact knocks them back
+  if (level.hazards && level.hazards.length > 0) {
+    const res = stepHazards(level.hazards, p, world.timeMs, dtMs, world.hazardImmuneMs);
+    if (res.hit) {
+      const dirAway = p.x >= res.hitX ? 1 : -1;
+      p.vx = dirAway * HAZARD_CONFIG.knockbackVx;
+      p.vy = HAZARD_CONFIG.knockbackVy;
+      p.grounded = false;
+      p.groundedPlatformId = null;
+      p.fallStartY = p.y;
+      p.fallDistance = 0;
+      cancelCharge(world);
+      world.hazardImmuneMs = HAZARD_CONFIG.immuneMs;
+      events.hazardHit = true;
+    }
+  }
+
+  // Clamp player inside top of viewport if required by the active strategy (e.g., Rush Mode)
+  if (world.cameraStrategy.clampPlayerTopY) {
+    const clampedTop = world.cameraStrategy.clampPlayerTopY(
+      p.y,
+      PLAYER_HITBOX.height,
+      world.cameraY,
+    );
+    if (clampedTop.vyClamped) {
+      p.y = clampedTop.y;
+      if (p.vy < 0) {
+        p.vy = 0;
+        p.fallStartY = p.y;
+      }
+    }
+  }
+
   // Track best height
   const currentHeight = Math.max(0, level.floorY - p.y);
   if (currentHeight > world.bestHeightPx) {
     world.bestHeightPx = currentHeight;
   }
 
-  // Seal detection (deferred until safely grounded and not hard-landing)
-  for (const seal of level.seals) {
-    if (world.collectedSealIds.has(seal.id) || world.pendingSealId === seal.id) continue;
-    const r = seal.radius ?? 16;
-    const pCenterX = p.x;
-    const pCenterY = p.y - PLAYER_HITBOX.height * 0.5;
-    const dx = Math.abs(pCenterX - seal.x);
-    const dy = Math.abs(pCenterY - seal.y);
-    if (dx <= PLAYER_HITBOX.halfWidth + r && dy <= PLAYER_HITBOX.height * 0.5 + r) {
-      world.pendingSealId = seal.id;
-      break;
-    }
-  }
-
-  if (
-    world.pendingSealId !== null &&
-    p.grounded &&
-    p.hardLandTimerMs === 0 &&
-    p.recoverTimerMs === 0
-  ) {
-    const sealId = world.pendingSealId;
-    world.pendingSealId = null;
-    if (!world.collectedSealIds.has(sealId)) {
-      world.collectedSealIds.add(sealId);
-      events.triggeredSealId = sealId;
-    }
-  }
-
-  // Boss gate check
+  // Summit check
   if (p.grounded && p.hardLandTimerMs === 0 && p.recoverTimerMs === 0) {
-    events.atBossGate = isPlayerAtGate(p, level.gate);
+    events.atSummit = isPlayerAtGate(p, level.gate);
   }
+
+  // Spike bar: advances by deltaTime (Rush) or remains anchored to camera bottom (Ascension)
+  const wasDead = world.rise.dead;
+  stepRise(world.rise, dt, p.y, world.cameraY + world.viewportHeight);
+
+  // Update Camera Y via active strategy (RushCameraStrategy or AscensionCameraStrategy)
+  world.cameraY = world.cameraStrategy.updateCameraY({
+    playerY: p.y,
+    playerHeight: PLAYER_HITBOX.height,
+    cameraY: world.cameraY,
+    viewportHeight: world.viewportHeight,
+    spikeY: world.rise.spikeY,
+    dt,
+  });
+
+  // Sync spike bar with camera bottom if strategy couples them (Ascension)
+  world.rise.spikeY = world.cameraStrategy.syncSpikeY(
+    world.cameraY,
+    world.viewportHeight,
+    world.rise.spikeY,
+  );
+
+  // Re-check spike & death-line collision after camera/spike sync
+  if (!world.rise.dead && (p.y >= world.rise.spikeY || p.y >= world.cameraY + world.viewportHeight)) {
+    world.rise.dead = true;
+  }
+  if (!wasDead && world.rise.dead) events.diedOnSpikes = true;
 
   // Update Animation FSM
   updateClimbAnimation(p, dtMs);
-
-  // Update Camera Y (Y-only, dead zone 30%-65% + look-ahead)
-  updateCameraY(world, level, dt);
 
   return events;
 }
@@ -744,40 +908,6 @@ function updateClimbAnimation(p: ClimbPlayerState, dtMs: number): void {
   }
 }
 
-function updateCameraY(
-  world: ClimbWorldState,
-  level: ClimbLevelDef,
-  dt: number,
-): void {
-  const vh = world.viewportHeight;
-  const p = world.player;
-
-  // Dead zone: 30% to 65% of viewport height
-  const topBound = world.cameraY + vh * 0.3;
-  const bottomBound = world.cameraY + vh * 0.65;
-
-  let targetCamY = world.cameraY;
-
-  // Look-ahead upward when ascending or charging
-  const lookAhead = p.vy < -50 || p.charging ? -vh * 0.08 : 0;
-  const effectiveY = p.y + lookAhead;
-
-  if (effectiveY < topBound) {
-    targetCamY = effectiveY - vh * 0.3;
-  } else if (p.y > bottomBound) {
-    targetCamY = p.y - vh * 0.65;
-  }
-
-  // Clamp bottom so floor sits nicely near bottom of screen
-  const maxCamY = level.floorY - vh * 0.85;
-  targetCamY = Math.min(targetCamY, maxCamY);
-
-  // Faster follow when falling fast so player never leaves screen
-  const speed = p.vy > 300 ? 16 : 8;
-  const alpha = 1 - Math.exp(-speed * dt);
-  world.cameraY += (targetCamY - world.cameraY) * alpha;
-}
-
 /**
  * Fixed 120Hz accumulator driver. Caps rawDt <= 100ms and ticks <= 12.
  * Returns aggregated events from all fixed ticks in this frame.
@@ -797,8 +927,9 @@ export function advanceClimbSimulation(
     hardLanded: false,
     coinsEarned: 0,
     newlyVisitedPlatformIds: [],
-    triggeredSealId: null,
-    atBossGate: false,
+    atSummit: false,
+    diedOnSpikes: false,
+    hazardHit: false,
   };
 
   let ticks = 0;
@@ -814,10 +945,10 @@ export function advanceClimbSimulation(
     for (const id of ev.newlyVisitedPlatformIds) {
       aggregated.newlyVisitedPlatformIds.push(id);
     }
-    if (ev.triggeredSealId) {
-      aggregated.triggeredSealId = ev.triggeredSealId;
-    }
-    aggregated.atBossGate = ev.atBossGate;
+    if (ev.diedOnSpikes) aggregated.diedOnSpikes = true;
+    if (ev.hazardHit) aggregated.hazardHit = true;
+    aggregated.atSummit = ev.atSummit;
+    if (world.rise.dead) break;
 
     world.accumulator -= JUMP_CONFIG.fixedDt;
     if (world.accumulator < 0) world.accumulator = 0;
@@ -831,7 +962,7 @@ export function advanceClimbSimulation(
 
   // Always compute gate proximity from current player state so 0-tick frames (e.g. 144Hz+) never flicker false
   const p = world.player;
-  aggregated.atBossGate =
+  aggregated.atSummit =
     p.grounded &&
     p.hardLandTimerMs === 0 &&
     p.recoverTimerMs === 0 &&

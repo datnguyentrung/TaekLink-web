@@ -227,33 +227,6 @@ for (const [width, height] of [[320, 500], [375, 812], [430, 800]]) {
     await noOverflow(page);
     await page.screenshot({ path: info.outputPath('pause-large-text.png') });
     await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
-    await page.evaluate(async () => {
-      const storePath = '/src/features/game/state/useGameStore.ts';
-      const { useGameStore } = await import(storePath);
-      useGameStore.getState().v7TriggerClimbSeal('ch1_seal_1');
-    });
-    await expect(page.getByTestId('upgrade-modal')).toBeVisible();
-    // Stress long descriptions while inspecting all containers, including clipped ones.
-    await page.getByTestId('upgrade-opt-0').locator('p').evaluate(el => {
-      el.textContent += ' Kỹ thuật liên hoàn nhiều đòn với mô tả dài để kiểm tra khả năng xuống dòng trên màn hình nhỏ.';
-    });
-    await noOverflow(page);
-    await page.screenshot({ path: info.outputPath('upgrade-large-text.png') });
-    await page.getByTestId('upgrade-opt-0').click();
-    await page.evaluate(async () => {
-      const storePath = '/src/features/game/state/useGameStore.ts';
-      const { useGameStore } = await import(storePath);
-      useGameStore.getState().v7StartBossAttempt({ practice: true });
-    });
-    await expect(page.getByTestId('boss-arena-screen')).toBeVisible();
-    const arena = page.locator('canvas');
-    const bounds = (await arena.boundingBox())!;
-    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(bounds.x + bounds.width * 0.75, bounds.y + bounds.height * 0.4, { steps: 8 });
-    await page.mouse.up();
-    await noOverflow(page);
-    await page.screenshot({ path: info.outputPath('boss-drag-large-text.png') });
     await context.close();
   });
 }

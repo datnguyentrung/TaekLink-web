@@ -6,7 +6,7 @@ import { useGameStore } from '../state/useGameStore';
 import { useGameImmersive } from '../immersive/useGameImmersive';
 
 export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTIME' | 'PARENT' | 'ADMIN' }) {
-  const { qualityTier, setQualityTier, reducedMotion, setReducedMotion, autoBasicEnabled, setAutoBasicEnabled, policy, gameplayUsedSec, screenUsedSec, updateParentPolicy, featureFlags, toggleFeatureFlag, navigate, adventureResetTutorials } = useGameStore();
+  const { qualityTier, setQualityTier, reducedMotion, setReducedMotion, policy, gameplayUsedSec, screenUsedSec, updateParentPolicy, featureFlags, toggleFeatureFlag, navigate, adventureResetTutorials } = useGameStore();
   const [audioMuted, setAudioMuted] = useState(gameAudio.getSettings().muted);
   const [savedNotice, setSavedNotice] = useState(false);
   const [tutorialResetNotice, setTutorialResetNotice] = useState(false);
@@ -69,16 +69,6 @@ export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTI
             <span>Giảm chuyển động</span>
             <input type="checkbox" checked={reducedMotion} onChange={(e) => setReducedMotion(e.target.checked)} className="h-5 w-5" />
           </label>
-          <label className="flex min-h-[44px] items-center justify-between">
-            <span>Tự đánh cơ bản trong Boss Arena</span>
-            <input
-              type="checkbox"
-              data-testid="settings-auto-basic-toggle"
-              checked={autoBasicEnabled}
-              onChange={(e) => setAutoBasicEnabled(e.target.checked)}
-              className="h-5 w-5"
-            />
-          </label>
           <div className="pt-1">
             <div className="mb-1 font-bold">Chất lượng đồ họa</div>
             <div className="grid grid-cols-4 gap-1.5">
@@ -124,7 +114,7 @@ export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTI
               <div className="min-w-0">
                 <div className="font-bold text-slate-100">Hướng dẫn chơi</div>
                 <div className="text-[11px] text-slate-400">
-                  Đặt lại hướng dẫn Leo tháp và Đánh Boss để xem lại khi vào trận.
+                  Đặt lại hướng dẫn Leo tháp để xem lại khi vào trận.
                 </div>
               </div>
               <button
@@ -141,7 +131,7 @@ export function SettingsParentAdminScreen({ mode }: { mode: 'SETTINGS' | 'PLAYTI
               </button>
               {tutorialResetNotice && (
                 <p data-testid="settings-replay-tutorial-notice" className="text-[11px] text-emerald-300">
-                  Đã bật lại hướng dẫn! Hướng dẫn Leo tháp và Đánh Boss sẽ tự động hiện khi bạn vào lại từng chế độ.
+                  Đã bật lại hướng dẫn! Hướng dẫn Leo tháp sẽ tự động hiện khi bạn vào lại tháp.
                 </p>
               )}
             </div>

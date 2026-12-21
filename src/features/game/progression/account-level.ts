@@ -14,7 +14,7 @@ export const ACCOUNT_TITLE_MILESTONES: readonly AccountTitleMilestone[] = [
 ];
 
 export interface XpSourceInfo {
-  id: 'DAILY_MISSIONS' | 'BOSS_VICTORY' | 'ATTENDANCE';
+  id: 'DAILY_MISSIONS' | 'ATTENDANCE';
   title: string;
   rewardLabel: string;
   description: string;
@@ -30,14 +30,6 @@ export const XP_SOURCES: readonly XpSourceInfo[] = [
     description: 'Hoàn thành bài tập vận động và Quiz võ đạo.',
     targetScreen: 'U05_MISSIONS',
     actionLabel: 'Đi làm nhiệm vụ ›',
-  },
-  {
-    id: 'BOSS_VICTORY',
-    title: 'Thắng Boss Võ Đạo Tháp',
-    rewardLabel: 'Theo chương',
-    description: 'Nhận XP khi chiến thắng Boss ở đỉnh tháp.',
-    targetScreen: 'U04_HUB',
-    actionLabel: 'Về Võ đường ›',
   },
   {
     id: 'ATTENDANCE',

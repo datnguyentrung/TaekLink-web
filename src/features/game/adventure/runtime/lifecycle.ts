@@ -45,7 +45,7 @@ export function getCachedImageSync(url: string): HTMLImageElement | null {
 
 /**
  * Loads and caches an image in memory with in-flight request deduplication.
- * Ensures chapter backgrounds, boss sprites, and TBot assets load once without flicker.
+ * Ensures chapter backgrounds and TBot assets load once without flicker.
  */
 export function loadCachedImage(url: string): Promise<HTMLImageElement | null> {
   if (!url || typeof Image === 'undefined') {

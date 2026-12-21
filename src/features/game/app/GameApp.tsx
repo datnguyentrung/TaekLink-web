@@ -19,17 +19,14 @@ import {
   SettingsParentAdminScreen,
 } from '../screens/CampaignEconomyAdminScreens';
 import { LobbyScreen } from '../adventure/screens/LobbyScreen';
-import { TechniqueLoadoutScreen } from '../adventure/screens/TechniqueLoadoutScreen';
 import { ClimbingScreen } from '../adventure/screens/ClimbingScreen';
-import { BossGateScreen } from '../adventure/screens/BossGateScreen';
-import { BossArenaScreen } from '../adventure/screens/BossArenaScreen';
 import { CollectionScreen } from '../adventure/screens/CollectionScreen';
 import { WalletScreen } from '../adventure/screens/WalletScreen';
 import { CoachAttendanceScreen } from '../adventure/screens/CoachAttendanceScreen';
 
 export function GameApp() {
   const screen = useGameStore((s) => s.screen);
-  const adventureVictory = useGameStore((s) => Boolean(s.adventureVictoryInfo));
+  const climbSummit = useGameStore((s) => Boolean(s.adventureClimbResult?.reachedSummit));
   const adventureHydrateProgress = useGameStore((s) => s.adventureHydrateProgress);
   const adventureRetryPendingSync = useGameStore((s) => s.adventureRetryPendingSync);
 
@@ -100,18 +97,14 @@ export function GameApp() {
   }, [adventureRetryPendingSync]);
 
   useEffect(() => {
-    if (adventureVictory) {
+    if (climbSummit) {
       gameAudio.playBgm('BGM_VICTORY');
-    } else if (screen === '_BOSS_ARENA') {
-      gameAudio.playBgm('BGM_MONTHLY_BOSS');
     } else if (screen === '_CLIMBING') {
       gameAudio.playBgm('BGM_TOWER');
-    } else if (screen === '_BOSS_GATE') {
-      gameAudio.playBgm('BGM_CAMPAIGN_MAP');
     } else {
       gameAudio.playBgm('BGM_DOJO');
     }
-  }, [screen, adventureVictory]);
+  }, [screen, climbSummit]);
 
   const renderScreen = () => {
     switch (screen) {
@@ -119,14 +112,8 @@ export function GameApp() {
         return <ConsentScreen />;
       case 'U04_HUB':
         return <LobbyScreen />;
-      case '_LOADOUT':
-        return <TechniqueLoadoutScreen />;
       case '_CLIMBING':
         return <ClimbingScreen />;
-      case '_BOSS_GATE':
-        return <BossGateScreen />;
-      case '_BOSS_ARENA':
-        return <BossArenaScreen />;
       case '_COLLECTION':
         return <CollectionScreen />;
       case '_COACH_ATTENDANCE':

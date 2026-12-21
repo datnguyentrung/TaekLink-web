@@ -1,19 +1,17 @@
+import { insertRecord, isBetterRun, type GhostTrack } from '../adventure/climbing/ghost';
+import { sanitizeModifiers, type ClimbModifierId } from '../adventure/catalog/climb-modifiers';
 import { create } from 'zustand';
 import { useAuthStore } from '@/features/auth/stores/auth.store';
 import type {
   ChapterDefinition,
   RunContext,
-  TechniqueId,
 } from '../adventure/contracts/adventure.types';
 import {
   isApiError,
   adventureGameApi,
   type GameApiClient,
   type GameRewardLedgerEntryDto,
-  type OfferSelectionDto,
-  type PregeneratedOfferDto,
   type TutorialFlags,
-  type UltimateCastEventDto,
 } from '../adventure/api/game-run.api';
 import {
   createIdempotencyKey,
@@ -53,11 +51,11 @@ import {
   LocalCacheRepository,
   RemoteProgressRepository,
   createInitialProgress,
-  mapProgressDtoToPlayerProgress,
   mapRunDtoToRunContext,
   type PlayerProgress,
 } from '../adventure/persistence/progress-repository';
-import { applyUpgradeChoice, cloneRunBuild, generateUpgradeOffer } from '../adventure/catalog/skills';
+import { getNextChapterId } from '../adventure/catalog/chapters';
+import { isClimbMode, type ClimbMode } from '../adventure/catalog/climb-modes';
 import { prefersReducedMotion } from '../adventure/runtime/lifecycle';
 import type {
   GameProfileDto,
@@ -71,7 +69,7 @@ export type GameScreenId =
   | 'U07_CAMERA' | 'U08_CAMERA_ERROR' | 'U09_MOVE_RESULT' | 'U10_QUIZ' | 'U11_QUIZ_RESULT'
   | 'U12_COMMANDER' | 'U13_ASSESSMENTS' | 'U35_SHOP' | 'U43_SETTINGS' | 'U44_PLAYTIME_LIMIT'
   | 'U46_PARENT_DASHBOARD' | 'U47_REPORTS' | 'U48_ADMIN'
-  | '_LOADOUT' | '_CLIMBING' | '_BOSS_GATE' | '_BOSS_ARENA' | '_COLLECTION' | '_COACH_ATTENDANCE';
+  | '_CLIMBING' | '_COLLECTION' | '_COACH_ATTENDANCE';
 
 export const _SKINS = [
   { id: 'tbot_classic', name: 'TBot Võ Đường', desc: 'Trang phục võ sinh tiêu chuẩn (Mặc định)', costG: 0, badge: 'Mặc định', filter: 'none' },
@@ -91,12 +89,6 @@ export function setMissionApiClientForTesting(api: MissionApiClient): void {
   adventureMissionClient = api;
 }
 
-export interface BossAttemptTelemetry {
-  clockSec: number;
-  damageDone: number;
-  ultimateCasts?: UltimateCastEventDto[];
-}
-
 interface PendingCheckpointBatch {
   runId: string;
   platformIds: Set<string>;
@@ -105,24 +97,6 @@ interface PendingCheckpointBatch {
 }
 
 let pendingCheckpointBatch: PendingCheckpointBatch | null = null;
-
-function generateUuidV4(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < 16; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
 
 function getTenantAndPlayer(profile: GameProfileDto): { tenantId: string; playerId: string } {
   const auth = useAuthStore.getState();
@@ -143,6 +117,23 @@ function loadPersistedState(): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+export interface ClimbOutcome {
+  heightPx: number;
+  timeMs: number;
+  reachedSummit: boolean;
+  /** Position recording of this run; saved as the ghost when it is the personal best. */
+  ghost?: GhostTrack;
+}
+
+export interface ClimbResult extends ClimbOutcome {
+  mode: ClimbMode;
+  chapterId: ChapterDefinition['id'];
+  bestHeightPx: number;
+  newRecord: boolean;
+  /** 1-based rank in the player's local top list for this chapter + mode, if any. */
+  localRank?: number | null;
 }
 
 export interface GameStoreState {
@@ -173,28 +164,22 @@ export interface GameStoreState {
   updateParentPolicy: (patch: Partial<ParentPolicyDto>) => void;
   toggleFeatureFlag: (key: keyof GameStoreState['featureFlags'], val: boolean) => void;
 
-  //  Tower Climbing & Boss Arena State
+  //  Tower Climbing State
   adventureProgress: PlayerProgress;
   adventureSelectedChapterId: ChapterDefinition['id'];
   adventureActiveSkinId: string;
   adventureOwnedSkinIds: string[];
   adventureClimbTutorialReplay: boolean;
-  adventureBossPracticeReplay: boolean;
+  adventureClimbMode: ClimbMode;
+  adventureModifiers: ClimbModifierId[];
+  adventureBestHeightByMode: Record<ClimbMode, number>;
+  adventureClimbResult: ClimbResult | null;
   adventureHydrated: boolean;
   adventureLedger: GameRewardLedgerEntryDto[];
   adventureSyncing: boolean;
-  adventurePregeneratedOffers: PregeneratedOfferDto[];
   adventurePendingTutorialFlags: Partial<TutorialFlags> | null;
   adventureSyncNotice: string | null;
   adventurePendingRecoveryCount: number;
-  adventureVictoryInfo: {
-    chapterId: ChapterDefinition['id'];
-    nextChapterId: ChapterDefinition['id'] | null;
-    coins: number;
-    exp: number;
-    leveledUp?: boolean;
-    newLevel?: number;
-  } | null;
 
   //  Actions
   adventureHydrateProgress: () => Promise<void>;
@@ -204,25 +189,16 @@ export interface GameStoreState {
   adventureSelectChapter: (chapterId: ChapterDefinition['id']) => void;
   adventureStartOrContinueRun: (chapterId?: ChapterDefinition['id'], forceNew?: boolean) => Promise<void>;
   adventureStartRun: (chapterId?: ChapterDefinition['id']) => Promise<void>;
-  adventurePurchaseTechnique: (techniqueId: TechniqueId) => Promise<boolean>;
+  adventureSetClimbMode: (mode: ClimbMode) => void;
+  adventureToggleModifier: (id: ClimbModifierId) => void;
+  adventureLoadGhost: (chapterId: ChapterDefinition['id']) => GhostTrack | null;
+  adventureFinishClimb: (outcome: ClimbOutcome) => Promise<void>;
+  adventureDismissClimbResult: () => void;
   adventureCompleteClimbTutorial: () => Promise<void>;
   adventureReplayClimbTutorial: () => void;
   adventureResetTutorials: () => Promise<void>;
   adventureRecordClimbCoins: (newlyVisitedPlatformIds: string[], lastSafePos: { x: number; y: number; height: number; platformId: string }) => void;
   adventureFlushCheckpoint: () => Promise<void>;
-  adventureTriggerClimbSeal: (sealId: string) => Promise<void>;
-  adventureSelectUpgradeOption: (selectedId: string) => Promise<void>;
-  adventureEnterBossGate: () => Promise<void>;
-  adventureEquipLoadout: (techniqueIds: TechniqueId[]) => Promise<void>;
-  adventureEquipUltimate: (ultimateId: string) => Promise<void>;
-  autoBasicEnabled: boolean;
-  setAutoBasicEnabled: (enabled: boolean) => void;
-  adventureStartBossAttempt: (options?: { practice?: boolean }) => Promise<void>;
-  adventureCompleteBossPractice: () => Promise<void>;
-  adventureReplayBossPractice: () => void;
-  adventureTriggerBossLoot: (threshold: number) => Promise<void>;
-  adventureResolveBossDefeat: (telemetry?: BossAttemptTelemetry) => Promise<void>;
-  adventureResolveBossVictory: (telemetry?: BossAttemptTelemetry) => Promise<void>;
   adventureAbandonRunToLobby: () => Promise<void>;
   adventureEquipSkin: (skinId: string) => Promise<void>;
   adventureUnlockSkin: (skinId: string) => Promise<boolean>;
@@ -309,12 +285,8 @@ function buildInitialState(persisted: Record<string, unknown>) {
       : adventureProgress.unlockedChapterIds[adventureProgress.unlockedChapterIds.length - 1] ?? 'ch1_dojo';
 
   let initialScreen: GameScreenId = 'U04_HUB';
-  if (
-    persisted.screen === '_CLIMBING' ||
-    persisted.screen === '_BOSS_GATE' ||
-    persisted.screen === '_BOSS_ARENA'
-  ) {
-    initialScreen = adventureProgress.activeRun ? (persisted.screen as GameScreenId) : 'U04_HUB';
+  if (persisted.screen === '_CLIMBING') {
+    initialScreen = adventureProgress.activeRun ? '_CLIMBING' : 'U04_HUB';
   } else if (persisted.screen === '_COLLECTION') {
     initialScreen = '_COLLECTION';
   }
@@ -334,6 +306,12 @@ function buildInitialState(persisted: Record<string, unknown>) {
     initialScreen,
     adventureProgress,
     adventureSelectedChapterId,
+    adventureClimbMode: (isClimbMode(uiPrefs.climbMode) ? uiPrefs.climbMode : 'ASCENSION') as ClimbMode,
+    adventureModifiers: sanitizeModifiers(uiPrefs.modifiers),
+    adventureBestHeightByMode: {
+      ASCENSION: uiPrefs.bestHeightByMode?.ASCENSION ?? 0,
+      RUSH: uiPrefs.bestHeightByMode?.RUSH ?? 0,
+    } as Record<ClimbMode, number>,
     adventureActiveSkinId: (persisted.adventureActiveSkinId as string) || 'tbot_classic',
     adventureOwnedSkinIds: Array.isArray(persisted.adventureOwnedSkinIds) && persisted.adventureOwnedSkinIds.length > 0
       ? (persisted.adventureOwnedSkinIds as string[])
@@ -367,16 +345,16 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     adventureActiveSkinId: init.adventureProgress.activeSkinId || init.adventureActiveSkinId,
     adventureOwnedSkinIds: init.adventureProgress.ownedSkinIds.length > 0 ? init.adventureProgress.ownedSkinIds : init.adventureOwnedSkinIds,
     adventureClimbTutorialReplay: false,
-    adventureBossPracticeReplay: false,
+    adventureClimbMode: init.adventureClimbMode,
+    adventureModifiers: init.adventureModifiers,
+    adventureBestHeightByMode: init.adventureBestHeightByMode,
+    adventureClimbResult: null,
     adventureHydrated: false,
     adventureLedger: [],
     adventureSyncing: false,
-    adventurePregeneratedOffers: [],
     adventurePendingTutorialFlags: null,
     adventureSyncNotice: null,
     adventurePendingRecoveryCount: 0,
-    adventureVictoryInfo: null,
-
     adventureDailyMissions: null,
     adventureActiveAttempt: null,
     adventureLastMissionResult: null,
@@ -409,14 +387,13 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       set({ adventureSyncing: true });
       try {
         const flushRes = await adventureRemoteRepo.flushPendingRecoveryOps(tenantId, playerId);
-        const { dto, progress } = await adventureRemoteRepo.hydrateProgress();
+        const { progress } = await adventureRemoteRepo.hydrateProgress();
         set((prev) => {
           const nextSelected = progress.unlockedChapterIds.includes(prev.adventureSelectedChapterId)
             ? prev.adventureSelectedChapterId
             : progress.unlockedChapterIds[progress.unlockedChapterIds.length - 1] ?? 'ch1_dojo';
           return {
             adventureProgress: progress,
-            adventurePregeneratedOffers: dto.activeRun?.pregeneratedOffers ?? [],
             adventureSelectedChapterId: nextSelected,
             adventureActiveSkinId: progress.activeSkinId,
             adventureOwnedSkinIds: progress.ownedSkinIds,
@@ -464,24 +441,15 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       const targetChapter = chapterId ?? s.adventureSelectedChapterId;
       const existing = s.adventureProgress.activeRun;
       if (!forceNew && existing && existing.chapterId === targetChapter) {
-        const nextScene =
-          existing.scene === 'BOSS_GATE' || existing.scene === 'ULTIMATE_EQUIP'
-            ? '_BOSS_GATE'
-            : existing.scene === 'BOSS_COMBAT' || existing.scene === 'BOSS_PRACTICE' || existing.scene === 'BOSS_UPGRADE_SELECT'
-              ? '_BOSS_ARENA'
-              : '_CLIMBING';
-        set({ adventureSelectedChapterId: targetChapter, adventureVictoryInfo: null, screen: nextScene, navHistory: [] });
+        set({ adventureSelectedChapterId: targetChapter, adventureClimbResult: null, screen: '_CLIMBING', navHistory: [] });
         return;
       }
-
-      // V8 Flow: Game Home -> Select Chapter -> Technique Loadout (2 techniques + fixed Ultimate) -> Climbing
-      set({
-        adventureSelectedChapterId: targetChapter,
-        adventureVictoryInfo: null,
-        screen: '_LOADOUT',
-        screenParams: {},
-        navHistory: [{ screen: 'U04_HUB', params: {} }],
-      });
+      try {
+        await get().adventureStartRun(targetChapter);
+      } catch (err) {
+        const msg = isApiError(err) ? err.detail : 'Không thể bắt đầu lượt leo tháp. Vui lòng thử lại.';
+        set({ inlineError: msg, adventureSyncNotice: msg });
+      }
     },
 
     adventureStartRun: async (chapterId) => {
@@ -499,8 +467,6 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           const serverRun = mapRunDtoToRunContext(serverRunDto, {
             tenantId: prev.adventureProgress.tenantId,
             playerId: prev.adventureProgress.playerId,
-            equippedUltimateId: prev.adventureProgress.equippedUltimateId,
-            ownedUltimateIds: prev.adventureProgress.ownedUltimateIds,
             tutorialFlags: prev.adventureProgress.tutorialFlags,
           });
           const nextProgress: PlayerProgress = {
@@ -512,11 +478,9 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           adventureRemoteRepo.cache.cacheProgress(nextProgress);
           return {
             adventureProgress: nextProgress,
-            adventurePregeneratedOffers: serverRunDto.pregeneratedOffers ?? [],
             adventureSelectedChapterId: targetChapter,
             adventureClimbTutorialReplay: false,
-            adventureBossPracticeReplay: false,
-            adventureVictoryInfo: null,
+            adventureClimbResult: null,
             adventureSyncing: false,
             screen: '_CLIMBING',
             navHistory: [],
@@ -525,29 +489,6 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       } catch (err) {
         set({ adventureSyncing: false });
         throw err;
-      }
-    },
-
-    adventurePurchaseTechnique: async (techniqueId) => {
-      set({ adventureSyncing: true, inlineError: null });
-      try {
-        const dto = await adventureGameApi.purchaseTechnique(techniqueId);
-        const mapped = mapProgressDtoToPlayerProgress(dto);
-        adventureRemoteRepo.cache.cacheProgress(mapped);
-        set({
-          adventureProgress: mapped,
-          adventureSyncing: false,
-          adventureSyncNotice: null,
-        });
-        return true;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Không thể mua thẻ kỹ thuật.';
-        set({
-          adventureSyncing: false,
-          inlineError: msg,
-          adventureSyncNotice: msg,
-        });
-        return false;
       }
     },
 
@@ -579,7 +520,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
     },
 
     adventureResetTutorials: async () => {
-      const nextTutorialFlags = { climbDone: false, bossPracticeDone: false };
+      const nextTutorialFlags = { climbDone: false };
       set((prev) => {
         const nextRun = prev.adventureProgress.activeRun
           ? { ...prev.adventureProgress.activeRun, tutorialFlags: nextTutorialFlags }
@@ -592,12 +533,10 @@ export const useGameStore = create<GameStoreState>((set, get) => {
         adventureRemoteRepo.cache.cacheProgress(nextProgress);
         return {
           adventureClimbTutorialReplay: false,
-          adventureBossPracticeReplay: false,
           adventureProgress: nextProgress,
           adventurePendingTutorialFlags: {
             ...(prev.adventurePendingTutorialFlags ?? {}),
             climbDone: false,
-            bossPracticeDone: false,
           },
         };
       });
@@ -698,8 +637,6 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           const mappedRun = mapRunDtoToRunContext(res.run, {
             tenantId: prev.adventureProgress.tenantId,
             playerId: prev.adventureProgress.playerId,
-            equippedUltimateId: prev.adventureProgress.equippedUltimateId,
-            ownedUltimateIds: prev.adventureProgress.ownedUltimateIds,
             tutorialFlags: prev.adventureProgress.tutorialFlags,
             existingRun: prev.adventureProgress.activeRun,
           });
@@ -731,480 +668,111 @@ export const useGameStore = create<GameStoreState>((set, get) => {
       }
     },
 
-    adventureTriggerClimbSeal: async (sealId) => {
+    adventureSetClimbMode: (mode) => {
       const s = get();
-      const run = s.adventureProgress.activeRun;
-      if (!run) return;
-      if (run.checkpoint.collectedSealIds.includes(sealId)) return;
-      if (run.pendingOffer && run.pendingOffer.sourceId === sealId && !run.pendingOffer.selectedId) {
-        return;
-      }
-
-      const pregenerated = s.adventurePregeneratedOffers.find(
-        (o) => o.sourceType === 'climb_seal' && o.sourceId === sealId
-      );
-      const offer = pregenerated
-        ? {
-            offerId: `pregen_climb_seal_${sealId}_${run.runId}`,
-            source: 'climb_seal' as const,
-            sourceId: sealId,
-            options: pregenerated.choices,
-            seed: run.seed,
-            selectedId: null,
-          }
-        : generateUpgradeOffer({
-            offerId: `local_climb_seal_${sealId}_${run.runId}`,
-            source: 'climb_seal',
-            sourceId: sealId,
-            seed: run.seed,
-            build: run.climbingBuild,
-            sealIndex: run.checkpoint.collectedSealIds.length,
-          });
-
-      set((prev) => {
-        const curRun = prev.adventureProgress.activeRun;
-        if (!curRun) return {};
-        const nextRun: RunContext = {
-          ...curRun,
-          scene: 'UPGRADE_SELECT',
-          pendingOffer: offer,
-          offerHistory: [...curRun.offerHistory.filter((o) => o.offerId !== offer.offerId), offer],
-          checkpoint: {
-            ...curRun.checkpoint,
-            collectedSealIds: curRun.checkpoint.collectedSealIds.includes(sealId)
-              ? curRun.checkpoint.collectedSealIds
-              : [...curRun.checkpoint.collectedSealIds, sealId],
-          },
-        };
-        const nextProgress: PlayerProgress = {
-          ...prev.adventureProgress,
-          activeRun: nextRun,
-        };
-        adventureRemoteRepo.cache.cacheProgress(nextProgress);
-        return { adventureProgress: nextProgress };
-      });
-    },
-
-    adventureSelectUpgradeOption: async (selectedId) => {
-      const s = get();
-      const run = s.adventureProgress.activeRun;
-      if (!run || !run.pendingOffer) return;
-
-      const isBossLoot = run.pendingOffer.source === 'boss_loot';
-      const targetBuild = isBossLoot ? run.activeBuild : run.climbingBuild;
-      const { build: updatedBuild, offer: resolvedOffer } = applyUpgradeChoice(
-        targetBuild,
-        run.pendingOffer,
-        selectedId
-      );
-
-      set((prev) => {
-        const curRun = prev.adventureProgress.activeRun;
-        if (!curRun) return {};
-        const nextRun: RunContext = {
-          ...curRun,
-          scene: isBossLoot ? 'BOSS_COMBAT' : 'CLIMBING',
-          climbingBuild: isBossLoot ? curRun.climbingBuild : updatedBuild,
-          activeBuild: isBossLoot ? updatedBuild : cloneRunBuild(updatedBuild),
-          pendingOffer: null,
-          offerHistory: [
-            ...curRun.offerHistory.filter((o) => o.offerId !== resolvedOffer.offerId),
-            resolvedOffer,
-          ],
-          updatedAt: new Date().toISOString(),
-        };
-        const nextProgress: PlayerProgress = {
-          ...prev.adventureProgress,
-          activeRun: nextRun,
-          updatedAt: nextRun.updatedAt,
-        };
-        adventureRemoteRepo.cache.cacheProgress(nextProgress);
-        return { adventureProgress: nextProgress };
-      });
-    },
-
-    adventureEnterBossGate: async () => {
-      const s = get();
-      const run = s.adventureProgress.activeRun;
-      if (!run) return;
-
-      let nextRevision = run.revision;
-      if (!run.checkpoint.gateUnlocked) {
-        try {
-          const gatedRun = await adventureRemoteRepo.enterBossGate(run.runId, run.revision);
-          if (typeof gatedRun?.revision === 'number') {
-            nextRevision = gatedRun.revision;
-          }
-        } catch (err) {
-          if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
-            await get().adventureHydrateProgress();
-            return;
-          }
-          // Offline / transient fallback: still open boss gate locally
-        }
-      }
-
-      set((prev) => {
-        const curRun = prev.adventureProgress.activeRun;
-        if (!curRun) return {};
-        const nextRun: RunContext = {
-          ...curRun,
-          scene: 'BOSS_GATE',
-          revision: nextRevision,
-          activeBuild: cloneRunBuild(curRun.climbingBuild),
-          checkpoint: {
-            ...curRun.checkpoint,
-            gateUnlocked: true,
-          },
-          updatedAt: new Date().toISOString(),
-        };
-        const nextProgress: PlayerProgress = {
-          ...prev.adventureProgress,
-          activeRun: nextRun,
-          updatedAt: nextRun.updatedAt,
-        };
-        adventureRemoteRepo.cache.cacheProgress(nextProgress);
-        return {
-          adventureProgress: nextProgress,
-          screen: '_BOSS_GATE',
-        };
-      });
-    },
-
-    adventureEquipLoadout: async (techniqueIds) => {
-      set({ adventureSyncing: true, inlineError: null });
-      try {
-        const updated = await adventureRemoteRepo.equipLoadout(techniqueIds);
-        set({ adventureProgress: updated, adventureSyncing: false });
-      } catch (err) {
-        set({ adventureSyncing: false });
-        if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
-          await get().adventureHydrateProgress();
-        } else {
-          set({ inlineError: isApiError(err) ? err.detail : 'Không thể trang bị bộ kỹ thuật.' });
-        }
-      }
-    },
-
-    autoBasicEnabled: false,
-    setAutoBasicEnabled: (enabled) => set({ autoBasicEnabled: enabled }),
-
-    adventureEquipUltimate: async (ultimateId) => {
-      set({ adventureSyncing: true });
-      try {
-        const updated = await adventureRemoteRepo.equipUltimate(ultimateId);
-        set({ adventureProgress: updated, adventureSyncing: false });
-      } catch (err) {
-        set({ adventureSyncing: false });
-        if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
-          await get().adventureHydrateProgress();
-        } else {
-          set({ inlineError: isApiError(err) ? err.detail : 'Không thể trang bị Tuyệt kỹ.' });
-        }
-      }
-    },
-
-    adventureStartBossAttempt: async (options) => {
-      const s = get();
-      const run = s.adventureProgress.activeRun;
-      if (!run || s.adventureSyncing) return;
-
-      const equippedUltimateId = s.adventureProgress.equippedUltimateId || run.equippedUltimateId;
-      const equippedLoadout = s.adventureProgress.equippedLoadout;
-      let attemptId = generateUuidV4();
-      let nextRevision = run.revision;
-
-      if (!options?.practice) {
-        try {
-          const remoteAttempt = await adventureRemoteRepo.startBossAttempt(
-            run.runId,
-            run.revision,
-            equippedUltimateId,
-            equippedLoadout
-          );
-          if (remoteAttempt?.attemptId) {
-            attemptId = remoteAttempt.attemptId;
-          }
-          if (typeof remoteAttempt?.runRevision === 'number') {
-            nextRevision = remoteAttempt.runRevision;
-          }
-        } catch (err) {
-          if (isApiError(err) && err.code === 'INVALID_STATE_TRANSITION') {
-            try {
-              const gatedRun = await adventureRemoteRepo.enterBossGate(run.runId, nextRevision);
-              nextRevision = gatedRun.revision;
-              const remoteAttempt = await adventureRemoteRepo.startBossAttempt(
-                run.runId,
-                nextRevision,
-                equippedUltimateId,
-                equippedLoadout
-              );
-              if (remoteAttempt?.attemptId) {
-                attemptId = remoteAttempt.attemptId;
-              }
-              if (typeof remoteAttempt?.runRevision === 'number') {
-                nextRevision = remoteAttempt.runRevision;
-              }
-            } catch {
-              // Offline / fallback: keep UUID v4 locally
-            }
-          } else if (isApiError(err) && err.code === 'REVISION_CONFLICT') {
-            await get().adventureHydrateProgress();
-            return;
-          }
-          // Offline / transient fallback: keep UUID v4 locally so finish can still sync
-        }
-      }
-
-      set((prev) => {
-        const curRun = prev.adventureProgress.activeRun;
-        if (!curRun) return {};
-        const nextRun: RunContext = {
-          ...curRun,
-          scene: 'BOSS_COMBAT',
-          bossAttemptId: attemptId,
-          revision: nextRevision,
-          equippedUltimateId,
-          activeBuild: cloneRunBuild(curRun.climbingBuild),
-          bossLootClaimedThresholds: [],
-          offerHistory: curRun.offerHistory.filter((offer) => offer.source !== 'boss_loot'),
-          pendingOffer: null,
-          updatedAt: new Date().toISOString(),
-        };
-        const nextProgress: PlayerProgress = {
-          ...prev.adventureProgress,
-          activeRun: nextRun,
-          updatedAt: nextRun.updatedAt,
-        };
-        adventureRemoteRepo.cache.cacheProgress(nextProgress);
-        return {
-          adventureProgress: nextProgress,
-          adventureBossPracticeReplay: Boolean(options?.practice),
-          adventureVictoryInfo: null,
-          inlineError: null,
-          screen: '_BOSS_ARENA',
-        };
-      });
-    },
-
-    adventureCompleteBossPractice: async () => {
-      set((prev) => {
-        const nextTutorialFlags = { ...prev.adventureProgress.tutorialFlags, bossPracticeDone: true };
-        const nextRun = prev.adventureProgress.activeRun
-          ? { ...prev.adventureProgress.activeRun, tutorialFlags: nextTutorialFlags }
-          : null;
-        const nextProgress: PlayerProgress = {
-          ...prev.adventureProgress,
-          tutorialFlags: nextTutorialFlags,
-          activeRun: nextRun,
-        };
-        adventureRemoteRepo.cache.cacheProgress(nextProgress);
-        return {
-          adventureBossPracticeReplay: false,
-          adventureProgress: nextProgress,
-          adventurePendingTutorialFlags: {
-            ...(prev.adventurePendingTutorialFlags ?? {}),
-            bossPracticeDone: true,
-          },
-        };
-      });
-    },
-
-    adventureReplayBossPractice: () => {
-      set({ adventureBossPracticeReplay: true, screen: '_BOSS_ARENA' });
-    },
-
-    adventureTriggerBossLoot: async (threshold) => {
-      const s = get();
-      const run = s.adventureProgress.activeRun;
-      if (!run) return;
-      if (run.bossLootClaimedThresholds.includes(threshold)) return;
-
-      const sourceId = String(threshold);
-      const pregenerated = s.adventurePregeneratedOffers.find(
-        (o) => o.sourceType === 'boss_loot' && o.sourceId === sourceId
-      );
-      const offer = pregenerated
-        ? {
-            offerId: `pregen_boss_loot_${sourceId}_${run.runId}`,
-            source: 'boss_loot' as const,
-            sourceId,
-            options: pregenerated.choices,
-            seed: run.seed,
-            selectedId: null,
-          }
-        : generateUpgradeOffer({
-            offerId: `local_boss_loot_${sourceId}_${run.runId}`,
-            source: 'boss_loot',
-            sourceId,
-            seed: run.seed,
-            build: run.activeBuild,
-          });
-
-      set((prev) => {
-        const curRun = prev.adventureProgress.activeRun;
-        if (!curRun) return {};
-        const nextRun: RunContext = {
-          ...curRun,
-          scene: 'BOSS_UPGRADE_SELECT',
-          pendingOffer: offer,
-          offerHistory: [...curRun.offerHistory.filter((o) => o.offerId !== offer.offerId), offer],
-          bossLootClaimedThresholds: curRun.bossLootClaimedThresholds.includes(threshold)
-            ? curRun.bossLootClaimedThresholds
-            : [...curRun.bossLootClaimedThresholds, threshold],
-        };
-        const nextProgress: PlayerProgress = {
-          ...prev.adventureProgress,
-          activeRun: nextRun,
-        };
-        adventureRemoteRepo.cache.cacheProgress(nextProgress);
-        return { adventureProgress: nextProgress };
-      });
-    },
-
-    adventureResolveBossDefeat: async (telemetry) => {
-      const s = get();
-      const run = s.adventureProgress.activeRun;
-      if (!run || !run.bossAttemptId || s.adventureSyncing) return;
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
-
-      set({ adventureSyncing: true });
-      try {
-        const res = await adventureRemoteRepo.finishBossAttempt(
-          tenantId,
-          playerId,
-          run.runId,
-          run.bossAttemptId,
-          {
-            expectedRevision: run.revision,
-            outcome: 'defeat',
-            clockSec: telemetry?.clockSec ?? 0,
-            damageDone: telemetry?.damageDone ?? 0,
-            ultimateCasts: telemetry?.ultimateCasts ?? [],
-            bossLootClaimedThresholds: run.bossLootClaimedThresholds,
-            offerSelections: run.offerHistory
-              .filter((o): o is typeof o & { selectedId: string } => Boolean(o.selectedId))
-              .map(
-                (o): OfferSelectionDto => ({
-                  sourceType: o.source,
-                  sourceId: o.sourceId,
-                  optionId: o.selectedId,
-                })
-              ),
-            collectedSealIds: run.checkpoint.collectedSealIds,
-            platformIds: run.checkpoint.claimedPlatformIds,
-            tutorialFlags: s.adventurePendingTutorialFlags ?? undefined,
-            events: [{ eventType: 'FINISH', clientTsMs: Date.now(), payload: { outcome: 'defeat' } }],
-          }
-        );
-        const nextProgress = res.progress
-          ? mapProgressDtoToPlayerProgress(res.progress)
-          : s.adventureProgress;
-        set({
-          adventureProgress: nextProgress,
-          adventurePendingTutorialFlags: null,
-          adventureSyncing: false,
-          wallet: { ...s.wallet, goldG: res.newCoins },
-        });
-      } catch (err) {
-        set({ adventureSyncing: false });
-        if (isApiError(err)) {
-          if (err.code === 'REVISION_CONFLICT') {
-            set({ adventureSyncNotice: 'Tiến trình đã được đồng bộ lại từ máy chủ.' });
-            await get().adventureHydrateProgress();
-          } else if (err.retryable) {
-            set({
-              adventurePendingRecoveryCount: adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
-              adventureSyncNotice: 'Mất kết nối — kết quả trận đấu đã lưu tạm để đồng bộ lại.',
-            });
-          }
-        }
-      }
+      adventureRemoteRepo.cache.saveUiPreferences(tenantId, playerId, { climbMode: mode });
+      set({ adventureClimbMode: mode });
     },
 
-    adventureResolveBossVictory: async (telemetry) => {
+    adventureLoadGhost: (chapterId) => {
       const s = get();
-      const run = s.adventureProgress.activeRun;
-      if (!run || !run.bossAttemptId || s.adventureSyncing) return;
       const { tenantId, playerId } = getTenantAndPlayer(s.profile);
+      return adventureRemoteRepo.cache.loadGhost(tenantId, playerId, chapterId, s.adventureClimbMode);
+    },
 
-      set({ adventureSyncing: true, inlineError: null, adventureVictoryInfo: null });
+    adventureToggleModifier: (id) => {
+      const s = get();
+      const { tenantId, playerId } = getTenantAndPlayer(s.profile);
+      const has = s.adventureModifiers.includes(id);
+      const next = sanitizeModifiers(
+        has ? s.adventureModifiers.filter((m) => m !== id) : [...s.adventureModifiers, id],
+      );
+      adventureRemoteRepo.cache.saveUiPreferences(tenantId, playerId, { modifiers: next });
+      set({ adventureModifiers: next });
+    },
+
+    adventureFinishClimb: async ({ heightPx, timeMs, reachedSummit, ghost }) => {
+      const before = get();
+      if (before.adventureClimbResult) return;
+      const run = before.adventureProgress.activeRun;
+      const mode = before.adventureClimbMode;
+      const chapterId = run?.chapterId ?? before.adventureSelectedChapterId;
+      const { tenantId, playerId } = getTenantAndPlayer(before.profile);
+
+      // Persist the last platform progress/coins before the run is closed.
       try {
-        const res = await adventureRemoteRepo.finishBossAttempt(
-          tenantId,
-          playerId,
-          run.runId,
-          run.bossAttemptId,
-          {
-            expectedRevision: run.revision,
-            outcome: 'victory',
-            clockSec: telemetry?.clockSec ?? 0,
-            damageDone: telemetry?.damageDone ?? 0,
-            ultimateCasts: telemetry?.ultimateCasts ?? [],
-            bossLootClaimedThresholds: run.bossLootClaimedThresholds,
-            offerSelections: run.offerHistory
-              .filter((o): o is typeof o & { selectedId: string } => Boolean(o.selectedId))
-              .map(
-                (o): OfferSelectionDto => ({
-                  sourceType: o.source,
-                  sourceId: o.sourceId,
-                  optionId: o.selectedId,
-                })
-              ),
-            collectedSealIds: run.checkpoint.collectedSealIds,
-            platformIds: run.checkpoint.claimedPlatformIds,
-            tutorialFlags: s.adventurePendingTutorialFlags ?? undefined,
-            events: [{ eventType: 'FINISH', clientTsMs: Date.now(), payload: { outcome: 'victory' } }],
-          }
-        );
-        if (!res.verified || res.outcome !== 'victory') {
-          set({ adventureSyncing: false, inlineError: 'Máy chủ chưa xác nhận chiến thắng.' });
-          return;
+        await get().adventureFlushCheckpoint();
+      } catch {
+        // Non-blocking: results are shown even if the checkpoint sync fails.
+      }
+
+      const prevBest = before.adventureBestHeightByMode[mode] ?? 0;
+      const bestHeightPx = Math.max(prevBest, Math.round(heightPx));
+      const bestHeightByMode = { ...before.adventureBestHeightByMode, [mode]: bestHeightPx };
+      adventureRemoteRepo.cache.saveUiPreferences(tenantId, playerId, { bestHeightByMode });
+
+      // Local personal-best ghost + top list (device-only; no backend involved)
+      const summary = { heightPx: Math.round(heightPx), timeMs: Math.round(timeMs), summit: reachedSummit };
+      const cache = adventureRemoteRepo.cache;
+      const records = cache.loadRunRecords(tenantId, playerId, chapterId, mode);
+      const inserted = insertRecord(records, {
+        ...summary,
+        at: new Date().toISOString(),
+        modifiers: before.adventureModifiers,
+      });
+      cache.saveRunRecords(tenantId, playerId, chapterId, mode, inserted.list);
+      if (ghost) {
+        const bestGhost = cache.loadGhost(tenantId, playerId, chapterId, mode);
+        if (!bestGhost || isBetterRun(summary, { heightPx: bestGhost.heightPx, timeMs: bestGhost.timeMs, summit: bestGhost.summit })) {
+          cache.saveGhost(tenantId, playerId, ghost);
         }
-        const nextProgress = res.progress
-          ? mapProgressDtoToPlayerProgress(res.progress)
-          : s.adventureProgress;
-        const nextChapterId = res.unlockedChapterId ?? null;
-        set((prev) => ({
+      }
+
+      set((prev) => {
+        let completed = prev.adventureProgress.completedChapterIds;
+        let unlocked = prev.adventureProgress.unlockedChapterIds;
+        if (reachedSummit) {
+          const nextChapterId = getNextChapterId(chapterId);
+          if (!completed.includes(chapterId)) completed = [...completed, chapterId];
+          if (nextChapterId && !unlocked.includes(nextChapterId)) unlocked = [...unlocked, nextChapterId];
+        }
+        const nextProgress: PlayerProgress = {
+          ...prev.adventureProgress,
+          completedChapterIds: completed,
+          unlockedChapterIds: unlocked,
+          activeRun: null,
+          updatedAt: new Date().toISOString(),
+        };
+        adventureRemoteRepo.cache.cacheProgress(nextProgress);
+        return {
           adventureProgress: nextProgress,
-          adventurePendingTutorialFlags: null,
-          adventureSelectedChapterId: nextChapterId ?? run.chapterId,
-          adventureSyncing: false,
-          adventureVictoryInfo: {
-            chapterId: run.chapterId,
-            nextChapterId,
-            coins: res.rewardCoins,
-            exp: res.rewardExp,
-            leveledUp: res.leveledUp,
-            newLevel: res.newLevel,
+          adventureBestHeightByMode: bestHeightByMode,
+          adventureClimbResult: {
+            mode,
+            chapterId,
+            heightPx: Math.round(heightPx),
+            timeMs: Math.round(timeMs),
+            reachedSummit,
+            bestHeightPx,
+            newRecord: Math.round(heightPx) > prevBest,
+            localRank: inserted.rank,
           },
-          wallet: { ...prev.wallet, goldG: res.newCoins },
-          profile: {
-            ...prev.profile,
-            accountXp: res.newExp,
-            accountLevel: res.newLevel,
-          },
-        }));
-      } catch (err) {
-        set({ adventureSyncing: false });
-        if (isApiError(err)) {
-          if (err.code === 'REVISION_CONFLICT') {
-            set({ adventureSyncNotice: 'Tiến trình đã được đồng bộ lại từ máy chủ.' });
-            await get().adventureHydrateProgress();
-          } else if (err.code === 'VERIFICATION_REJECTED') {
-            set({ inlineError: 'Máy chủ chưa xác nhận kết quả trận đấu.' });
-            await get().adventureHydrateProgress();
-          } else if (err.retryable) {
-            set({
-              adventurePendingRecoveryCount: adventureRemoteRepo.cache.listRecoveryOps(tenantId, playerId).length,
-              adventureSyncNotice: 'Mất kết nối — kết quả chiến thắng đã được lưu tạm để xác thực lại khi có mạng.',
-            });
-          } else {
-            set({ inlineError: err.detail });
-          }
+        };
+      });
+
+      if (run) {
+        try {
+          // A summit is recorded server-side (reward + unlock); a death just closes the run.
+          if (reachedSummit) await adventureRemoteRepo.completeRun(run.runId);
+          else await adventureRemoteRepo.abandonRun(run.runId);
+        } catch {
+          // Non-blocking: local progress is already saved and the server run expires on its own.
         }
       }
     },
+
+    adventureDismissClimbResult: () => set({ adventureClimbResult: null }),
 
     adventureAbandonRunToLobby: async () => {
       const run = get().adventureProgress.activeRun;
@@ -1219,7 +787,7 @@ export const useGameStore = create<GameStoreState>((set, get) => {
           // Non-blocking: return to lobby even if offline
         }
       }
-      set({ screen: 'U04_HUB', navHistory: [], adventureVictoryInfo: null });
+      set({ screen: 'U04_HUB', navHistory: [], adventureClimbResult: null });
     },
 
     adventureEquipSkin: async (skinId) => {

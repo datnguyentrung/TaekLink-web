@@ -1,25 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPTER_CATALOG, CHAPTER_LIST, getNextChapterId } from '../catalog/chapters.ts';
-import {
-  applyUpgradeChoice,
-  createInitialRunBuild,
-  createSeededRng,
-  ENHANCEMENT_CATALOG,
-  generateUpgradeOffer,
-  TECHNIQUE_CATALOG,
-} from '../catalog/skills.ts';
-import {
-  createDefaultPhysicalSnapshot,
-  mapPhysicalSnapshotToCombatStats,
-} from '../catalog/student-stat-adapter.ts';
-import {
-  computeUltimateDamage,
-  DEFAULT_ULTIMATE_ID,
-  ULTIMATE_CATALOG,
-  ULTIMATE_LIST,
-} from '../catalog/ultimates.ts';
+import { CLIMB_MODE_LIST, CLIMB_MODES } from '../catalog/climb-modes.ts';
 import {
   ProgressRepository,
+  mapBackendSceneToScene,
   type StorageLike,
 } from '../persistence/progress-repository.ts';
 
@@ -36,157 +20,20 @@ function createMemoryStorage(): StorageLike {
   };
 }
 
-describe(' Catalog: skills & deterministic upgrade offers', () => {
-  it('defines exact Hybrid Combat V2 technique parameters (9 techniques, 18 modifiers)', () => {
-    expect(Object.keys(TECHNIQUE_CATALOG)).toHaveLength(9);
-    expect(Object.keys(ENHANCEMENT_CATALOG)).toHaveLength(18);
-    expect(TECHNIQUE_CATALOG.tolo).toMatchObject({
-      activationMin: 0,
-      activationMax: 175,
-      range: 175,
-      damage: 25,
-      rate: 0.75,
-      effectKind: 'bolt',
-    });
-    expect(TECHNIQUE_CATALOG.combo).toMatchObject({
-      range: 310,
-      damage: 14,
-      effectKind: 'lightning',
-    });
-    expect(TECHNIQUE_CATALOG.spin).toMatchObject({
-      range: 390,
-      damage: 15,
-      effectKind: 'return',
-    });
-    expect(TECHNIQUE_CATALOG.side).toMatchObject({
-      range: 390,
-      damage: 20,
-      effectKind: 'bolt_break',
-    });
-    expect(TECHNIQUE_CATALOG.slide).toMatchObject({
-      range: 390,
-      damage: 15,
-      effectKind: 'bolt',
-    });
-  });
-
-  it('produces identical deterministic offers for the same seed and build', () => {
-    const rngA = createSeededRng(12345);
-    const rngB = createSeededRng(12345);
-    expect([rngA(), rngA(), rngA()]).toEqual([rngB(), rngB(), rngB()]);
-
-    const build = createInitialRunBuild(100);
-    const offer1 = generateUpgradeOffer({
-      offerId: 'offer_1',
-      source: 'climb_seal',
-      sourceId: 'ch1_seal_1',
-      seed: 98765,
-      build,
-      sealIndex: 0,
-    });
-    const offer2 = generateUpgradeOffer({
-      offerId: 'offer_1',
-      source: 'climb_seal',
-      sourceId: 'ch1_seal_1',
-      seed: 98765,
-      build,
-      sealIndex: 0,
-    });
-
-    expect(offer1).toEqual(offer2);
-    expect(offer1.options).toHaveLength(3);
-    expect(new Set(offer1.options.map((o) => o.id)).size).toBe(3);
-    expect(offer1.options.every((o) => o.category === 'technique')).toBe(true);
-  });
-
-  it('enforces enhancement caps, compatible-only offers, and idempotent apply', () => {
-    let build = createInitialRunBuild(100);
-    expect(ENHANCEMENT_CATALOG.cuong_luc.maxStacks).toBe(3);
-    expect(ENHANCEMENT_CATALOG.tuc_phat.maxStacks).toBe(2);
-
-    const tamXaSpec = ENHANCEMENT_CATALOG.tam_xa;
-    const rangeOffer1 = {
-      offerId: 'r1',
-      source: 'boss_loot' as const,
-      sourceId: 's1',
-      seed: 1,
-      options: [
-        {
-          id: 'tam_xa',
-          category: 'enhancement' as const,
-          name: tamXaSpec.name,
-          description: '',
-          currentStacks: 0,
-          maxStacks: tamXaSpec.maxStacks,
-        },
-      ],
-      selectedId: null,
-    };
-    build = applyUpgradeChoice(build, rangeOffer1, 'tam_xa').build;
-    expect(build.enhancements.tam_xa).toBe(1);
-
-    // Re-applying the same offerId must be idempotent
-    const duplicateApply = applyUpgradeChoice(build, rangeOffer1, 'tam_xa').build;
-    expect(duplicateApply.enhancements.tam_xa).toBe(1);
-
-    for (let stack = 2; stack <= tamXaSpec.maxStacks; stack += 1) {
-      build = applyUpgradeChoice(build, { ...rangeOffer1, offerId: `r${stack}` }, 'tam_xa').build;
-    }
-    expect(build.enhancements.tam_xa).toBe(tamXaSpec.maxStacks);
-
-    // Once tam_xa is at cap, it should not appear in future offers
-    for (let s = 1; s <= 20; s += 1) {
-      const nextOffer = generateUpgradeOffer({
-        offerId: `check_${s}`,
-        source: 'boss_loot',
-        sourceId: 's',
-        seed: s,
-        build,
-      });
-      expect(nextOffer.options.some((o) => o.id === 'tam_xa')).toBe(false);
-    }
-  });
-});
-
-describe(' Catalog: ultimates', () => {
-  it('provides cuon360 by default and 2 locked unlockable ultimates', () => {
-    expect(DEFAULT_ULTIMATE_ID).toBe('cuon360');
-    expect(ULTIMATE_CATALOG.cuon360).toMatchObject({
-      ownedByDefault: true,
-      gapMin: 22,
-      gapMax: 100,
-      kiCost: 100,
-      requiresLos: false,
-      videoUrl: '/game/adventure/cuon360.mp4',
-    });
-    expect(computeUltimateDamage('cuon360', 1)).toBe(163);
-    expect(computeUltimateDamage('cuon360', 1.2)).toBe(195);
-
-    const locked = ULTIMATE_LIST.filter((u) => !u.ownedByDefault);
-    expect(locked).toHaveLength(2);
-  });
-});
-
 describe(' Catalog: chapters', () => {
-  it('defines 3 chapters with expected platform/seal counts and boss configs', () => {
-    expect(CHAPTER_LIST).toHaveLength(3);
-    expect(CHAPTER_CATALOG.ch1_dojo.platforms).toHaveLength(10);
-    expect(CHAPTER_CATALOG.ch1_dojo.seals).toHaveLength(3);
-    expect(CHAPTER_CATALOG.ch1_dojo.boss.id).toBe('vo_su_ho_phap');
-    expect(CHAPTER_CATALOG.ch1_dojo.boss.maxHp).toBe(540);
-
-    expect(CHAPTER_CATALOG.ch2_bamboo.platforms).toHaveLength(12);
-    expect(CHAPTER_CATALOG.ch2_bamboo.seals).toHaveLength(3);
-    expect(CHAPTER_CATALOG.ch2_bamboo.boss.id).toBe('ho_ve_truc_lam');
-    expect(CHAPTER_CATALOG.ch2_bamboo.boss.maxHp).toBe(640);
-
-    expect(CHAPTER_CATALOG.ch3_cliff.platforms).toHaveLength(14);
-    expect(CHAPTER_CATALOG.ch3_cliff.seals).toHaveLength(4);
-    expect(CHAPTER_CATALOG.ch3_cliff.boss.id).toBe('thach_vuong');
-    expect(CHAPTER_CATALOG.ch3_cliff.boss.maxHp).toBe(720);
+  it('defines 6 progressive chapters with expected platform counts and no boss/seal data', () => {
+    expect(CHAPTER_LIST).toHaveLength(6);
+    expect(CHAPTER_CATALOG.ch1_dojo.platforms).toHaveLength(11);
+    expect(CHAPTER_CATALOG.ch2_bamboo.platforms).toHaveLength(14);
+    expect(CHAPTER_CATALOG.ch3_cliff.platforms).toHaveLength(16);
+    expect(CHAPTER_CATALOG.ch4_glacier.platforms).toHaveLength(23);
+    expect(CHAPTER_CATALOG.ch5_tempest.platforms).toHaveLength(28);
+    expect(CHAPTER_CATALOG.ch6_dragon_peak.platforms).toHaveLength(35);
 
     for (const ch of CHAPTER_LIST) {
       expect(ch.worldWidth).toBe(360);
+      expect('boss' in ch).toBe(false);
+      expect('seals' in ch).toBe(false);
       for (let i = 1; i < ch.platforms.length; i += 1) {
         const verticalGap = ch.platforms[i - 1].y - ch.platforms[i].y;
         expect(verticalGap).toBeGreaterThan(0);
@@ -196,64 +43,43 @@ describe(' Catalog: chapters', () => {
 
     expect(getNextChapterId('ch1_dojo')).toBe('ch2_bamboo');
     expect(getNextChapterId('ch2_bamboo')).toBe('ch3_cliff');
-    expect(getNextChapterId('ch3_cliff')).toBeNull();
+    expect(getNextChapterId('ch3_cliff')).toBe('ch4_glacier');
+    expect(getNextChapterId('ch4_glacier')).toBe('ch5_tempest');
+    expect(getNextChapterId('ch5_tempest')).toBe('ch6_dragon_peak');
+    expect(getNextChapterId('ch6_dragon_peak')).toBeNull();
   });
 });
 
-describe(' StudentStatAdapter', () => {
-  it('maps baseline physical snapshot to neutral combat stats and bounds extremes', () => {
-    const baseline = mapPhysicalSnapshotToCombatStats(createDefaultPhysicalSnapshot('s1'));
-    expect(baseline.damageMult).toBe(1);
-    expect(baseline.maxHp).toBe(100);
-    expect(baseline.speedMult).toBe(1);
-    expect(baseline.cadenceMult).toBe(1);
-    expect(baseline.climbRecoverMult).toBeGreaterThanOrEqual(0.85);
-    expect(baseline.climbRecoverMult).toBeLessThanOrEqual(1);
+describe(' Catalog: climb modes', () => {
+  it('defines Ascension (progress-driven) and Rush (time-driven) modes', () => {
+    expect(CLIMB_MODE_LIST.map((m) => m.id)).toEqual(['ASCENSION', 'RUSH']);
+    expect(CLIMB_MODES.ASCENSION.timeRisePxPerSec).toBe(0);
+    expect(CLIMB_MODES.ASCENSION.progressGapPx).toBeNull();
+    expect(CLIMB_MODES.RUSH.timeRisePxPerSec).toBeGreaterThan(0);
+    const heights = CLIMB_MODES.RUSH.speedCurve.map((p) => p.heightPx);
+    expect([...heights].sort((a, b) => a - b)).toEqual(heights);
+  });
+});
 
-    const low = mapPhysicalSnapshotToCombatStats({
-      studentId: 's2',
-      version: 2,
-      source: 'assessment',
-      updatedAt: '2026-12-15T00:00:00Z',
-      strength: -50,
-      endurance: 0,
-      speed: 0,
-      agility: 0,
-    });
-    expect(low.damageMult).toBe(0.9);
-    expect(low.maxHp).toBe(95);
-    expect(low.speedMult).toBe(0.95);
-    expect(low.cadenceMult).toBe(1.05);
-    expect(low.climbRecoverMult).toBe(1);
-
-    const high = mapPhysicalSnapshotToCombatStats({
-      studentId: 's3',
-      version: 3,
-      source: 'assessment',
-      updatedAt: '2026-12-15T00:00:00Z',
-      strength: 200,
-      endurance: 100,
-      speed: 100,
-      agility: 100,
-    });
-    expect(high.damageMult).toBe(1.3);
-    expect(high.maxHp).toBe(125);
-    expect(high.speedMult).toBe(1.15);
-    expect(high.cadenceMult).toBe(0.92);
-    expect(high.climbRecoverMult).toBe(0.85);
+describe(' Backend scene mapping', () => {
+  it('collapses legacy boss/upgrade scenes into the climb flow', () => {
+    expect(mapBackendSceneToScene('BOSS_ARENA')).toBe('CLIMBING');
+    expect(mapBackendSceneToScene('BOSS_GATE')).toBe('CLIMBING');
+    expect(mapBackendSceneToScene('UPGRADE_SELECT')).toBe('CLIMBING');
+    expect(mapBackendSceneToScene('VICTORY')).toBe('CLIMBING');
+    expect(mapBackendSceneToScene('CLIMB_TUTORIAL')).toBe('CLIMB_TUTORIAL');
+    expect(mapBackendSceneToScene('LOBBY')).toBe('LOBBY');
   });
 });
 
 describe(' ProgressRepository', () => {
   it('isolates data by tenantId + playerId and detects revision conflicts', () => {
     const repo = new ProgressRepository(createMemoryStorage());
-    const stats = mapPhysicalSnapshotToCombatStats(null);
 
     const runA = repo.createNewRun({
       tenantId: 'tenant_1',
       playerId: 'student_a',
       chapterId: 'ch1_dojo',
-      statSnapshot: stats,
       seed: 101,
     });
 
@@ -276,7 +102,7 @@ describe(' ProgressRepository', () => {
     expect(staleResult).toEqual({ ok: false, reason: 'REVISION_CONFLICT' });
   });
 
-  it('claims rewards idempotently and resets attempt-only buffs on boss defeat', () => {
+  it('claims rewards idempotently and unlocks the next chapter on completion', () => {
     const repo = new ProgressRepository(createMemoryStorage());
     const first = repo.claimReward({
       tenantId: 't1',
@@ -300,55 +126,6 @@ describe(' ProgressRepository', () => {
     expect(duplicate.claimed).toBe(false);
     expect(duplicate.progress.coins).toBe(5);
 
-    // Create run, add climbing upgrade, enter gate, add attempt-only boss loot, then defeat
-    let run = repo.createNewRun({
-      tenantId: 't1',
-      playerId: 'p1',
-      chapterId: 'ch1_dojo',
-      statSnapshot: mapPhysicalSnapshotToCombatStats(null),
-      seed: 55,
-    });
-    const climbOffer = generateUpgradeOffer({
-      offerId: 'climb_1',
-      source: 'climb_seal',
-      sourceId: 'ch1_seal_1',
-      seed: 55,
-      build: run.activeBuild,
-      sealIndex: 0,
-    });
-    const climbApplied = applyUpgradeChoice(run.activeBuild, climbOffer, climbOffer.options[0].id);
-    run = { ...run, activeBuild: climbApplied.build };
-    run = repo.enterBossGate(run);
-    run = repo.startBossAttempt(run, 'att_1');
-
-    // Simulate attempt-only power buff picked up during boss fight
-    const bossOffer = {
-      offerId: 'boss_loot_72',
-      source: 'boss_loot' as const,
-      sourceId: '0.72',
-      seed: 99,
-      options: [
-        {
-          id: 'cuong_luc',
-          category: 'enhancement' as const,
-          name: 'Cường Lực',
-          description: '',
-          currentStacks: 0,
-          maxStacks: 3,
-        },
-      ],
-      selectedId: null,
-    };
-    const bossApplied = applyUpgradeChoice(run.activeBuild, bossOffer, 'cuong_luc');
-    run = { ...run, activeBuild: bossApplied.build };
-    expect(run.activeBuild.powerMult).toBe(1.25);
-
-    const afterDefeat = repo.resetOnBossDefeat(run);
-    expect(afterDefeat.scene).toBe('BOSS_DEFEAT');
-    expect(afterDefeat.activeBuild.powerMult).toBe(1);
-    expect(afterDefeat.activeBuild.techniques).toEqual(climbApplied.build.techniques);
-
-    // Victory unlocks ch2_bamboo idempotently
     const victory = repo.completeChapterVictory({
       tenantId: 't1',
       playerId: 'p1',

@@ -9,12 +9,12 @@ const STAT_AXIS_META: Record<
   StatAxis,
   { label: string; short: string; combatImpact: string }
 > = {
-  STR: { label: 'Sức mạnh', short: 'STR', combatImpact: 'Tăng sát thương kỹ năng leo tháp & đánh Boss' },
-  END: { label: 'Sức bền', short: 'END', combatImpact: 'Tăng máu tối đa (Max HP) trong trận Boss' },
-  SPD: { label: 'Tốc độ', short: 'SPD', combatImpact: 'Tăng tốc độ di chuyển trong đấu trường' },
-  REF: { label: 'Phản xạ', short: 'REF', combatImpact: 'Giảm thời gian hồi chiêu kỹ năng' },
-  ACC: { label: 'Chính xác', short: 'ACC', combatImpact: 'Tăng tỷ lệ chí mạng / độ chuẩn đòn' },
-  INT: { label: 'Trí tuệ', short: 'INT', combatImpact: 'Tăng tốc độ hồi năng lượng & hỗ trợ hồi chiêu' },
+  STR: { label: 'Sức mạnh', short: 'STR', combatImpact: 'Ghi nhận thể chất thật — dùng cho danh hiệu và thành tích' },
+  END: { label: 'Sức bền', short: 'END', combatImpact: 'Ghi nhận sức bền thật — dùng cho danh hiệu và thành tích' },
+  SPD: { label: 'Tốc độ', short: 'SPD', combatImpact: 'Ghi nhận tốc độ thật — dùng cho danh hiệu và thành tích' },
+  REF: { label: 'Phản xạ', short: 'REF', combatImpact: 'Ghi nhận phản xạ thật — dùng cho danh hiệu và thành tích' },
+  ACC: { label: 'Chính xác', short: 'ACC', combatImpact: 'Ghi nhận độ chính xác thật — dùng cho danh hiệu và thành tích' },
+  INT: { label: 'Trí tuệ', short: 'INT', combatImpact: 'Ghi nhận kiến thức võ đạo — dùng cho danh hiệu và thành tích' },
 };
 
 const STAT_AXES: StatAxis[] = ['STR', 'END', 'SPD', 'REF', 'ACC', 'INT'];

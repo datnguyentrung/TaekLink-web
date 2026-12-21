@@ -5,18 +5,16 @@ import { useGameStore } from '../../state/useGameStore';
 import { getChapterDefinition } from '../catalog/chapters';
 import { ClimbingEngine, type ClimbingHudSnapshot } from '../climbing/ClimbingEngine';
 import { chapterToClimbLevel } from '../climbing/physics';
+import { applyLevelModifiers } from '../climbing/modifiers';
+import { modifierEffects } from '../catalog/climb-modifiers';
 import {
   ClimbTutorialOverlay,
   type ClimbTutorialStep,
 } from '../components/ClimbTutorialOverlay';
 import { PauseOverlay } from '../components/PauseOverlay';
 import { JumpControl } from '../components/JumpControl';
-import { UpgradeModal } from '../components/UpgradeModal';
-
-interface TrackedPointer {
-  startY: number;
-  mode: 'left' | 'right' | 'jump';
-}
+import { ClimbResultOverlay } from '../components/ClimbResultOverlay';
+import { getClimbModeSpec, pxToMeters } from '../catalog/climb-modes';
 
 export function ClimbingScreen() {
   const {
@@ -25,9 +23,12 @@ export function ClimbingScreen() {
     adventureClimbTutorialReplay,
     adventureCompleteClimbTutorial,
     adventureRecordClimbCoins,
-    adventureTriggerClimbSeal,
-    adventureSelectUpgradeOption,
-    adventureEnterBossGate,
+    adventureClimbMode,
+    adventureBestHeightByMode,
+    adventureClimbResult,
+    adventureFinishClimb,
+    adventureStartOrContinueRun,
+    adventureSyncing,
     adventureAbandonRunToLobby,
     adventureReplayClimbTutorial,
   } = useGameStore();
@@ -35,15 +36,21 @@ export function ClimbingScreen() {
   const activeRun = adventureProgress.activeRun;
   const chapterId = activeRun?.chapterId ?? adventureSelectedChapterId;
   const chapter = useMemo(() => getChapterDefinition(chapterId), [chapterId]);
-  const level = useMemo(() => chapterToClimbLevel(chapter), [chapter]);
+  const adventureModifiers = useGameStore((s) => s.adventureModifiers);
+  const level = useMemo(
+    () => applyLevelModifiers(chapterToClimbLevel(chapter), adventureModifiers),
+    [chapter, adventureModifiers],
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<ClimbingEngine | null>(null);
-  const canvasPointersRef = useRef<Map<number, TrackedPointer>>(new Map());
+  const steerDirRef = useRef<-1 | 0 | 1>(0);
   const jumpBtnHeldRef = useRef(false);
 
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<ClimbingHudSnapshot | null>(null);
+  const [regionBanner, setRegionBanner] = useState<string | null>(null);
+  const lastRegionRef = useRef(0);
 
   const [steerActive, setSteerActive] = useState(false);
   const [muted, setMuted] = useState(() => gameAudio.getSettings().muted);
@@ -53,20 +60,17 @@ export function ClimbingScreen() {
   );
   const [tutStep, setTutStep] = useState<ClimbTutorialStep>('MOVE');
 
-  const pendingOffer = activeRun?.pendingOffer ?? null;
-  const shouldPauseEngine = paused || Boolean(pendingOffer);
+  const modeSpec = getClimbModeSpec(adventureClimbMode);
+  const finished = Boolean(adventureClimbResult);
+  const runId = activeRun?.runId ?? null;
+  const shouldPauseEngine = paused || finished;
 
   const syncPointerControls = useCallback(() => {
     const engine = engineRef.current;
-    let left = false;
-    let right = false;
-    let jump = jumpBtnHeldRef.current;
-
-    for (const entry of canvasPointersRef.current.values()) {
-      if (entry.mode === 'left') left = true;
-      else if (entry.mode === 'right') right = true;
-      else if (entry.mode === 'jump') jump = true;
-    }
+    const dir = steerDirRef.current;
+    const left = dir === -1;
+    const right = dir === 1;
+    const jump = jumpBtnHeldRef.current;
 
     engine?.setControlInput('left', left);
     engine?.setControlInput('right', right);
@@ -80,10 +84,13 @@ export function ClimbingScreen() {
     const engine = engineRef.current;
     if (!engine) return;
     if (shouldPauseEngine) {
-      canvasPointersRef.current.clear();
+      steerDirRef.current = 0;
       jumpBtnHeldRef.current = false;
 
       setSteerActive(false);
+      engine.setControlInput('left', false);
+      engine.setControlInput('right', false);
+      engine.setControlInput('jump', false);
       engine.setTiltInput(0);
       engine.pause();
     } else {
@@ -107,14 +114,21 @@ export function ClimbingScreen() {
     const engine = new ClimbingEngine({
       canvas,
       level,
-      climbRecoverMult: run?.statSnapshot.climbRecoverMult ?? 1,
+      mode: useGameStore.getState().adventureClimbMode,
+      ghost: useGameStore.getState().adventureLoadGhost(chapterId),
+      riseSpeedMult: modifierEffects(useGameStore.getState().adventureModifiers).riseSpeedMult,
+      coinMult: modifierEffects(useGameStore.getState().adventureModifiers).coinMult,
       visitedPlatformIds: run?.checkpoint.claimedPlatformIds ?? [],
-      collectedSealIds: run?.checkpoint.collectedSealIds ?? [],
       restorePos: run ? { x: run.checkpoint.playerX, y: run.checkpoint.playerY } : null,
       tbotSpriteUrl: '/game/adventure/tbot.webp',
       callbacks: {
         onHudSnapshot: (snap) => {
           setHud(snap);
+          if (snap.regionIndex > lastRegionRef.current) {
+            lastRegionRef.current = snap.regionIndex;
+            setRegionBanner(snap.regionName);
+            window.setTimeout(() => setRegionBanner(null), 2200);
+          }
         },
         onCoinsEarned: (_amount, newlyVisitedPlatformIds) => {
           const snap = engine.getSnapshot();
@@ -130,13 +144,23 @@ export function ClimbingScreen() {
             height: snap.bestHeightPx,
           });
         },
-        onSealCollected: (sealId) => {
-          adventureTriggerClimbSeal(sealId);
+        onSummitReached: () => {
+          const snap = engine.getSnapshot();
+          engine.pause();
+          void adventureFinishClimb({
+            heightPx: snap.bestHeightPx,
+            timeMs: snap.elapsedMs,
+            reachedSummit: true,
+            ghost: engine.getGhostRecording(chapterId, true),
+          });
         },
-        onBossGatePrompt: (atGate) => {
-          if (atGate && !useGameStore.getState().adventureProgress.activeRun?.pendingOffer) {
-            adventureEnterBossGate();
-          }
+        onDeath: (snap) => {
+          void adventureFinishClimb({
+            heightPx: snap.bestHeightPx,
+            timeMs: snap.elapsedMs,
+            reachedSummit: false,
+            ghost: engine.getGhostRecording(chapterId, false),
+          });
         },
         onAutoPause: () => {
           setPaused(true);
@@ -148,12 +172,12 @@ export function ClimbingScreen() {
     setHud(engine.getSnapshot());
 
     return () => {
-      canvasPointersRef.current.clear();
+      steerDirRef.current = 0;
       jumpBtnHeldRef.current = false;
       engine.destroy();
       engineRef.current = null;
     };
-  }, [level, adventureRecordClimbCoins, adventureTriggerClimbSeal]);
+  }, [level, runId, adventureRecordClimbCoins, adventureFinishClimb]);
 
   // DeviceOrientation tilt steering (guarded for desktop / unsupported browsers)
   useEffect(() => {
@@ -194,47 +218,13 @@ export function ClimbingScreen() {
     setMuted(nextMuted);
   };
 
-  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (shouldPauseEngine) return;
-    if (e.target !== canvasRef.current && e.target !== e.currentTarget) return;
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = e.clientX - rect.left;
-    const mode: 'left' | 'right' = relX < rect.width / 2 ? 'left' : 'right';
-
-    canvasPointersRef.current.set(e.pointerId, { startY: e.clientY, mode });
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic pointer capture errors
-    }
-    syncPointerControls();
-  };
-
-  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const entry = canvasPointersRef.current.get(e.pointerId);
-    if (!entry || entry.mode === 'jump') return;
-    if (e.clientY - entry.startY > 18) {
-      entry.mode = 'jump';
-      syncPointerControls();
-    }
-  };
-
-  const handleCanvasPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!canvasPointersRef.current.has(e.pointerId)) return;
-    canvasPointersRef.current.delete(e.pointerId);
-    try {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
-    } catch {
-      // Ignore
-    }
-    syncPointerControls();
-  };
-
   const handleJumpHoldChange = useCallback((held: boolean) => {
     jumpBtnHeldRef.current = held;
+    syncPointerControls();
+  }, [syncPointerControls]);
+
+  const handleSteerChange = useCallback((dir: -1 | 0 | 1) => {
+    steerDirRef.current = dir;
     syncPointerControls();
   }, [syncPointerControls]);
 
@@ -248,22 +238,34 @@ export function ClimbingScreen() {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-slate-950" data-testid="climbing-screen">
-      {/* Compact Top Climbing HUD */}
-      <div className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/90 px-3 py-1.5">
+      {/* Compact top HUD strip */}
+      <div className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/95 px-3 py-1.5" data-testid="climb-hud-bar">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 text-xs font-extrabold text-amber-200">
-              Chương {chapter.order} · {chapter.name}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-extrabold text-white sm:text-base" data-testid="climb-height">
+              ↑ {pxToMeters(hud?.heightPx ?? 0)} m
             </span>
             <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-              {progressPct}%
+              Kỷ lục {pxToMeters(Math.max(adventureBestHeightByMode[adventureClimbMode] ?? 0, hud?.bestHeightPx ?? 0))} m
             </span>
+            <span
+              className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200"
+              data-testid="climb-mode-chip"
+            >
+              {modeSpec.name}
+            </span>
+            {hud?.nearSpikes && !finished && !paused && (
+              <span
+                role="status"
+                data-testid="climb-spike-warning"
+                className="shrink-0 animate-pulse rounded bg-rose-600/90 px-1.5 py-0.5 text-[10px] font-extrabold text-white"
+              >
+                ⚠ Gai gần!
+              </span>
+            )}
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className="h-full bg-amber-400 transition-all"
-              style={{ width: `${progressPct}%` }}
-            />
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="h-full bg-amber-400 transition-all" style={{ width: `${progressPct}%` }} />
           </div>
         </div>
 
@@ -284,7 +286,7 @@ export function ClimbingScreen() {
             aria-label="Tạm dừng"
             data-testid="climb-pause-btn"
             onClick={() => setPaused(true)}
-            className="flex min-h-[40px] min-w-[52px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-extrabold text-slate-100"
+            className="flex min-h-[40px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-2.5 text-xs font-extrabold text-slate-100"
           >
             Ⅱ
           </button>
@@ -294,11 +296,7 @@ export function ClimbingScreen() {
       {/* Full-bleed Canvas 2D Climbing World */}
       <div
         className="relative min-h-0 w-full flex-1 overflow-hidden touch-none select-none"
-        onPointerDown={handleCanvasPointerDown}
-        onPointerMove={handleCanvasPointerMove}
-        onPointerUp={handleCanvasPointerEnd}
-        onPointerCancel={handleCanvasPointerEnd}
-        onLostPointerCapture={handleCanvasPointerEnd}
+        data-testid="climb-viewport"
         onContextMenu={(e) => e.preventDefault()}
       >
         <canvas
@@ -307,37 +305,28 @@ export function ClimbingScreen() {
           aria-label="Khu vực leo tháp TaekLink"
         />
 
-        {/* Minimalist Floating Jump Icon Button */}
-        {!pendingOffer && !paused && (
+        {/* Single-thumb center Jump + Swipe-to-Aim/Move Control */}
+        {!finished && !paused && (
           <JumpControl
             highlighted={showTutorial && tutStep === 'JUMP'}
             onHoldChange={handleJumpHoldChange}
+            onSteerChange={handleSteerChange}
             onCancel={handleCancelJump}
           />
         )}
 
-        {/* Boss Gate Prompt Banner */}
-        {hud?.atBossGate && !pendingOffer && !paused && (
-          <div className="absolute inset-x-3 bottom-20 z-20 rounded-2xl border border-amber-400 bg-slate-950/95 p-3 text-center shadow-2xl">
-            <div className="text-xs font-extrabold text-amber-300">
-              ĐÃ TỚI ĐỈNH THÁP!
-            </div>
-            <p className="mt-0.5 text-[11px] text-slate-200">
-              Cổng Boss {chapter.boss.name} đang mở trước mặt.
-            </p>
-            <button
-              type="button"
-              data-testid="enter-boss-gate-btn"
-              onClick={adventureEnterBossGate}
-              className="rpg-btn-primary mt-2 min-h-[44px] w-full text-sm font-extrabold"
-            >
-              Vào Cổng Boss
-            </button>
+        {regionBanner && !finished && !paused && (
+          <div
+            role="status"
+            data-testid="climb-region-banner"
+            className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-amber-300/60 bg-slate-950/85 px-4 py-1 text-xs font-extrabold tracking-wide text-amber-200"
+          >
+            Khu vực: {regionBanner}
           </div>
         )}
 
         {/* Interactive Spotlight Climb Tutorial */}
-        {showTutorial && !paused && !pendingOffer && (
+        {showTutorial && !paused && !finished && (
           <ClimbTutorialOverlay
             step={tutStep}
             onComplete={adventureCompleteClimbTutorial}
@@ -345,20 +334,21 @@ export function ClimbingScreen() {
           />
         )}
 
-        {/* Upgrade Seal Modal */}
-        {pendingOffer && activeRun && (
-          <UpgradeModal
-            offer={pendingOffer}
-            build={activeRun.activeBuild}
-            onSelect={adventureSelectUpgradeOption}
+        {/* Result overlay (death on spikes or summit reached) */}
+        {adventureClimbResult && (
+          <ClimbResultOverlay
+            result={adventureClimbResult}
+            busy={adventureSyncing}
+            onRetry={() => void adventureStartOrContinueRun(adventureClimbResult.chapterId, true)}
+            onExitToLobby={adventureAbandonRunToLobby}
           />
         )}
 
         {/* Pause Overlay */}
-        {paused && !pendingOffer && (
+        {paused && !finished && (
           <PauseOverlay
             title={`Chương ${chapter.order} · ${chapter.name}`}
-            subtitle={`Độ cao hiện tại: ${hud?.heightPx ?? 0} / ${hud?.gateHeightPx ?? 0} px`}
+            subtitle={`Độ cao hiện tại: ${pxToMeters(hud?.heightPx ?? 0)} / ${pxToMeters(hud?.gateHeightPx ?? 0)} m`}
             onResume={() => setPaused(false)}
             onReplayTutorial={() => {
               setPaused(false);

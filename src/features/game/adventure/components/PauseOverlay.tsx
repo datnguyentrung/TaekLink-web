@@ -4,7 +4,6 @@ interface PauseOverlayProps {
   onResume: () => void;
   onReplayTutorial?: () => void;
   replayLabel?: string;
-  onReturnToGate?: () => void;
   onExitToLobby: () => void;
 }
 
@@ -14,7 +13,6 @@ export function PauseOverlay({
   onResume,
   onReplayTutorial,
   replayLabel = 'Xem lại hướng dẫn',
-  onReturnToGate,
   onExitToLobby,
 }: PauseOverlayProps) {
   return (
@@ -46,16 +44,6 @@ export function PauseOverlay({
               className="rpg-btn-secondary min-h-[44px] w-full text-xs font-bold text-sky-200"
             >
               {replayLabel}
-            </button>
-          )}
-
-          {onReturnToGate && (
-            <button
-              type="button"
-              onClick={onReturnToGate}
-              className="rpg-btn-secondary min-h-[44px] w-full text-xs font-bold text-amber-200"
-            >
-              Về Cổng Boss
             </button>
           )}
 

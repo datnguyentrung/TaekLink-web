@@ -1,15 +1,16 @@
+import { CLIMB_MODIFIER_LIST } from '../catalog/climb-modifiers';
 import { useCallback, useState } from 'react';
 import { gameAudio } from '../../audio/GameAudioDirector';
 import { _SKINS, useGameStore } from '../../state/useGameStore';
 import { CHAPTER_LIST } from '../catalog/chapters';
-import { getUltimateSpec } from '../catalog/ultimates';
+import { CLIMB_MODE_LIST } from '../catalog/climb-modes';
 import { LobbyMascotStage } from '../components/LobbyMascotStage';
 
 const TBOT_LINES = [
   'Sẵn sàng leo Võ Đạo Tháp!',
-  'Nhảy chuẩn xác, hạ gục Boss đỉnh tháp!',
+  'Nhảy chuẩn xác, đừng để gai đuổi kịp!',
   'Tập luyện mỗi ngày để mạnh mẽ hơn!',
-  'Giữ nút Nhảy để tích KI thật chuẩn!',
+  'Giữ nút Nhảy lâu hơn để nhảy cao hơn!',
 ];
 
 export function LobbyScreen() {
@@ -19,6 +20,11 @@ export function LobbyScreen() {
     adventureActiveSkinId,
     adventureSyncing,
     adventureSyncNotice,
+    adventureClimbMode,
+    adventureBestHeightByMode,
+    adventureSetClimbMode,
+    adventureModifiers,
+    adventureToggleModifier,
     adventurePendingRecoveryCount,
     adventureSelectChapter,
     adventureStartOrContinueRun,
@@ -29,17 +35,10 @@ export function LobbyScreen() {
 
   const [speechLine, setSpeechLine] = useState<string | null>(null);
   const activeSkin = _SKINS.find((s) => s.id === adventureActiveSkinId) ?? _SKINS[0];
-  const equippedUlt = getUltimateSpec(adventureProgress.equippedUltimateId);
   const activeRun = adventureProgress.activeRun;
   const hasResumeForSelected = Boolean(activeRun && activeRun.chapterId === adventureSelectedChapterId);
 
-  const ctaLabel = hasResumeForSelected
-    ? activeRun?.scene === 'BOSS_GATE' || activeRun?.scene === 'ULTIMATE_EQUIP'
-      ? 'VÀO CỔNG BOSS'
-      : activeRun?.scene === 'BOSS_COMBAT' || activeRun?.scene === 'BOSS_PRACTICE'
-        ? 'TIẾP TỤC ĐẤU BOSS'
-        : 'TIẾP TỤC LEO THÁP'
-    : 'LEO THÁP NGAY';
+  const ctaLabel = hasResumeForSelected ? 'TIẾP TỤC LEO THÁP' : 'LEO THÁP NGAY';
 
   const handleMascotTap = useCallback(() => {
     gameAudio.unlockOnGesture();
@@ -65,7 +64,7 @@ export function LobbyScreen() {
             onClick={() => navigate('_COLLECTION')}
             className="rpg-pill min-h-[40px] min-w-0 max-w-[60%] truncate border-sky-400/50 bg-sky-950/75 px-3 py-1 text-[11px] font-bold text-sky-200"
           >
-            Tuyệt kỹ: {equippedUlt.name}
+            Trang phục: {activeSkin.name}
           </button>
         </div>
 
@@ -149,6 +148,57 @@ export function LobbyScreen() {
                   Chương {ch.order} {completed ? '✓' : !unlocked ? '🔒' : ''}
                 </span>
                 <span className="mt-0.5 w-full truncate text-[11px] font-bold">{ch.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Climb mode picker */}
+        <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Chọn chế độ leo tháp">
+          {CLIMB_MODE_LIST.map((m) => {
+            const selected = adventureClimbMode === m.id;
+            const best = adventureBestHeightByMode[m.id] ?? 0;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                data-testid={`mode-${m.id}`}
+                onClick={() => adventureSetClimbMode(m.id)}
+                className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-2.5 py-1 text-left transition ${
+                  selected
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                    : 'border-slate-700 bg-slate-900/85 text-slate-200'
+                }`}
+              >
+                <span className="text-[12px] font-extrabold">{m.name}</span>
+                <span className="text-[10px] text-slate-300">{m.tagline}</span>
+                <span className="text-[10px] font-bold text-emerald-300">Kỷ lục: {Math.round(best / 10)} m</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Optional challenge modifiers (harder = more coins, never stat changes) */}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Thử thách thêm">
+          {CLIMB_MODIFIER_LIST.map((m) => {
+            const on = adventureModifiers.includes(m.id);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={on}
+                title={m.description}
+                data-testid={`modifier-${m.id}`}
+                onClick={() => adventureToggleModifier(m.id)}
+                className={`min-h-[32px] rounded-full border px-2.5 text-[11px] font-bold transition ${
+                  on
+                    ? 'border-fuchsia-400 bg-fuchsia-500/20 text-fuchsia-100'
+                    : 'border-slate-700 bg-slate-900/85 text-slate-300'
+                }`}
+              >
+                {m.name} +{Math.round(m.coinBonus * 100)}%
               </button>
             );
           })}

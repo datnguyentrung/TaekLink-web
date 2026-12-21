@@ -27,7 +27,6 @@ function makeTestLevel(overrides?: Partial<ClimbLevelDef>): ClimbLevelDef {
       { id: 'p2', x: 60, y: -260, width: 140, coins: 10 },
       { id: 'p3', x: 140, y: -420, width: 140, coins: 15, isGatePlatform: true },
     ],
-    seals: [{ id: 'seal_1', x: 180, y: -155 }],
     gate: { x: 185, y: -480, width: 50, height: 60 },
     ...overrides,
   };
@@ -66,7 +65,7 @@ describe(' Climbing Physics', () => {
   });
 
   it('maintains <= 3px apex parity across 30Hz, 60Hz, and 120Hz frame rates', () => {
-    const level = makeTestLevel({ platforms: [], seals: [] });
+    const level = makeTestLevel({ platforms: [] });
 
     const measureApex = (frameDt: number) => {
       const world = createInitialClimbState(level);
@@ -202,44 +201,30 @@ describe(' Climbing Physics', () => {
     expect(world.player.vy).toBe(0);
   });
 
-  it('awards first-time platform coins only once and defers seal collection until safe landing', () => {
+  it('awards first-time platform coins only once', () => {
     const level = makeTestLevel({
       platforms: [{ id: 'p1', x: 120, y: -100, width: 120, coins: 12 }],
-      seals: [{ id: 'seal_air', x: 180, y: -140 }],
     });
     const world = createInitialClimbState(level);
 
-    // Launch straight up to touch seal in midair and land on p1
     world.player.charging = true;
     world.player.chargeMs = 450;
 
     let totalCoins = 0;
-    let sealTriggerCount = 0;
-    let sealTriggeredWhileGrounded = false;
-
     for (let i = 0; i < 200; i++) {
       const ev = stepFixedTick(world, level, NO_INPUT);
       totalCoins += ev.coinsEarned;
-      if (ev.triggeredSealId) {
-        sealTriggerCount++;
-        sealTriggeredWhileGrounded = world.player.grounded;
-      }
     }
-
     expect(totalCoins).toBe(12);
-    expect(sealTriggerCount).toBe(1);
-    expect(sealTriggeredWhileGrounded).toBe(true);
 
-    // Jump again on p1 -> should not award coins or seal a second time
+    // Jump again on p1 -> should not award coins a second time
     world.player.charging = true;
     world.player.chargeMs = 150;
     for (let i = 0; i < 120; i++) {
       const ev = stepFixedTick(world, level, NO_INPUT);
       totalCoins += ev.coinsEarned;
-      if (ev.triggeredSealId) sealTriggerCount++;
     }
     expect(totalCoins).toBe(12);
-    expect(sealTriggerCount).toBe(1);
   });
 
   it('validates reachable vs unreachable platforms with map-validator', () => {
@@ -333,22 +318,22 @@ describe(' Climbing Physics', () => {
     expect(world.player.facing).toBe(1);
   });
 
-  it('keeps atBossGate true even on 0-tick frames (high-refresh-rate monitors)', () => {
+  it('keeps atSummit true even on 0-tick frames (high-refresh-rate monitors)', () => {
     const level = makeTestLevel();
     const world = createInitialClimbState(level, { restorePos: { x: 210, y: -420 } });
     // First call with small dt (< 1/120s) runs 0 fixed ticks
     const ev = advanceClimbSimulation(world, level, NO_INPUT, 0.002);
-    expect(ev.atBossGate).toBe(true);
+    expect(ev.atSummit).toBe(true);
   });
 
-  it('verifies all 3 chapters in catalog/chapters.ts are 100% reachable with physics solver', () => {
+  it('verifies all 6 chapters in catalog/chapters.ts are 100% reachable with physics solver', () => {
     const results = validateAllChapters();
-    expect(results).toHaveLength(3);
+    expect(results).toHaveLength(6);
     for (const res of results) {
       expect(res.issues, `Chapter ${res.chapterId} issues: ${res.issues.join('; ')}`).toEqual([]);
       expect(res.valid).toBe(true);
       expect(res.unreachablePlatformIds).toEqual([]);
       expect(res.gateReachable).toBe(true);
     }
-  });
+  }, 20000);
 });

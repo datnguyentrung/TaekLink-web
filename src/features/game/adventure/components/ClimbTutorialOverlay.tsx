@@ -14,12 +14,12 @@ const STEP_COPY: Record<ClimbTutorialStep, { title: string; body: string; hint: 
   },
   JUMP: {
     title: 'Bước 2/3 · Kéo xuống hoặc Nhấn Nhảy',
-    body: 'Kéo ngón tay xuống dưới hoặc giữ nút Nhảy ở giữa để tích thanh KI bên trái, rồi thả tay để bật lên!',
+    body: 'Kéo ngón tay xuống dưới hoặc giữ nút Nhảy ở giữa để tích lực nhảy (thanh bên trái), rồi thả tay để bật lên. Giữ càng lâu, nhảy càng cao!',
     hint: 'Thực hiện 1 cú nhảy thành công',
   },
   COMBO: {
     title: 'Bước 3/3 · Điều hướng trên không',
-    body: 'Chạm nửa trái/phải hoặc nghiêng máy khi đang bay để lượn qua bệ cao, nhặt Ấn & lên Cổng Boss!',
+    body: 'Chạm nửa trái/phải hoặc nghiêng máy khi đang bay để lượn qua bệ cao. Đừng rơi xuống thanh gai đỏ bên dưới!',
     hint: 'Sẵn sàng chinh phục tháp!',
   },
 };

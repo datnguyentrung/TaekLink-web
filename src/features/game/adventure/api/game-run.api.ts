@@ -1,19 +1,9 @@
 import axios from 'axios';
 import { javaHttpClient } from '@/services/http/http.client';
-import type {
-  ChapterDefinition,
-  CombatStats,
-  EnhancementSpec,
-  RunBuild,
-  StudentPhysicalSnapshot,
-  TechniqueId,
-  TechniqueSpec,
-  UltimateSpec,
-  UpgradeOption,
-} from '../contracts/adventure.types';
+import type { ChapterDefinition } from '../contracts/adventure.types';
 
 export const _API_BASE = '/api/v1/game';
-export const _CATALOG_VERSION = 'adventure.1';
+export const _CATALOG_VERSION = 'adventure.2';
 const UUID_V4_OR_ANY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isValidUuid(value: string | null | undefined): value is string {
@@ -180,21 +170,11 @@ export interface CatalogResponse {
   catalogVersion: string;
   catalogHash: string;
   chapters: ChapterDefinition[];
-  techniques: TechniqueSpec[];
-  enhancements: EnhancementSpec[];
-  ultimates: UltimateSpec[];
   skins: SkinCatalogItem[];
 }
 
 export interface TutorialFlags {
   climbDone: boolean;
-  bossPracticeDone: boolean;
-}
-
-export interface PregeneratedOfferDto {
-  sourceType: 'climb_seal' | 'boss_loot';
-  sourceId: string;
-  choices: UpgradeOption[];
 }
 
 export interface RunDto {
@@ -204,21 +184,12 @@ export interface RunDto {
   status: string;
   scene: string;
   seed: number;
-  gateUnlocked: boolean;
   lastSafeX: number;
   lastSafeY: number;
   bestHeight: number;
   visitedPlatformIds: string[];
-  collectedSealIds: string[];
-  bossLootClaimedThresholds: number[];
-  physicalSnapshot: StudentPhysicalSnapshot;
-  combatStats: CombatStats;
-  climbingBuild: RunBuild;
-  activeBuild: RunBuild;
-  activeBossAttemptId: string | null;
   revision: number;
   startedAt: string;
-  pregeneratedOffers?: PregeneratedOfferDto[];
 }
 
 export interface ProgressResponse {
@@ -231,19 +202,12 @@ export interface ProgressResponse {
   level: number;
   unlockedChapterIds: ChapterDefinition['id'][];
   completedChapterIds: ChapterDefinition['id'][];
-  ownedTechniqueIds?: TechniqueId[];
-  ownedUltimateIds: string[];
-  equippedUltimateId: string;
   ownedSkinIds: string[];
   activeSkinId: string;
   tutorialFlags: TutorialFlags;
-  physicalSnapshot: StudentPhysicalSnapshot;
-  combatStats: CombatStats;
   activeRun: RunDto | null;
   revision: number;
   updatedAt?: string;
-  equippedLoadout?: TechniqueId[];
-  unlockedLoadoutSlots?: number;
 }
 
 export type RunResponse = RunDto;
@@ -251,7 +215,6 @@ export type RunResponse = RunDto;
 export interface StartRunRequest {
   chapterId: ChapterDefinition['id'];
   catalogVersion?: string;
-  loadout?: TechniqueId[];
 }
 
 export interface RunEventDto {
@@ -277,101 +240,17 @@ export interface CheckpointResponse {
   totalCoins: number;
 }
 
-export interface CreateOfferRequest {
-  expectedRevision: number;
-  sourceType: 'climb_seal' | 'boss_loot';
-  sourceId: string;
-}
-
-export interface OfferResponse {
-  offerId: string;
-  sourceType: 'climb_seal' | 'boss_loot';
-  sourceId: string;
-  choices: UpgradeOption[];
-  status: 'PENDING' | 'SELECTED';
-  selectedOptionId: string | null;
-  runRevision: number;
-}
-
-export interface SelectOfferRequest {
-  expectedRevision: number;
-  optionId: string;
-}
-
-export interface BossGateRequest {
-  expectedRevision: number;
-}
-
-export interface EquipLoadoutRequest {
-  techniqueIds: TechniqueId[];
-}
-
-export interface StartBossAttemptRequest {
-  expectedRevision: number;
-  equippedUltimateId: string;
-  loadout?: TechniqueId[];
-}
-
-export interface BossAttemptResponse {
-  attemptId: string;
-  runId: string;
-  chapterId: ChapterDefinition['id'];
-  equippedUltimateId: string;
-  status: string;
-  runRevision: number;
-  startedAt: string;
-  equippedLoadout?: TechniqueId[];
-}
-
-export interface UltimateCastEventDto {
-  castId: string;
-  ultimateId: string;
-  damage: number;
-  clockSec: number;
-}
-
-export interface OfferSelectionDto {
-  offerId?: string;
-  sourceType: 'climb_seal' | 'boss_loot';
-  sourceId: string;
-  optionId: string;
-}
-
-export interface FinishBossAttemptRequest {
-  expectedRevision: number;
-  outcome: 'victory' | 'defeat';
-  clockSec: number;
-  damageDone: number;
-  ultimateCasts: UltimateCastEventDto[];
-  bossLootClaimedThresholds: number[];
-  events: RunEventDto[];
-  offerSelections?: OfferSelectionDto[];
-  collectedSealIds?: string[];
-  platformIds?: string[];
-  tutorialFlags?: Partial<TutorialFlags>;
-  idempotencyKey?: string;
-}
-
-export interface BossAttemptFinishResponse {
-  verified: boolean;
-  verificationReason?: string | null;
-  outcome: 'victory' | 'defeat';
+export interface CompleteRunResponse {
+  completed: boolean;
   rewardCoins: number;
   rewardExp: number;
-  newCoins: number;
-  newExp: number;
-  newLevel: number;
   leveledUp: boolean;
-  unlockedChapterId: ChapterDefinition['id'] | null;
+  unlockedChapterId: string | null;
   progress: ProgressResponse;
 }
 
 export interface AbandonRunResponse {
   abandoned: true;
-}
-
-export interface EquipUltimateRequest {
-  ultimateId: string;
 }
 
 export interface EquipSkinRequest {
@@ -422,21 +301,10 @@ export interface GameApiClient {
   startRun(req: StartRunRequest): Promise<RunResponse>;
   getActiveRun(): Promise<RunResponse | null>;
   checkpointRun(runId: string, req: CheckpointRequest): Promise<CheckpointResponse>;
-  createOffer(runId: string, req: CreateOfferRequest): Promise<OfferResponse>;
-  selectOffer(runId: string, offerId: string, req: SelectOfferRequest): Promise<RunResponse>;
-  enterBossGate(runId: string, req: BossGateRequest): Promise<RunResponse>;
-  startBossAttempt(runId: string, req: StartBossAttemptRequest): Promise<BossAttemptResponse>;
-  finishBossAttempt(
-    runId: string,
-    attemptId: string,
-    req: FinishBossAttemptRequest
-  ): Promise<BossAttemptFinishResponse>;
+  completeRun(runId: string): Promise<CompleteRunResponse>;
   abandonRun(runId: string): Promise<AbandonRunResponse>;
-  equipLoadout?(req: EquipLoadoutRequest): Promise<ProgressResponse>;
-  equipUltimate(req: EquipUltimateRequest): Promise<ProgressResponse>;
   equipSkin(req: EquipSkinRequest): Promise<ProgressResponse>;
   unlockSkin(skinId: string): Promise<ProgressResponse>;
-  purchaseTechnique(techniqueId: TechniqueId, idempotencyKey?: string): Promise<ProgressResponse>;
   patchTutorialFlags(req: PatchTutorialFlagsRequest): Promise<ProgressResponse>;
   getLedger?(entryType?: 'WALLET_TX' | 'REWARD_CLAIM'): Promise<GameRewardLedgerEntryDto[]>;
 }
@@ -490,86 +358,17 @@ export const adventureGameApi: GameApiClient = {
         .then((r) => r.data)
     ),
 
-  createOffer: (runId, req) =>
+  completeRun: (runId) =>
     wrapRequest(() =>
       javaHttpClient
-        .post<OfferResponse>(`${_API_BASE}/runs/${runId}/offers`, req, {
-          headers: adventureHeaders(),
-        })
+        .post<CompleteRunResponse>(`${_API_BASE}/runs/${runId}/complete`, {}, { headers: adventureHeaders() })
         .then((r) => r.data)
     ),
-
-  selectOffer: (runId, offerId, req) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .post<RunResponse>(`${_API_BASE}/runs/${runId}/offers/${offerId}/select`, req, {
-          headers: adventureHeaders(),
-        })
-        .then((r) => r.data)
-    ),
-
-  enterBossGate: (runId, req) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .post<RunResponse>(`${_API_BASE}/runs/${runId}/boss-gate`, req, {
-          headers: adventureHeaders(),
-        })
-        .then((r) => r.data)
-    ),
-
-  startBossAttempt: (runId, req) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .post<BossAttemptResponse>(`${_API_BASE}/runs/${runId}/boss-attempts`, req, {
-          headers: adventureHeaders(),
-        })
-        .then((r) => r.data)
-    ),
-
-  finishBossAttempt: (runId, attemptId, req) => {
-    if (!isValidUuid(runId) || !isValidUuid(attemptId)) {
-      return Promise.reject(
-        new ApiError({
-          code: 'UNKNOWN_ERROR',
-          status: 400,
-          detail: 'Mã lượt đấu hoặc trận boss không hợp lệ (UUID required).',
-          retryable: false,
-        })
-      );
-    }
-    return wrapRequest(() =>
-      javaHttpClient
-        .post<BossAttemptFinishResponse>(
-          `${_API_BASE}/runs/${runId}/boss-attempts/${attemptId}/finish`,
-          req,
-          {
-            headers: adventureHeaders(
-              req.idempotencyKey ? { 'Idempotency-Key': req.idempotencyKey } : undefined
-            ),
-          }
-        )
-        .then((r) => r.data)
-    );
-  },
 
   abandonRun: (runId) =>
     wrapRequest(() =>
       javaHttpClient
         .post<AbandonRunResponse>(`${_API_BASE}/runs/${runId}/abandon`, {}, { headers: adventureHeaders() })
-        .then((r) => r.data)
-    ),
-
-  equipLoadout: (req) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .put<ProgressResponse>(`${_API_BASE}/loadout`, req, { headers: adventureHeaders() })
-        .then((r) => r.data)
-    ),
-
-  equipUltimate: (req) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .put<ProgressResponse>(`${_API_BASE}/loadout/ultimate`, req, { headers: adventureHeaders() })
         .then((r) => r.data)
     ),
 
@@ -584,17 +383,6 @@ export const adventureGameApi: GameApiClient = {
     wrapRequest(() =>
       javaHttpClient
         .post<ProgressResponse>(`${_API_BASE}/shop/skins/${skinId}/unlock`, {}, { headers: adventureHeaders() })
-        .then((r) => r.data)
-    ),
-
-  purchaseTechnique: (techniqueId, idempotencyKey) =>
-    wrapRequest(() =>
-      javaHttpClient
-        .post<ProgressResponse>(
-          `${_API_BASE}/shop/techniques/${techniqueId}/purchase`,
-          { idempotencyKey: idempotencyKey ?? crypto.randomUUID() },
-          { headers: adventureHeaders() }
-        )
         .then((r) => r.data)
     ),
 

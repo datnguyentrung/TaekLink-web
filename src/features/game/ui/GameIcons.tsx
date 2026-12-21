@@ -64,16 +64,6 @@ export function IconSpark({ size = 20, ...props }: IconProps) {
   );
 }
 
-export function IconBoss({ size = 20, ...props }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}>
-      <path d="M5 18l2-9 5 3 5-3 2 9H5z" fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-      <circle cx="9" cy="14" r="1" fill="currentColor" />
-      <circle cx="15" cy="14" r="1" fill="currentColor" />
-    </svg>
-  );
-}
-
 export function IconTrophy({ size = 20, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}>

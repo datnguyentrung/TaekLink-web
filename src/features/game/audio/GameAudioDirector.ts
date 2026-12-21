@@ -1,16 +1,12 @@
 import { Howl, Howler } from 'howler';
 import { ProceduralBgm, type BgmSceneId } from './ProceduralBgm';
 import bgmDojoUrl from '@/assets/music/corporate/mixkit-what-about-action-474.mp3';
-import bgmCampaignUrl from '@/assets/music/cinematic/mixkit-the-journey-79.mp3';
 import bgmTowerUrl from '@/assets/music/cinematic/mixkit-a-new-life-543.mp3';
-import bgmBossUrl from '@/assets/music/cinematic/mixkit-epical-drums-01-676.mp3';
 import bgmVictoryUrl from '@/assets/music/cinematic/mixkit-i-wont-surrender-846.mp3';
 
 const BGM_TRACKS: Record<BgmSceneId, string> = {
   BGM_DOJO: bgmDojoUrl,
-  BGM_CAMPAIGN_MAP: bgmCampaignUrl,
   BGM_TOWER: bgmTowerUrl,
-  BGM_MONTHLY_BOSS: bgmBossUrl,
   BGM_VICTORY: bgmVictoryUrl,
 };
 

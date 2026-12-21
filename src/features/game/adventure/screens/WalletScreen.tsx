@@ -25,9 +25,9 @@ export function WalletScreen() {
           </div>
         </div>
         <p className="text-sm leading-relaxed text-slate-300">
-          Nhận vàng khi leo tháp, thắng Boss và hoàn thành nhiệm vụ hằng ngày. Dùng vàng để mở khóa ngoại hình TBot trong Bộ sưu tập.
+          Nhận vàng khi leo tháp và hoàn thành nhiệm vụ hằng ngày. Dùng vàng để mở khóa trang phục TBot.
         </p>
-          <button type="button" onClick={() => navigate('_COLLECTION', { tab: 'SKIN' })}
+          <button type="button" onClick={() => navigate('_COLLECTION')}
             className="min-h-[44px] w-full rounded-xl bg-amber-500 px-3 py-2 text-sm font-extrabold text-slate-950">
             Xem ngoại hình TBot
           </button>

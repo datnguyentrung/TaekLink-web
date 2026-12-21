@@ -4,7 +4,7 @@
  * Uses the real 120Hz `stepFixedTick` simulation (with `launch()`,
  * `riseGravity`/`fallGravity`, world X bounds, and solid wall/ceiling
  * resolution) to search `(holdMs, dir, launchX)` and prove every
- * platform and the Boss Gate are reachable from spawn.
+ * platform and the summit gate are reachable from spawn.
  */
 
 import type { ChapterDefinition } from '../contracts/adventure.types';
@@ -103,7 +103,7 @@ export function simulateJumpLanding(
     const ev = stepFixedTick(world, level, NO_INPUT, JUMP_CONFIG.fixedDt);
     if (ev.landed) {
       return {
-        landedPlatformId: world.player.groundedPlatformId,
+        landedPlatformId: world.player.groundedPlatformId ?? world.lastLandedPlatformId,
         landedX: world.player.x,
         landedY: world.player.y,
       };
@@ -142,7 +142,7 @@ function canWalkToGateOnPlatform(plat: ClimbPlatform, level: ClimbLevelDef): boo
 }
 
 /**
- * Validates that every platform and the Boss Gate in `level` are reachable
+ * Validates that every platform and the summit gate in `level` are reachable
  * from `(level.spawnX, level.spawnY)` under real 120Hz climbing physics.
  */
 export function validateClimbLevel(level: ClimbLevelDef): MapValidationResult {
@@ -237,7 +237,7 @@ export function validateClimbLevel(level: ClimbLevelDef): MapValidationResult {
   }
 
   if (!gateReachable) {
-    issues.push(`Boss gate in chapter "${level.id}" is not reachable from any reachable platform.`);
+    issues.push(`Summit gate in chapter "${level.id}" is not reachable from any reachable platform.`);
   }
 
   return {

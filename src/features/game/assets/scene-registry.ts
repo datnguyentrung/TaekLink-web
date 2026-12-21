@@ -14,11 +14,7 @@ const PRIMARY_SCREENS = new Set<GameScreenId>([
   '_COLLECTION',
 ]);
 
-const BATTLE_SCREENS = new Set<GameScreenId>([
-  '_CLIMBING',
-  '_BOSS_GATE',
-  '_BOSS_ARENA',
-]);
+const BATTLE_SCREENS = new Set<GameScreenId>(['_CLIMBING']);
 
 export function getScreenLayoutMode(screen: GameScreenId): LayoutMode {
   if (screen === 'U04_HUB') return 'LOBBY';

@@ -6,7 +6,7 @@ const DOCK_TABS: Array<{ id: GameScreenId; label: string; Icon: ComponentType<{ 
   { id: 'U04_HUB', label: 'Võ đường', Icon: IconDojo },
   { id: 'U05_MISSIONS', label: 'Nhiệm vụ', Icon: IconScroll },
   { id: 'U12_COMMANDER', label: 'Thể chất', Icon: IconDobok },
-  { id: '_COLLECTION', label: 'Tuyệt kỹ', Icon: IconSpark },
+  { id: '_COLLECTION', label: 'Trang phục', Icon: IconSpark },
 ];
 
 export function GameDock() {

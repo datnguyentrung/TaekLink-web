@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { COMBAT_ANIMATION_PROFILES } from '../boss/animation-pipeline.ts';
 import {
   LOBBY_STAGE_CONFIG,
   computeDepthScale,
@@ -147,7 +146,7 @@ describe(' Free 2.5D Lobby Stage Simulation', () => {
     expect(state.jumpCount).toBe(0);
     expect(state.mode).toBe('IDLE');
     expect(sampleLobbyPose(state, layout, false).frameIndex).toBe(
-      COMBAT_ANIMATION_PROFILES.IDLE.frameSequence[0]
+      0
     );
   });
 

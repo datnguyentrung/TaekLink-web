@@ -1,5 +1,3 @@
-import { COMBAT_ANIMATION_PROFILES } from '../boss/animation-pipeline.ts';
-
 export type LobbyAnimMode = 'IDLE' | 'RUN' | 'JUMP' | 'FALL_PANIC';
 
 export interface LobbyStageLayout {
@@ -74,12 +72,13 @@ export const LOBBY_STAGE_CONFIG = {
   fallPanicWobbleRad: 0.14,
 } as const;
 
-const IDLE_SEQ = COMBAT_ANIMATION_PROFILES.IDLE.frameSequence;
-const RUN_SEQ = COMBAT_ANIMATION_PROFILES.WALK.frameSequence;
-const RUN_FRAME_SEC = COMBAT_ANIMATION_PROFILES.WALK.frameDurationMs / 1000;
-const JUMP_AIR_FRAME = COMBAT_ANIMATION_PROFILES.DODGE.frameSequence[1]; // 4 (leap)
-const JUMP_SETTLE_FRAME = COMBAT_ANIMATION_PROFILES.DODGE.frameSequence[0]; // 5 (coil/settle)
-const FALL_PANIC_SEQ = COMBAT_ANIMATION_PROFILES.HIT.frameSequence; // [7, 8, 9, 8]
+// Player sheet frame sequences (4x3 TBot sheet)
+const IDLE_SEQ: readonly number[] = [0];
+const RUN_SEQ: readonly number[] = [1, 2, 1, 3];
+const RUN_FRAME_SEC = 95 / 1000;
+const JUMP_AIR_FRAME = 4; // leap
+const JUMP_SETTLE_FRAME = 5; // coil/settle
+const FALL_PANIC_SEQ: readonly number[] = [7, 8, 9, 8];
 
 const clamp = (v: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, v));

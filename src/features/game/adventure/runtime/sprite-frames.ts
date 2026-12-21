@@ -122,7 +122,7 @@ export function drawFootAnchoredFrame(
 
 /**
  * Grid-based sprite sheet slicer & alpha-trimmed offscreen frame cache.
- * Shared across Climbing and Boss Arena actors.
+ * Shared across climbing and lobby actors.
  */
 export class GridSpriteSheet {
   private readonly cols: number;
@@ -218,7 +218,7 @@ export class GridSpriteSheet {
 
 /**
  * Discrete action-frame image cache with lazy alpha-trimming and per-refUrl height normalization.
- * Ideal for boss action frames stored as separate PNG files.
+ * Ideal for action frames stored as separate PNG files.
  */
 export class ActionFrameBank {
   private readonly trimmedFrames = new Map<string, CachedSpriteFrame>();

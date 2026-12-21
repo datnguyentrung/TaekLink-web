@@ -4,15 +4,11 @@
  */
 export type BgmSceneId =
   | 'BGM_DOJO'
-  | 'BGM_CAMPAIGN_MAP'
-  | 'BGM_MONTHLY_BOSS'
   | 'BGM_TOWER'
   | 'BGM_VICTORY';
 
 const SCALES: Record<BgmSceneId, { notes: number[]; tempoMs: number }> = {
   BGM_DOJO: { notes: [261.63, 293.66, 329.63, 392.0, 440.0], tempoMs: 900 },
-  BGM_CAMPAIGN_MAP: { notes: [293.66, 329.63, 392.0, 440.0, 523.25], tempoMs: 750 },
-  BGM_MONTHLY_BOSS: { notes: [174.61, 207.65, 233.08, 261.63, 311.13], tempoMs: 440 },
   BGM_TOWER: { notes: [246.94, 293.66, 329.63, 392.0, 493.88], tempoMs: 560 },
   BGM_VICTORY: { notes: [392.0, 440.0, 523.25, 587.33, 659.25], tempoMs: 420 },
 };

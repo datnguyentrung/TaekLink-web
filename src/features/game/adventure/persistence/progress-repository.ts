@@ -1,35 +1,26 @@
+import { isGhostTrack, type GhostTrack, type RunRecord } from '../climbing/ghost.ts';
 import { getChapterDefinition, getNextChapterId } from '../catalog/chapters';
-import { cloneRunBuild, createInitialRunBuild } from '../catalog/skills';
-import { DEFAULT_ULTIMATE_ID } from '../catalog/ultimates';
+import type { ClimbMode } from '../catalog/climb-modes';
 import {
   _CATALOG_VERSION,
-  ApiError,
   isApiError,
   isValidUuid,
   adventureGameApi,
-  type BossAttemptFinishResponse,
-  type BossAttemptResponse,
   type CheckpointRequest,
   type CheckpointResponse,
-  type CreateOfferRequest,
-  type FinishBossAttemptRequest,
   type GameApiClient,
-  type OfferResponse,
   type ProgressResponse,
   type RunDto,
   type TutorialFlags,
 } from '../api/game-run.api';
 import type {
   ChapterDefinition,
-  CombatStats,
   RewardClaimRecord,
   RunContext,
-  UpgradeOffer,
   SceneState,
-  TechniqueId,
 } from '../contracts/adventure.types';
 
-export const _PROGRESS_SCHEMA_VERSION = 2;
+export const _PROGRESS_SCHEMA_VERSION = 3;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -46,9 +37,6 @@ export interface PlayerProgress {
   level: number;
   unlockedChapterIds: ChapterDefinition['id'][];
   completedChapterIds: ChapterDefinition['id'][];
-  ownedTechniqueIds?: TechniqueId[];
-  ownedUltimateIds: string[];
-  equippedUltimateId: string;
   ownedSkinIds: string[];
   activeSkinId: string;
   coins: number;
@@ -57,8 +45,6 @@ export interface PlayerProgress {
   claims: Record<string, RewardClaimRecord>;
   activeRun: RunContext | null;
   tutorialFlags: TutorialFlags;
-  equippedLoadout?: TechniqueId[];
-  unlockedLoadoutSlots?: number;
   updatedAt: string;
 }
 
@@ -66,6 +52,9 @@ export interface UiPreferences {
   selectedChapterId?: ChapterDefinition['id'];
   showRanges?: boolean;
   reducedMotionOverride?: boolean | null;
+  climbMode?: ClimbMode;
+  modifiers?: string[];
+  bestHeightByMode?: Partial<Record<ClimbMode, number>>;
 }
 
 export type PendingRecoveryOperation =
@@ -77,18 +66,6 @@ export type PendingRecoveryOperation =
       playerId: string;
       runId: string;
       payload: CheckpointRequest;
-      createdAt: string;
-      attempts: number;
-    }
-  | {
-      id: string;
-      kind: 'finish_boss_attempt';
-      idempotencyKey: string;
-      tenantId: string;
-      playerId: string;
-      runId: string;
-      attemptId: string;
-      payload: FinishBossAttemptRequest;
       createdAt: string;
       attempts: number;
     };
@@ -158,8 +135,6 @@ export function createInitialProgress(
     level: 1,
     unlockedChapterIds: ['ch1_dojo'],
     completedChapterIds: [],
-    ownedUltimateIds: [DEFAULT_ULTIMATE_ID],
-    equippedUltimateId: DEFAULT_ULTIMATE_ID,
     ownedSkinIds: ['tbot_classic'],
     activeSkinId: 'tbot_classic',
     coins: 0,
@@ -168,23 +143,20 @@ export function createInitialProgress(
     activeRun: null,
     tutorialFlags: {
       climbDone: false,
-      bossPracticeDone: false,
     },
     updatedAt: now,
   };
 }
 
 export function mapBackendSceneToScene(scene: string): SceneState {
-  if (scene === 'BOSS_ARENA') return 'BOSS_COMBAT';
-  if (scene === 'VICTORY') return 'BOSS_VICTORY';
-  return scene as SceneState;
+  // Legacy backend scenes (boss/upgrade/victory) all collapse into the climb flow.
+  if (scene === 'LOBBY' || scene === 'CLIMB_TUTORIAL' || scene === 'PAUSED') return scene;
+  return 'CLIMBING';
 }
 
 export interface RunMappingContext {
   tenantId: string;
   playerId: string;
-  equippedUltimateId: string;
-  ownedUltimateIds: string[];
   tutorialFlags: TutorialFlags;
   existingRun?: RunContext | null;
 }
@@ -207,11 +179,6 @@ export function mapRunDtoToRunContext(dto: RunDto, ctx: RunMappingContext): RunC
     scene: mapBackendSceneToScene(dto.scene),
     seed: dto.seed,
     activeMs: prev?.activeMs ?? 0,
-    statSnapshot: dto.combatStats,
-    climbingBuild: cloneRunBuild(dto.climbingBuild),
-    activeBuild: cloneRunBuild(dto.activeBuild),
-    equippedUltimateId: ctx.equippedUltimateId,
-    ownedUltimateIds: [...ctx.ownedUltimateIds],
     checkpoint: {
       chapterId: dto.chapterId,
       lastSafePlatformId,
@@ -219,17 +186,9 @@ export function mapRunDtoToRunContext(dto: RunDto, ctx: RunMappingContext): RunC
       playerY: dto.lastSafeY,
       bestHeight: dto.bestHeight,
       claimedPlatformIds: visited,
-      collectedSealIds: Array.isArray(dto.collectedSealIds) ? dto.collectedSealIds : [],
-      gateUnlocked: Boolean(dto.gateUnlocked),
       revision: dto.revision,
       updatedAt: now,
     },
-    offerHistory: prev?.offerHistory ?? [],
-    pendingOffer: prev?.pendingOffer ?? null,
-    bossAttemptId: dto.activeBossAttemptId ?? null,
-    bossLootClaimedThresholds: Array.isArray(dto.bossLootClaimedThresholds)
-      ? dto.bossLootClaimedThresholds
-      : [],
     tutorialFlags: { ...ctx.tutorialFlags },
     revision: dto.revision,
     updatedAt: dto.startedAt || now,
@@ -237,14 +196,8 @@ export function mapRunDtoToRunContext(dto: RunDto, ctx: RunMappingContext): RunC
 }
 
 export function mapProgressDtoToPlayerProgress(dto: ProgressResponse): PlayerProgress {
-  const ownedUltimateIds =
-    Array.isArray(dto.ownedUltimateIds) && dto.ownedUltimateIds.length > 0
-      ? dto.ownedUltimateIds
-      : [DEFAULT_ULTIMATE_ID];
-  const equippedUltimateId = dto.equippedUltimateId || DEFAULT_ULTIMATE_ID;
   const tutorialFlags: TutorialFlags = {
     climbDone: Boolean(dto.tutorialFlags?.climbDone),
-    bossPracticeDone: Boolean(dto.tutorialFlags?.bossPracticeDone),
   };
 
   return {
@@ -259,18 +212,6 @@ export function mapProgressDtoToPlayerProgress(dto: ProgressResponse): PlayerPro
         ? dto.unlockedChapterIds
         : ['ch1_dojo'],
     completedChapterIds: Array.isArray(dto.completedChapterIds) ? dto.completedChapterIds : [],
-    ownedTechniqueIds:
-      Array.isArray(dto.ownedTechniqueIds) && dto.ownedTechniqueIds.length > 0
-        ? Array.from(new Set<TechniqueId>(['tolo', 'bande', ...dto.ownedTechniqueIds]))
-        : Array.from(
-            new Set<TechniqueId>([
-              'tolo',
-              'bande',
-              ...(Array.isArray(dto.equippedLoadout) ? dto.equippedLoadout : []),
-            ])
-          ),
-    ownedUltimateIds,
-    equippedUltimateId,
     ownedSkinIds:
       Array.isArray(dto.ownedSkinIds) && dto.ownedSkinIds.length > 0
         ? dto.ownedSkinIds
@@ -284,29 +225,11 @@ export function mapProgressDtoToPlayerProgress(dto: ProgressResponse): PlayerPro
       ? mapRunDtoToRunContext(dto.activeRun, {
           tenantId: dto.tenantId,
           playerId: dto.playerId,
-          equippedUltimateId,
-          ownedUltimateIds,
           tutorialFlags,
         })
       : null,
     tutorialFlags,
-    equippedLoadout:
-      Array.isArray(dto.equippedLoadout) && dto.equippedLoadout.length >= 2
-        ? dto.equippedLoadout.slice(0, 2)
-        : Array.from(new Set<TechniqueId>([...(dto.equippedLoadout ?? []), 'tolo', 'bande'])).slice(0, 2),
-    unlockedLoadoutSlots: 2,
     updatedAt: dto.updatedAt ?? new Date().toISOString(),
-  };
-}
-
-export function mapOfferDtoToUpgradeOffer(dto: OfferResponse, seed = 0): UpgradeOffer {
-  return {
-    offerId: dto.offerId,
-    source: dto.sourceType,
-    sourceId: dto.sourceId,
-    seed,
-    options: dto.choices,
-    selectedId: dto.selectedOptionId ?? null,
   };
 }
 
@@ -319,6 +242,52 @@ export class LocalCacheRepository {
 
   constructor(storage?: StorageLike) {
     this.storage = storage ?? getDefaultStorage();
+  }
+
+  private ghostKey(kind: 'ghost' | 'records', tenantId: string, playerId: string, chapterId: string, mode: string): string {
+    return `taeklink:adventure:${kind}:v1:${tenantId}:${playerId}:${chapterId}:${mode}`;
+  }
+
+  loadGhost(tenantId: string, playerId: string, chapterId: string, mode: string): GhostTrack | null {
+    const raw = this.storage.getItem(this.ghostKey('ghost', tenantId, playerId, chapterId, mode));
+    if (!raw) return null;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return isGhostTrack(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  saveGhost(tenantId: string, playerId: string, track: GhostTrack): void {
+    try {
+      this.storage.setItem(this.ghostKey('ghost', tenantId, playerId, track.chapterId, track.mode), JSON.stringify(track));
+    } catch {
+      // Storage full / blocked: the ghost is a nicety, never fail a run for it.
+    }
+  }
+
+  loadRunRecords(tenantId: string, playerId: string, chapterId: string, mode: string): RunRecord[] {
+    const raw = this.storage.getItem(this.ghostKey('records', tenantId, playerId, chapterId, mode));
+    if (!raw) return [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? (parsed as RunRecord[]).filter(
+            (r) => r && Number.isFinite(r.heightPx) && Number.isFinite(r.timeMs) && typeof r.summit === 'boolean',
+          )
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  saveRunRecords(tenantId: string, playerId: string, chapterId: string, mode: string, list: RunRecord[]): void {
+    try {
+      this.storage.setItem(this.ghostKey('records', tenantId, playerId, chapterId, mode), JSON.stringify(list));
+    } catch {
+      // ignore
+    }
   }
 
   loadCachedProgress(tenantId: string, playerId: string): PlayerProgress | null {
@@ -336,14 +305,10 @@ export class LocalCacheRepository {
         return null;
       }
       const base = createInitialProgress(tenantId, playerId);
-      const sanitizedActiveRun =
-        parsed.activeRun && parsed.activeRun.bossAttemptId && !isValidUuid(parsed.activeRun.bossAttemptId)
-          ? { ...parsed.activeRun, bossAttemptId: null }
-          : parsed.activeRun;
       return {
         ...base,
         ...parsed,
-        activeRun: sanitizedActiveRun ?? null,
+        activeRun: parsed.activeRun ?? null,
         unlockedChapterIds:
           Array.isArray(parsed.unlockedChapterIds) && parsed.unlockedChapterIds.length > 0
             ? parsed.unlockedChapterIds
@@ -351,11 +316,6 @@ export class LocalCacheRepository {
         completedChapterIds: Array.isArray(parsed.completedChapterIds)
           ? parsed.completedChapterIds
           : [],
-        ownedUltimateIds:
-          Array.isArray(parsed.ownedUltimateIds) && parsed.ownedUltimateIds.length > 0
-            ? parsed.ownedUltimateIds
-            : [DEFAULT_ULTIMATE_ID],
-        equippedUltimateId: parsed.equippedUltimateId || DEFAULT_ULTIMATE_ID,
         ownedSkinIds:
           Array.isArray(parsed.ownedSkinIds) && parsed.ownedSkinIds.length > 0
             ? parsed.ownedSkinIds
@@ -363,7 +323,6 @@ export class LocalCacheRepository {
         activeSkinId: parsed.activeSkinId || 'tbot_classic',
         tutorialFlags: {
           climbDone: Boolean(parsed.tutorialFlags?.climbDone),
-          bossPracticeDone: Boolean(parsed.tutorialFlags?.bossPracticeDone),
         },
       };
     } catch {
@@ -514,85 +473,13 @@ export class RemoteProgressRepository {
     }
   }
 
-  async createOffer(runId: string, req: CreateOfferRequest): Promise<OfferResponse> {
-    return this.api.createOffer(runId, req);
-  }
-
-  async selectOffer(runId: string, offerId: string, expectedRevision: number, optionId: string): Promise<RunDto> {
-    return this.api.selectOffer(runId, offerId, { expectedRevision, optionId });
-  }
-
-  async enterBossGate(runId: string, expectedRevision: number): Promise<RunDto> {
-    return this.api.enterBossGate(runId, { expectedRevision });
-  }
-
-  async startBossAttempt(
-    runId: string,
-    expectedRevision: number,
-    equippedUltimateId: string,
-    loadout?: TechniqueId[]
-  ): Promise<BossAttemptResponse> {
-    return this.api.startBossAttempt(runId, { expectedRevision, equippedUltimateId, loadout });
-  }
-
-  async finishBossAttempt(
-    tenantId: string,
-    playerId: string,
-    runId: string,
-    attemptId: string,
-    req: FinishBossAttemptRequest
-  ): Promise<BossAttemptFinishResponse> {
-    if (!isValidUuid(runId) || !isValidUuid(attemptId)) {
-      throw new ApiError({
-        code: 'UNKNOWN_ERROR',
-        status: 400,
-        detail: 'Mã lượt đấu hoặc trận boss không hợp lệ (UUID required).',
-        retryable: false,
-      });
-    }
-    const idempotencyKey =
-      req.idempotencyKey ?? `fin_${runId}_${attemptId}_${req.outcome}`;
-    const payload: FinishBossAttemptRequest = { ...req, idempotencyKey };
-    try {
-      const res = await this.api.finishBossAttempt(runId, attemptId, payload);
-      if (res.progress) {
-        this.cache.cacheProgress(mapProgressDtoToPlayerProgress(res.progress));
-      }
-      return res;
-    } catch (err) {
-      if (isApiError(err) && err.retryable) {
-        this.cache.enqueueRecoveryOp({
-          id: idempotencyKey,
-          kind: 'finish_boss_attempt',
-          idempotencyKey,
-          tenantId,
-          playerId,
-          runId,
-          attemptId,
-          payload,
-          createdAt: new Date().toISOString(),
-          attempts: 1,
-        });
-      }
-      throw err;
-    }
+  /** Records the summit on the server (chapter reward + next chapter unlock). */
+  async completeRun(runId: string): Promise<void> {
+    await this.api.completeRun(runId);
   }
 
   async abandonRun(runId: string): Promise<void> {
     await this.api.abandonRun(runId);
-  }
-
-  async equipLoadout(techniqueIds: TechniqueId[]): Promise<PlayerProgress> {
-    if (!this.api.equipLoadout) {
-      throw new Error('equipLoadout API not configured');
-    }
-    const dto = await this.api.equipLoadout({ techniqueIds });
-    return this.cache.cacheProgress(mapProgressDtoToPlayerProgress(dto));
-  }
-
-  async equipUltimate(ultimateId: string): Promise<PlayerProgress> {
-    const dto = await this.api.equipUltimate({ ultimateId });
-    return this.cache.cacheProgress(mapProgressDtoToPlayerProgress(dto));
   }
 
   async equipSkin(skinId: string): Promise<PlayerProgress> {
@@ -618,23 +505,16 @@ export class RemoteProgressRepository {
 
     let flushedCount = 0;
     let conflictDetected = false;
-    let lastProgress: PlayerProgress | null = null;
+    const lastProgress: PlayerProgress | null = null;
 
     for (const op of queue) {
-      if (!isValidUuid(op.runId) || (op.kind === 'finish_boss_attempt' && !isValidUuid(op.attemptId))) {
+      if (!isValidUuid(op.runId) || op.kind !== 'checkpoint') {
         // Drop legacy/corrupt non-UUID recovery ops (e.g. local_attempt_*) so they never loop forever
         this.cache.removeRecoveryOp(tenantId, playerId, op.idempotencyKey);
         continue;
       }
       try {
-        if (op.kind === 'checkpoint') {
-          await this.api.checkpointRun(op.runId, op.payload);
-        } else if (op.kind === 'finish_boss_attempt') {
-          const res = await this.api.finishBossAttempt(op.runId, op.attemptId, op.payload);
-          if (res.progress) {
-            lastProgress = this.cache.cacheProgress(mapProgressDtoToPlayerProgress(res.progress));
-          }
-        }
+        await this.api.checkpointRun(op.runId, op.payload);
         this.cache.removeRecoveryOp(tenantId, playerId, op.idempotencyKey);
         flushedCount += 1;
       } catch (err) {
@@ -688,14 +568,10 @@ export class InMemoryRepository {
         return createInitialProgress(tenantId, playerId);
       }
       const base = createInitialProgress(tenantId, playerId);
-      const sanitizedActiveRun =
-        parsed.activeRun && parsed.activeRun.bossAttemptId && !isValidUuid(parsed.activeRun.bossAttemptId)
-          ? { ...parsed.activeRun, bossAttemptId: null }
-          : parsed.activeRun;
       return {
         ...base,
         ...parsed,
-        activeRun: sanitizedActiveRun ?? null,
+        activeRun: parsed.activeRun ?? null,
         unlockedChapterIds:
           Array.isArray(parsed.unlockedChapterIds) && parsed.unlockedChapterIds.length > 0
             ? parsed.unlockedChapterIds
@@ -703,15 +579,9 @@ export class InMemoryRepository {
         completedChapterIds: Array.isArray(parsed.completedChapterIds)
           ? parsed.completedChapterIds
           : [],
-        ownedUltimateIds:
-          Array.isArray(parsed.ownedUltimateIds) && parsed.ownedUltimateIds.length > 0
-            ? parsed.ownedUltimateIds
-            : [DEFAULT_ULTIMATE_ID],
-        equippedUltimateId: parsed.equippedUltimateId || DEFAULT_ULTIMATE_ID,
         claims: parsed.claims && typeof parsed.claims === 'object' ? parsed.claims : {},
         tutorialFlags: {
           climbDone: Boolean(parsed.tutorialFlags?.climbDone),
-          bossPracticeDone: Boolean(parsed.tutorialFlags?.bossPracticeDone),
         },
       };
     } catch {
@@ -745,7 +615,6 @@ export class InMemoryRepository {
     const nextProgress: PlayerProgress = {
       ...current,
       revision: nextRevision,
-      equippedUltimateId: run.equippedUltimateId,
       tutorialFlags: { ...run.tutorialFlags },
       activeRun: savedRun,
       updatedAt: now,
@@ -758,16 +627,14 @@ export class InMemoryRepository {
     tenantId: string;
     playerId: string;
     chapterId: ChapterDefinition['id'];
-    statSnapshot: CombatStats;
     seed?: number;
     scene?: SceneState;
   }): RunContext {
-    const { tenantId, playerId, chapterId, statSnapshot } = params;
+    const { tenantId, playerId, chapterId } = params;
     const progress = this.loadProgress(tenantId, playerId);
     const chapter = getChapterDefinition(chapterId);
     const floor = chapter.platforms[0];
     const now = new Date().toISOString();
-    const initialBuild = createInitialRunBuild(statSnapshot.maxHp);
     const scene: SceneState =
       params.scene ?? (progress.tutorialFlags.climbDone ? 'CLIMBING' : 'CLIMB_TUTORIAL');
 
@@ -779,11 +646,6 @@ export class InMemoryRepository {
       scene,
       seed: params.seed ?? (Date.now() & 0x7fffffff),
       activeMs: 0,
-      statSnapshot,
-      climbingBuild: cloneRunBuild(initialBuild),
-      activeBuild: cloneRunBuild(initialBuild),
-      equippedUltimateId: progress.equippedUltimateId,
-      ownedUltimateIds: [...progress.ownedUltimateIds],
       checkpoint: {
         chapterId: chapter.id,
         lastSafePlatformId: floor.id,
@@ -791,15 +653,9 @@ export class InMemoryRepository {
         playerY: floor.y,
         bestHeight: 0,
         claimedPlatformIds: [floor.id],
-        collectedSealIds: [],
-        gateUnlocked: false,
         revision: 1,
         updatedAt: now,
       },
-      offerHistory: [],
-      pendingOffer: null,
-      bossAttemptId: null,
-      bossLootClaimedThresholds: [],
       tutorialFlags: { ...progress.tutorialFlags },
       revision: progress.revision + 1,
       updatedAt: now,
@@ -835,92 +691,6 @@ export class InMemoryRepository {
 
     const result = this.saveRunSnapshot(updatedRun);
     return result.ok && result.progress.activeRun ? result.progress.activeRun : updatedRun;
-  }
-
-  recordOffer(run: RunContext, offer: UpgradeOffer): RunContext {
-    const existing = run.offerHistory.find((o) => o.offerId === offer.offerId);
-    const nextHistory = existing
-      ? run.offerHistory.map((o) => (o.offerId === offer.offerId ? offer : o))
-      : [...run.offerHistory, offer];
-
-    const updatedRun: RunContext = {
-      ...run,
-      offerHistory: nextHistory,
-      pendingOffer: offer.selectedId ? null : offer,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const result = this.saveRunSnapshot(updatedRun);
-    return result.ok && result.progress.activeRun ? result.progress.activeRun : updatedRun;
-  }
-
-  enterBossGate(run: RunContext): RunContext {
-    const now = new Date().toISOString();
-    const updatedRun: RunContext = {
-      ...run,
-      scene: 'BOSS_GATE',
-      climbingBuild: cloneRunBuild(run.activeBuild),
-      checkpoint: {
-        ...run.checkpoint,
-        gateUnlocked: true,
-        revision: run.checkpoint.revision + 1,
-        updatedAt: now,
-      },
-      updatedAt: now,
-    };
-
-    const result = this.saveRunSnapshot(updatedRun);
-    return result.ok && result.progress.activeRun ? result.progress.activeRun : updatedRun;
-  }
-
-  startBossAttempt(run: RunContext, attemptId: string): RunContext {
-    const updatedRun: RunContext = {
-      ...run,
-      scene: 'BOSS_COMBAT',
-      bossAttemptId: attemptId,
-      bossLootClaimedThresholds: [],
-      activeBuild: cloneRunBuild(run.climbingBuild),
-      updatedAt: new Date().toISOString(),
-    };
-    const result = this.saveRunSnapshot(updatedRun);
-    return result.ok && result.progress.activeRun ? result.progress.activeRun : updatedRun;
-  }
-
-  resetOnBossDefeat(run: RunContext): RunContext {
-    const restored = cloneRunBuild(run.climbingBuild);
-    restored.hp = restored.maxHp;
-
-    const updatedRun: RunContext = {
-      ...run,
-      scene: 'BOSS_DEFEAT',
-      activeBuild: restored,
-      bossAttemptId: null,
-      bossLootClaimedThresholds: [],
-      pendingOffer: null,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const result = this.saveRunSnapshot(updatedRun);
-    return result.ok && result.progress.activeRun ? result.progress.activeRun : updatedRun;
-  }
-
-  equipUltimate(tenantId: string, playerId: string, ultimateId: string): PlayerProgress {
-    const progress = this.loadProgress(tenantId, playerId);
-    if (!progress.ownedUltimateIds.includes(ultimateId)) {
-      return progress;
-    }
-    const now = new Date().toISOString();
-    const updatedRun = progress.activeRun
-      ? { ...progress.activeRun, equippedUltimateId: ultimateId, updatedAt: now }
-      : null;
-
-    return this.writeProgress({
-      ...progress,
-      revision: progress.revision + 1,
-      equippedUltimateId: ultimateId,
-      activeRun: updatedRun,
-      updatedAt: now,
-    });
   }
 
   claimReward(params: {

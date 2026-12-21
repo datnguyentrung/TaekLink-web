@@ -1,173 +1,4 @@
-export type SceneState =
-  | 'LOBBY'
-  | 'CLIMB_TUTORIAL'
-  | 'CLIMBING'
-  | 'UPGRADE_SELECT'
-  | 'BOSS_GATE'
-  | 'ULTIMATE_EQUIP'
-  | 'BOSS_PRACTICE'
-  | 'BOSS_COMBAT'
-  | 'BOSS_UPGRADE_SELECT'
-  | 'ULTIMATE_CINEMATIC'
-  | 'BOSS_VICTORY'
-  | 'BOSS_DEFEAT'
-  | 'PAUSED';
-
-export type TechniqueId =
-  | 'tolo'
-  | 'bande'
-  | 'side'
-  | 'slide'
-  | 'glide_axe'
-  | 'heel_hook'
-  | 'spin'
-  | 'axe_kick'
-  | 'combo';
-
-export type SpecialTechniqueId =
-  | 'bande'
-  | 'side'
-  | 'slide'
-  | 'glide_axe'
-  | 'heel_hook'
-  | 'spin'
-  | 'axe_kick'
-  | 'combo';
-
-export type HybridEffectKind =
-  | 'bolt'
-  | 'bolt_break'
-  | 'boomerang_arc'
-  | 'return'
-  | 'ricochet'
-  | 'meteor'
-  | 'bomb'
-  | 'lightning';
-
-export type EnhancementId =
-  | 'than_toc'
-  | 'khong_lo'
-  | 'tinh_gon'
-  | 'cu_dai'
-  | 'tam_xa'
-  | 'nhan_doi'
-  | 'tam_lien'
-  | 'lien_xa'
-  | 'cuong_kich'
-  | 'tu_luc'
-  | 'cuong_luc'
-  | 'bao_luc'
-  | 'trong_kich'
-  | 'pha_the'
-  | 'khuech_dai'
-  | 'du_luc'
-  | 'chan_luc'
-  | 'tuc_phat';
-
-export type UpgradeCategory = 'technique' | 'enhancement';
-
-export type TechniqueCastMode = 'AUTO_TARGET' | 'DIRECTIONAL' | 'GROUND_TARGET';
-export type PurchaseCurrency = 'GOLD' | 'DIAMOND';
-export type TechniqueAvailability = 'STARTER' | 'SHOP' | 'EVENT';
-
-export interface TechniqueSpec {
-  id: TechniqueId;
-  name: string;
-  shortName: string;
-  kind: 'melee' | 'ranged';
-  effectKind: HybridEffectKind;
-  castMode: TechniqueCastMode;
-  isStarter: boolean;
-  availability: TechniqueAvailability;
-  purchasePrice: number;
-  purchaseCurrency: PurchaseCurrency;
-  /** World units range (0..maxRange) */
-  range: number;
-  /** Damage per cast (or per hit for ricochet/return) */
-  damage: number;
-  /** Attack rate (casts/sec); cooldown = 1 / rate */
-  rate: number;
-  /** Projectile speed in world units/sec (0 for meteor/bomb/lightning) */
-  projectileSpeed: number;
-  /** Base visual/hitbox radius in world units */
-  size: number;
-  /** Number of effects per cast (e.g. 2 for Kẹp Tolo) */
-  effectCount: number;
-  /** Delay in seconds (e.g. 0.6s for Đá chẻ bomb, 0.28s for Lướt chẻ meteor, 0.09s for 2nd bolt) */
-  delaySec: number;
-  /** Max wall bounces for ricochet */
-  bounces: number;
-  /** Legacy compatibility fields */
-  activationMin: number;
-  activationMax: number;
-  impactMin: number;
-  impactMax: number;
-  windupRatio: number;
-  step: number;
-  cooldown: number;
-  kiGain: number;
-  color: string;
-  description: string;
-}
-
-export interface EnhancementSpec {
-  id: EnhancementId;
-  name: string;
-  description: string;
-  kind: 'stat' | 'projectile' | 'multishot' | 'aoe' | 'ricochet' | 'knockback' | 'delay';
-  maxStacks: number;
-  incompatibleWith?: EnhancementId[];
-}
-
-export interface UpgradeOption {
-  id: string;
-  category: UpgradeCategory;
-  name: string;
-  description: string;
-  currentStacks: number;
-  maxStacks: number;
-}
-
-export interface UpgradeOffer {
-  offerId: string;
-  source: 'climb_seal' | 'boss_loot';
-  sourceId: string;
-  seed: number;
-  options: UpgradeOption[];
-  selectedId: string | null;
-  resolvedAt?: string;
-}
-
-export interface RunBuild {
-  techniques: TechniqueId[];
-  enhancements: Partial<Record<EnhancementId, number>>;
-  powerMult: number;
-  rateMult: number;
-  moveMult: number;
-  kiGainMult: number;
-  pierce: boolean;
-  homing: boolean;
-  shotRange: number;
-  hp: number;
-  maxHp: number;
-  appliedOfferIds: string[];
-}
-
-export interface UltimateSpec {
-  id: string;
-  name: string;
-  description: string;
-  ownedByDefault: boolean;
-  unlockCondition: string;
-  kiCost: number;
-  gapMin: number;
-  gapMax: number;
-  requiresLos: boolean;
-  damageFormula: 'tolo_650' | 'special_combo' | 'shockwave';
-  baseDamageMultiplier: number;
-  videoUrl: string;
-  durationMs: number;
-}
+export type SceneState = 'LOBBY' | 'CLIMB_TUTORIAL' | 'CLIMBING' | 'RESULT' | 'PAUSED';
 
 /**
  * Climbing platform definition in world space.
@@ -180,55 +11,50 @@ export interface PlatformDef {
   y: number;
   width: number;
   height: number;
-  kind: 'floor' | 'one_way' | 'solid' | 'checkpoint';
+  kind: 'floor' | 'one_way' | 'solid' | 'checkpoint' | 'moving' | 'crumble' | 'bounce' | 'ice';
+  /** Horizontal sweep for kind 'moving': amplitude in px, full period in ms. */
+  motion?: { amp: number; periodMs: number; phase?: number };
   coinReward: number;
+  /** Optional shortcut: narrower and near a hazard, with a bigger coin reward. */
+  route?: 'risky';
 }
 
-export interface SealSpawnDef {
+/** Traps. Contact knocks the player back (no HP): the cost is lost height, not stats. */
+export type HazardDef =
+  | { id: string; type: 'wall_spike'; x: number; y: number; width: number; height: number }
+  | {
+      id: string;
+      type: 'falling_rock';
+      /** Horizontal center of the fall column. */
+      x: number;
+      topY: number;
+      groundY: number;
+      size: number;
+      periodMs: number;
+      phaseMs?: number;
+      telegraphMs?: number;
+      fallSpeed?: number;
+    }
+  | {
+      id: string;
+      type: 'wind';
+      /** Top of the wind band (world Y, Y+ down) and its height. */
+      y: number;
+      height: number;
+      /** Horizontal acceleration in px/s² (negative = blows left). */
+      force: number;
+    };
+
+/** Visual environment band (world Y, Y+ down). Never blocks the player, only reduces sight. */
+export interface EnvZoneDef {
   id: string;
-  platformId: string;
-  x: number;
+  type: 'fog' | 'dark';
   y: number;
-  preferTechnique?: boolean;
-}
-
-export interface RockObstacleDef {
-  x: number;
-  y: number;
-  r: number;
-}
-
-export type BossId = 'vo_su_ho_phap' | 'ho_ve_truc_lam' | 'thach_vuong';
-
-export interface BossConfig {
-  id: BossId;
-  name: string;
-  title: string;
-  maxHp: number;
-  radius: number;
-  spawnX: number;
-  spawnY: number;
-  moveSpeed: number;
-  telegraphSecPhase1: number;
-  telegraphSecPhase2: number;
-  attackCadencePhase1: number;
-  attackCadencePhase2: number;
-  circleDamage: number;
-  circleRadius: number;
-  projectileDamage: number;
-  projectileSpeed: number;
-  fanCountPhase1: number;
-  fanCountPhase2: number;
-  phase2HpRatio: number;
-  vulnerableSec: number;
-  recoverySec: number;
-  lootThresholds: number[];
-  rocks: RockObstacleDef[];
-  themeColor: string;
+  height: number;
 }
 
 export interface ChapterDefinition {
-  id: 'ch1_dojo' | 'ch2_bamboo' | 'ch3_cliff';
+  id: 'ch1_dojo' | 'ch2_bamboo' | 'ch3_cliff' | 'ch4_glacier' | 'ch5_tempest' | 'ch6_dragon_peak';
   order: number;
   name: string;
   subtitle: string;
@@ -245,34 +71,10 @@ export interface ChapterDefinition {
     platformColor: string;
   };
   platforms: PlatformDef[];
-  seals: SealSpawnDef[];
-  boss: BossConfig;
+  hazards?: HazardDef[];
+  zones?: EnvZoneDef[];
   victoryCoins: number;
   victoryExp: number;
-}
-
-export interface StudentPhysicalSnapshot {
-  studentId: string;
-  version: number;
-  source: 'assessment' | 'default_baseline';
-  updatedAt: string;
-  /** Normalized 0..100 physical score. */
-  strength: number;
-  /** Normalized 0..100 endurance score. */
-  endurance: number;
-  /** Normalized 0..100 speed score. */
-  speed: number;
-  /** Normalized 0..100 agility/reflex score. */
-  agility: number;
-}
-
-export interface CombatStats {
-  damageMult: number;
-  maxHp: number;
-  speedMult: number;
-  cadenceMult: number;
-  climbRecoverMult: number;
-  sourceVersion: number;
 }
 
 export interface ChapterCheckpoint {
@@ -282,8 +84,6 @@ export interface ChapterCheckpoint {
   playerY: number;
   bestHeight: number;
   claimedPlatformIds: string[];
-  collectedSealIds: string[];
-  gateUnlocked: boolean;
   revision: number;
   updatedAt: string;
 }
@@ -307,21 +107,9 @@ export interface RunContext {
   scene: SceneState;
   seed: number;
   activeMs: number;
-  statSnapshot: CombatStats;
-  /** Build snapshot at the Boss Gate (preserved across defeat retries). */
-  climbingBuild: RunBuild;
-  /** Active build including attempt-only Boss Arena buffs. */
-  activeBuild: RunBuild;
-  equippedUltimateId: string;
-  ownedUltimateIds: string[];
   checkpoint: ChapterCheckpoint;
-  offerHistory: UpgradeOffer[];
-  pendingOffer: UpgradeOffer | null;
-  bossAttemptId: string | null;
-  bossLootClaimedThresholds: number[];
   tutorialFlags: {
     climbDone: boolean;
-    bossPracticeDone: boolean;
   };
   revision: number;
   updatedAt: string;

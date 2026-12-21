@@ -3,8 +3,14 @@
  * fixed 120Hz simulation driver, and 12Hz HUD snapshot emitter for TaekLink .
  */
 
+import { GhostRecorder, sampleGhost, type GhostTrack } from './ghost.ts';
+import { regionAtProgress } from '../catalog/tower-regions.ts';
+import { ENV_CONFIG, environmentAt } from './environment.ts';
+import { rockStateAt } from './hazards.ts';
 import type { ChapterDefinition } from '../contracts/adventure.types';
 import { gameAudio } from '../../audio/GameAudioDirector';
+import { getClimbModeSpec, type ClimbMode } from '../catalog/climb-modes';
+import { SPIKE_TEETH_HEIGHT } from './camera-strategy';
 import {
   createPerfSampler,
   getCachedImageSync,
@@ -23,6 +29,7 @@ import {
   createInitialClimbState,
   getChargeBandColor,
   jumpPower,
+  resizeClimbViewport,
   type ClimbAnimState,
   type ClimbInputState,
   type ClimbLevelDef,
@@ -35,22 +42,28 @@ export interface ClimbingHudSnapshot {
   bestHeightPx: number;
   gateHeightPx: number;
   progressRatio: number;
+  regionIndex: number;
+  regionName: string;
   chargePower: number;
   chargeBand: 'green' | 'yellow' | 'orange' | 'red' | 'max';
   animState: ClimbAnimState;
   grounded: boolean;
-  atBossGate: boolean;
+  atSummit: boolean;
+  mode: ClimbMode;
+  spikeY: number;
+  spikeGapPx: number;
+  nearSpikes: boolean;
+  elapsedMs: number;
   visitedCount: number;
   totalPlatforms: number;
-  collectedSealIds: string[];
   lastSafePos: { x: number; y: number };
 }
 
 export interface ClimbingEngineCallbacks {
   onHudSnapshot?: (snapshot: ClimbingHudSnapshot) => void;
   onCoinsEarned?: (amount: number, newlyVisitedPlatformIds: string[]) => void;
-  onSealCollected?: (sealId: string, snapshot: ClimbingHudSnapshot) => void;
-  onBossGatePrompt?: (atGate: boolean) => void;
+  onSummitReached?: () => void;
+  onDeath?: (snapshot: ClimbingHudSnapshot) => void;
   onAutoPause?: () => void;
   onHardLand?: () => void;
 }
@@ -62,13 +75,15 @@ export interface ClimbingEngineOptions {
   callbacks?: ClimbingEngineCallbacks;
   climbRecoverMult?: number;
   visitedPlatformIds?: Iterable<string>;
-  collectedSealIds?: Iterable<string>;
+  mode?: ClimbMode;
+  riseSpeedMult?: number;
+  coinMult?: number;
+  /** Personal-best ghost to race against (rendered translucent). */
+  ghost?: GhostTrack | null;
   restorePos?: { x: number; y: number } | null;
   tbotSpriteUrl?: string;
   tbotClimbSheetUrl?: string;
 }
-
-const SEAL_ORB_URL = '/game/adventure/pickups/seal-vodao-orb.png';
 
 interface ChapterPalette {
   skyTop: string;
@@ -110,6 +125,60 @@ interface FloatingText {
 }
 
 function getChapterPalette(chapterId: string): ChapterPalette {
+  if (chapterId.includes('dragon') || chapterId.includes('ch6')) {
+    return {
+      skyTop: '#1b0d14',
+      skyBottom: '#3b1520',
+      distantSilhouette: '#2a1019',
+      midSilhouette: '#4a1b28',
+      platformFill: '#6d3540',
+      platformTop: '#fb7185',
+      platformBorder: '#3b1820',
+      floorFill: '#32141c',
+      accent: '#fda4af',
+      bgLayers: {
+        far: '/backgrounds/ch03/BG_CH03_FAR.png',
+        mid: '/backgrounds/ch03/BG_CH03_MID.png',
+        ground: '/backgrounds/ch03/BG_CH03_GROUND.png',
+      },
+    };
+  }
+  if (chapterId.includes('tempest') || chapterId.includes('ch5')) {
+    return {
+      skyTop: '#111629',
+      skyBottom: '#232c4f',
+      distantSilhouette: '#19203b',
+      midSilhouette: '#2b3661',
+      platformFill: '#4b557a',
+      platformTop: '#facc15',
+      platformBorder: '#262d47',
+      floorFill: '#212740',
+      accent: '#fde047',
+      bgLayers: {
+        far: '/backgrounds/ch03/BG_CH03_FAR.png',
+        mid: '/backgrounds/ch03/BG_CH03_MID.png',
+        ground: '/backgrounds/ch03/BG_CH03_GROUND.png',
+      },
+    };
+  }
+  if (chapterId.includes('glacier') || chapterId.includes('ch4')) {
+    return {
+      skyTop: '#0b1c2c',
+      skyBottom: '#1a3a52',
+      distantSilhouette: '#11293d',
+      midSilhouette: '#1e4663',
+      platformFill: '#3b6d8c',
+      platformTop: '#67e8f9',
+      platformBorder: '#1f4157',
+      floorFill: '#173347',
+      accent: '#a5f3fc',
+      bgLayers: {
+        far: '/backgrounds/ch02/BG_CH02_FAR.png',
+        mid: '/backgrounds/ch02/BG_CH02_MID.png',
+        ground: '/backgrounds/ch02/BG_CH02_GROUND.png',
+      },
+    };
+  }
   if (chapterId.includes('bamboo') || chapterId.includes('ch2')) {
     return {
       skyTop: '#0d2621',
@@ -193,6 +262,8 @@ export class ClimbingEngine {
   private rafId: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private paused = false;
+  private ghost: GhostTrack | null = null;
+  private readonly recorder = new GhostRecorder();
   private destroyed = false;
   private lastFrameTimeMs = 0;
   private lastHudEmitMs = 0;
@@ -222,11 +293,14 @@ export class ClimbingEngine {
     this.callbacks = options.callbacks ?? {};
     this.palette = getChapterPalette(resolvedLevel.id);
 
+    this.ghost = options.ghost ?? null;
     this.world = createInitialClimbState(resolvedLevel, {
       viewportHeight: this.logicalHeight,
       climbRecoverMult: options.climbRecoverMult,
       visitedPlatformIds: options.visitedPlatformIds,
-      collectedSealIds: options.collectedSealIds,
+      mode: options.mode,
+      riseSpeedMult: options.riseSpeedMult,
+      coinMult: options.coinMult,
       restorePos: options.restorePos,
     });
 
@@ -270,9 +344,6 @@ export class ClimbingEngine {
         if (!this.destroyed && img && img.naturalWidth > 0) this.bgGroundImg = img;
       });
     }
-    if (typeof Image !== 'undefined') {
-      void loadCachedImage(SEAL_ORB_URL);
-    }
 
     this.handleKeyDownBound = this.onKeyDown.bind(this);
     this.handleKeyUpBound = this.onKeyUp.bind(this);
@@ -315,7 +386,7 @@ export class ClimbingEngine {
     // Keep logical worldWidth = 360, derive logicalHeight from aspect ratio
     this.logicalWidth = JUMP_CONFIG.worldWidth;
     this.logicalHeight = clamp((cssH / cssW) * JUMP_CONFIG.worldWidth, 420, 800);
-    this.world.viewportHeight = this.logicalHeight;
+    resizeClimbViewport(this.world, this.logicalHeight);
   }
 
   private onKeyDown(e: KeyboardEvent): void {
@@ -391,6 +462,21 @@ export class ClimbingEngine {
     this.lastFrameTimeMs = performance.now();
   }
 
+  /** Finishes the position recording of this run (for saving as a ghost). */
+  public getGhostRecording(
+    chapterId: string,
+    summit: boolean,
+  ): GhostTrack {
+    const snap = this.getSnapshot();
+    return this.recorder.finish({
+      chapterId,
+      mode: this.world.rise.mode,
+      heightPx: snap.bestHeightPx,
+      timeMs: Math.round(snap.elapsedMs),
+      summit,
+    });
+  }
+
   public getSnapshot(): ClimbingHudSnapshot {
     const p = this.world.player;
     const gateHeightPx = Math.max(1, this.level.floorY - this.level.gate.y);
@@ -403,14 +489,20 @@ export class ClimbingEngine {
       bestHeightPx: Math.round(this.world.bestHeightPx),
       gateHeightPx: Math.round(gateHeightPx),
       progressRatio: clamp(heightPx / gateHeightPx, 0, 1),
+      regionIndex: regionAtProgress(heightPx / gateHeightPx).index,
+      regionName: regionAtProgress(heightPx / gateHeightPx).name,
       chargePower: power,
       chargeBand: bandInfo.band,
       animState: p.animState,
       grounded: p.grounded,
-      atBossGate: this.prevAtGate,
+      atSummit: this.prevAtGate,
+      mode: this.world.rise.mode,
+      spikeY: this.world.rise.spikeY,
+      spikeGapPx: Math.round(this.world.rise.spikeY - p.y),
+      nearSpikes: this.world.rise.spikeY - p.y < getClimbModeSpec(this.world.rise.mode).warnGapPx,
+      elapsedMs: Math.round(this.world.rise.elapsedMs),
       visitedCount: this.world.visitedPlatformIds.size,
       totalPlatforms: this.level.platforms.length,
-      collectedSealIds: Array.from(this.world.collectedSealIds),
       lastSafePos: { x: this.world.lastSafeX, y: this.world.lastSafeY },
     };
   }
@@ -450,6 +542,7 @@ export class ClimbingEngine {
           rawDt,
         );
 
+        this.recorder.sample(this.world.rise.elapsedMs, this.world.player.x, this.world.player.y);
         this.updateVfx(clampedVisualDt);
 
         if (events.jumped) {
@@ -464,6 +557,10 @@ export class ClimbingEngine {
           this.spawnSoftLandVfx(this.world.player.x, this.world.player.y);
           gameAudio.playCue('UI_TAP');
         }
+        if (events.hazardHit) {
+          this.spawnHardLandVfx(this.world.player.x, this.world.player.y);
+          gameAudio.playCue('HIT_HEAVY');
+        }
         if (events.coinsEarned > 0) {
           this.spawnCoinVfx(this.world.player.x, this.world.player.y - 36, events.coinsEarned);
           gameAudio.playCue('COIN');
@@ -472,23 +569,25 @@ export class ClimbingEngine {
             events.newlyVisitedPlatformIds,
           );
         }
-        const atGateChanged = events.atBossGate !== this.prevAtGate;
+        const atGateChanged = events.atSummit !== this.prevAtGate;
         if (atGateChanged) {
-          this.prevAtGate = events.atBossGate;
-          this.callbacks.onBossGatePrompt?.(events.atBossGate);
+          this.prevAtGate = events.atSummit;
+          if (events.atSummit) this.callbacks.onSummitReached?.();
         }
-        if (events.triggeredSealId) {
-          this.spawnSealVfx(this.world.player.x, this.world.player.y - 26);
-          gameAudio.playCue('UPGRADE');
-          const snap = this.getSnapshot();
-          this.callbacks.onSealCollected?.(events.triggeredSealId, snap);
+        if (events.diedOnSpikes) {
+          this.spawnHardLandVfx(this.world.player.x, this.world.player.y);
+          gameAudio.playCue('HIT_HEAVY');
+          this.paused = true;
+          this.cancelAllInputs();
+          this.callbacks.onDeath?.(this.getSnapshot());
         }
 
         const shouldEmitImmediate =
           events.landed ||
           events.hardLanded ||
+          events.hazardHit ||
           events.coinsEarned > 0 ||
-          events.triggeredSealId !== null ||
+          events.diedOnSpikes ||
           atGateChanged;
 
         if (shouldEmitImmediate || nowMs - this.lastHudEmitMs >= 80) {
@@ -542,22 +641,32 @@ export class ClimbingEngine {
 
     // Platforms + first-time coins
     this.renderPlatforms(ctx);
+    this.renderHazards(ctx);
 
-    // Boss Gate
+    // Summit gate
     this.renderGate(ctx);
 
-    // Seals
-    this.renderSeals(ctx);
+    // Personal-best ghost (under the live player)
+    this.renderGhost(ctx);
 
     // Player (TBot + fallback)
     this.renderPlayer(ctx);
+
+    // Rising spike bar + death zone (drawn over the player so falling in reads clearly)
+    this.renderSpikes(ctx);
 
     // World-space VFX particles & floating text
     this.renderVfx(ctx);
 
     ctx.restore();
 
-    // 4. Vertical KI Charge Bar (left edge HUD inside canvas)
+    // 3b. Environment (fog / darkness) over the world, under the HUD
+    this.renderEnvironment(ctx);
+
+    // 4. Screen-space danger vignette when approaching spikes
+    this.renderSpikeWarningOverlay(ctx);
+
+    // 5. Vertical jump-charge bar (left edge HUD)
     this.renderKiBar(ctx);
 
     ctx.restore();
@@ -572,13 +681,26 @@ export class ClimbingEngine {
     const camY = this.world.cameraY;
     const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
     const drawW = this.logicalWidth;
-    const drawH = Math.max(this.logicalHeight, drawW * aspect);
-    const shift = ((-camY * parallaxFactor) % drawH + drawH) % drawH;
+    const drawH = Math.max(this.logicalHeight, Math.round(drawW * aspect));
+    const scrollPx = -camY * parallaxFactor;
+    const firstTileIndex = Math.floor(-scrollPx / drawH);
+    const startY = Math.floor(scrollPx + firstTileIndex * drawH);
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    for (let y = shift - drawH; y < this.logicalHeight; y += drawH) {
-      ctx.drawImage(img, 0, y, drawW, drawH);
+    let tileIndex = firstTileIndex;
+    for (let y = startY; y < this.logicalHeight; y += drawH) {
+      const mirrored = Math.abs(tileIndex) % 2 === 1;
+      if (mirrored) {
+        ctx.save();
+        ctx.translate(0, y + drawH);
+        ctx.scale(1, -1);
+        ctx.drawImage(img, 0, 0, drawW, drawH + 1);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, 0, y, drawW, drawH + 1);
+      }
+      tileIndex += 1;
     }
     ctx.restore();
   }
@@ -597,7 +719,7 @@ export class ClimbingEngine {
     }
 
     if (hasImages) {
-      // Subtle atmospheric scrim so platforms, coins, seals & TBot stay high-contrast
+      // Subtle atmospheric scrim so platforms, coins & TBot stay high-contrast
       ctx.fillStyle = 'rgba(10, 14, 24, 0.32)';
       ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
       return;
@@ -696,35 +818,6 @@ export class ClimbingEngine {
     }
   }
 
-  private spawnSealVfx(x: number, y: number): void {
-    if (this.reducedMotion) return;
-    this.particles.push({
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      life: 0,
-      maxLife: 0.45,
-      size: 14,
-      color: '#f59e0b',
-      kind: 'ring',
-    });
-    for (let i = 0; i < 12; i++) {
-      const angle = (Math.PI * 2 * i) / 12;
-      this.particles.push({
-        x,
-        y,
-        vx: Math.cos(angle) * (60 + Math.random() * 35),
-        vy: Math.sin(angle) * (60 + Math.random() * 35),
-        life: 0,
-        maxLife: 0.45,
-        size: 3.5,
-        color: '#fef08a',
-        kind: 'spark',
-      });
-    }
-  }
-
   private updateVfx(dt: number): void {
     const p = this.world.player;
     if (!this.reducedMotion && p.charging) {
@@ -816,12 +909,16 @@ export class ClimbingEngine {
     const camTop = this.world.cameraY - 40;
     const camBottom = this.world.cameraY + this.logicalHeight + 40;
 
-    for (const plat of this.level.platforms) {
+    for (const plat of this.world.live) {
       const h = plat.height ?? 14;
       if (plat.y + h < camTop || plat.y > camBottom) continue;
 
       // Platform body
-      ctx.fillStyle = plat.solid ? '#475569' : this.palette.platformFill;
+      const shake = plat.crumbling && !this.reducedMotion ? Math.sin(this.visualTimeSec * 60) * 1.5 : 0;
+      ctx.save();
+      ctx.translate(shake, 0);
+      ctx.fillStyle =
+        plat.risky ? '#c2410c' : plat.type === 'ice' ? '#7dd3fc' : plat.type === 'moving' ? '#0e7490' : plat.type === 'crumble' ? '#a16207' : plat.type === 'bounce' ? '#be185d' : plat.solid ? '#475569' : this.palette.platformFill;
       ctx.beginPath();
       ctx.roundRect(plat.x, plat.y, plat.width, h, 4);
       ctx.fill();
@@ -834,6 +931,26 @@ export class ClimbingEngine {
       ctx.strokeStyle = this.palette.platformBorder;
       ctx.lineWidth = 1.5;
       ctx.strokeRect(plat.x, plat.y, plat.width, h);
+      if (plat.type === 'bounce') {
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(plat.x + plat.width * 0.5 - 12, plat.y - 4, 24, 4);
+      } else if (plat.type === 'crumble') {
+        ctx.strokeStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.moveTo(plat.x + plat.width * 0.35, plat.y);
+        ctx.lineTo(plat.x + plat.width * 0.45, plat.y + h);
+        ctx.moveTo(plat.x + plat.width * 0.7, plat.y);
+        ctx.lineTo(plat.x + plat.width * 0.62, plat.y + h);
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (plat.risky) {
+        ctx.strokeStyle = '#fdba74';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(plat.x - 2, plat.y - 2, plat.width + 4, h + 4);
+        ctx.setLineDash([]);
+      }
 
       // First-time coin indicator if unvisited
       if (!this.world.visitedPlatformIds.has(plat.id)) {
@@ -848,74 +965,6 @@ export class ClimbingEngine {
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
-    }
-  }
-
-  private renderSeals(ctx: CanvasRenderingContext2D): void {
-    const camTop = this.world.cameraY - 40;
-    const camBottom = this.world.cameraY + this.logicalHeight + 40;
-    const orb = getCachedImageSync(SEAL_ORB_URL);
-
-    for (const seal of this.level.seals) {
-      if (this.world.collectedSealIds.has(seal.id)) continue;
-      if (seal.y < camTop || seal.y > camBottom) continue;
-
-      const t = this.visualTimeSec;
-      const bob = this.reducedMotion ? 0 : Math.sin(t * 3.4 + seal.x) * 3.5;
-      const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(t * 4.8 + seal.y);
-      const sy = seal.y + bob;
-
-      // Dynamic ground shadow
-      ctx.save();
-      const shadowScale = this.reducedMotion ? 1 : 1 - (bob + 3.5) * 0.025;
-      ctx.fillStyle = 'rgba(8, 15, 24, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(seal.x, seal.y + 17, 13 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Pulsing golden glow
-      ctx.fillStyle = `rgba(251, 191, 36, ${0.18 + pulse * 0.14})`;
-      ctx.beginPath();
-      ctx.arc(seal.x, sy, 21 + pulse * 4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Orbiting golden particles
-      if (!this.reducedMotion) {
-        ctx.fillStyle = '#fef08a';
-        for (let i = 0; i < 3; i++) {
-          const ang = t * 2.6 + (i * Math.PI * 2) / 3;
-          ctx.beginPath();
-          ctx.arc(seal.x + Math.cos(ang) * 16, sy + Math.sin(ang) * 9, 1.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      if (orb && orb.naturalWidth > 0 && orb.naturalHeight > 0) {
-        const size = 34;
-        ctx.translate(seal.x, sy);
-        if (!this.reducedMotion) {
-          ctx.rotate(Math.sin(t * 2 + seal.x) * 0.08);
-        }
-        ctx.drawImage(orb, -size / 2, -size / 2, size, size);
-      } else {
-        // Fallback diamond seal core
-        ctx.translate(seal.x, sy);
-        if (!this.reducedMotion) {
-          ctx.rotate(t * 1.2);
-        }
-        ctx.fillStyle = '#f59e0b';
-        ctx.strokeStyle = '#fef3c7';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, -11);
-        ctx.lineTo(11, 0);
-        ctx.lineTo(0, 11);
-        ctx.lineTo(-11, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
     }
   }
 
@@ -945,7 +994,7 @@ export class ClimbingEngine {
     ctx.fillStyle = '#fef08a';
     ctx.font = 'bold 9px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('CỔNG BOSS', g.x + g.width / 2, g.y - 6);
+    ctx.fillText('ĐỈNH THÁP', g.x + g.width / 2, g.y - 6);
     ctx.restore();
   }
 
@@ -1031,6 +1080,221 @@ export class ClimbingEngine {
     ctx.restore();
   }
 
+  private renderEnvironment(ctx: CanvasRenderingContext2D): void {
+    const zones = this.level.zones;
+    if (!zones || zones.length === 0) return;
+    const camY = this.world.cameraY;
+
+    // Fog: translucent bands in world space, mapped to the screen
+    for (const z of zones) {
+      if (z.type !== 'fog') continue;
+      const top = z.y - camY;
+      const bottom = top + z.height;
+      if (bottom < 0 || top > this.logicalHeight) continue;
+      const f = ENV_CONFIG.featherPx;
+      const g = ctx.createLinearGradient(0, top - f, 0, bottom + f);
+      const a = ENV_CONFIG.maxFogAlpha;
+      const edge = f / (z.height + 2 * f);
+      g.addColorStop(0, 'rgba(226,232,240,0)');
+      g.addColorStop(edge, `rgba(226,232,240,${a})`);
+      g.addColorStop(1 - edge, `rgba(226,232,240,${a})`);
+      g.addColorStop(1, 'rgba(226,232,240,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, top - f, this.logicalWidth, z.height + 2 * f);
+    }
+
+    // Darkness: vignette with a spotlight around the player
+    const env = environmentAt(zones, this.world.player.y);
+    if (env.dark > 0) {
+      const px = this.world.player.x;
+      const py = this.world.player.y - 22 - camY;
+      const r = ENV_CONFIG.spotlightRadius;
+      const alpha = ENV_CONFIG.maxDarkAlpha * env.dark;
+      const g = ctx.createRadialGradient(px, py, r * 0.45, px, py, r);
+      g.addColorStop(0, 'rgba(2,6,23,0)');
+      g.addColorStop(1, `rgba(2,6,23,${alpha})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
+    }
+  }
+
+  private renderGhost(ctx: CanvasRenderingContext2D): void {
+    const pt = sampleGhost(this.ghost, this.world.rise.elapsedMs);
+    if (!pt) return;
+    ctx.save();
+    ctx.globalAlpha = pt.done ? 0.25 : 0.5;
+    ctx.fillStyle = '#a5b4fc';
+    ctx.strokeStyle = '#e0e7ff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(pt.x - 13, pt.y - 44, 26, 44, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#e0e7ff';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('KỶ LỤC', pt.x, pt.y - 49);
+    ctx.restore();
+  }
+
+  private renderHazards(ctx: CanvasRenderingContext2D): void {
+    const hazards = this.level.hazards;
+    if (!hazards) return;
+    const camTop = this.world.cameraY - 60;
+    const camBottom = this.world.cameraY + this.logicalHeight + 60;
+    const t = this.world.timeMs;
+    const blink = this.reducedMotion ? 1 : 0.55 + 0.45 * Math.sin(this.visualTimeSec * 14);
+    const immune = this.world.hazardImmuneMs > 0;
+    if (immune) {
+      // flicker handled by the player sprite alpha elsewhere; keep traps readable
+    }
+
+    for (const h of hazards) {
+      if (h.type === 'wall_spike') {
+        if (h.y + h.height < camTop || h.y > camBottom) continue;
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(h.x, h.y, h.width, h.height);
+        ctx.fillStyle = '#ef4444';
+        const teeth = Math.max(2, Math.floor(h.height / 12));
+        const toothH = h.height / teeth;
+        const fromLeft = h.x < JUMP_CONFIG.worldWidth / 2;
+        for (let i = 0; i < teeth; i++) {
+          const y0 = h.y + i * toothH;
+          ctx.beginPath();
+          if (fromLeft) {
+            ctx.moveTo(h.x + h.width, y0);
+            ctx.lineTo(h.x + h.width + 10, y0 + toothH / 2);
+            ctx.lineTo(h.x + h.width, y0 + toothH);
+          } else {
+            ctx.moveTo(h.x, y0);
+            ctx.lineTo(h.x - 10, y0 + toothH / 2);
+            ctx.lineTo(h.x, y0 + toothH);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (h.type === 'falling_rock') {
+        if (h.groundY < camTop || h.topY > camBottom) continue;
+        const rock = rockStateAt(h, t);
+        if (rock.phase === 'warn') {
+          // Telegraph: pulsing marker at the top of the column and a faint drop line
+          ctx.save();
+          ctx.globalAlpha = 0.25 + 0.5 * rock.warnProgress * blink;
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(h.x - h.size / 2, h.topY, h.size, 6);
+          ctx.fillRect(h.x - 1, h.topY, 2, Math.min(80, h.groundY - h.topY));
+          ctx.restore();
+        } else if (rock.rect) {
+          ctx.fillStyle = '#64748b';
+          ctx.beginPath();
+          ctx.roundRect(rock.rect.x, rock.rect.y, rock.rect.w, rock.rect.h, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      } else {
+        if (h.y + h.height < camTop || h.y > camBottom) continue;
+        // Wind band: animated streaks in the blowing direction
+        ctx.save();
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(0, h.y, JUMP_CONFIG.worldWidth, h.height);
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.5;
+        const dir = h.force >= 0 ? 1 : -1;
+        const drift = this.reducedMotion ? 0 : (this.visualTimeSec * 90 * dir) % 80;
+        for (let row = 0; row < 4; row++) {
+          const yy = h.y + ((row + 0.5) * h.height) / 4;
+          for (let k = -1; k < 5; k++) {
+            const xx = k * 80 + drift + row * 23;
+            ctx.beginPath();
+            ctx.moveTo(xx, yy);
+            ctx.lineTo(xx + 26 * dir, yy);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  private renderSpikes(ctx: CanvasRenderingContext2D): void {
+    const spikeY = this.world.rise.spikeY;
+    const camTop = this.world.cameraY;
+    const camBottom = camTop + this.logicalHeight;
+    if (spikeY > camBottom) return;
+
+    const baseY = spikeY + SPIKE_TEETH_HEIGHT;
+
+    // Death zone block below the spike teeth
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(0, baseY - 1, this.logicalWidth, Math.max(0, camBottom - baseY) + 48);
+
+    // Spike teeth (tips at `spikeY`, base at `spikeY + SPIKE_TEETH_HEIGHT`)
+    const toothW = 30;
+    ctx.fillStyle = '#f87171';
+    ctx.beginPath();
+    for (let x = 0; x < this.logicalWidth + toothW; x += toothW) {
+      ctx.moveTo(x, baseY);
+      ctx.lineTo(x + toothW / 2, spikeY);
+      ctx.lineTo(x + toothW, baseY);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp highlight edge on teeth
+    ctx.strokeStyle = '#fecaca';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    for (let x = 0; x < this.logicalWidth + toothW; x += toothW) {
+      ctx.moveTo(x, baseY);
+      ctx.lineTo(x + toothW / 2, spikeY);
+      ctx.lineTo(x + toothW, baseY);
+    }
+    ctx.stroke();
+
+    // Warning line when the spikes are close
+    const gap = spikeY - this.world.player.y;
+    const warnGap = getClimbModeSpec(this.world.rise.mode).warnGapPx;
+    if (gap < warnGap && !this.world.rise.dead) {
+      const proximity = clamp(1 - gap / warnGap, 0, 1);
+      const pulse = this.reducedMotion
+        ? 0.75
+        : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(this.visualTimeSec * (8 + proximity * 8)));
+      ctx.save();
+      ctx.strokeStyle = `rgba(251, 191, 36, ${pulse})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, spikeY - 6);
+      ctx.lineTo(this.logicalWidth, spikeY - 6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private renderSpikeWarningOverlay(ctx: CanvasRenderingContext2D): void {
+    if (this.world.rise.dead) return;
+    const gap = this.world.rise.spikeY - this.world.player.y;
+    const warnGap = getClimbModeSpec(this.world.rise.mode).warnGapPx;
+    if (gap >= warnGap) return;
+
+    const proximity = clamp(1 - gap / warnGap, 0, 1);
+    const pulse = this.reducedMotion
+      ? 0.65
+      : 0.5 + 0.5 * Math.sin(this.visualTimeSec * (7 + proximity * 7));
+    const alpha = (0.14 + 0.24 * proximity) * pulse;
+
+    const grad = ctx.createLinearGradient(0, this.logicalHeight - 130, 0, this.logicalHeight);
+    grad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    grad.addColorStop(1, `rgba(220, 38, 38, ${alpha.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, this.logicalHeight - 130, this.logicalWidth, 130);
+  }
+
   private renderKiBar(ctx: CanvasRenderingContext2D): void {
     const p = this.world.player;
     const power = p.charging ? jumpPower(p.chargeMs) : 0;
@@ -1061,7 +1325,7 @@ export class ClimbingEngine {
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 8px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('KI', barX + barW / 2, barY - 5);
+    ctx.fillText('LỰC', barX + barW / 2, barY - 5);
     if (band.band === 'max') {
       ctx.fillStyle = '#fda4af';
       ctx.fillText('MAX', barX + barW / 2, barY + barH + 11);
