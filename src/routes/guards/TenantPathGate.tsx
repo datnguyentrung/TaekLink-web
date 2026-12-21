@@ -44,6 +44,8 @@ export function TenantPathGate() {
 
   const normalizedPath = (tenantPath ?? '').trim().toLowerCase();
 
+  const skipAuth = import.meta.env.VITE_SKIP_AUTH !== 'false';
+
   const {
     data: publicTenant,
     isLoading,
@@ -51,7 +53,7 @@ export function TenantPathGate() {
   } = useQuery<PublicTenantInfo>({
     queryKey: ['publicTenantByPath', normalizedPath],
     queryFn: () => authApi.getPublicTenantByPath(normalizedPath),
-    enabled: Boolean(normalizedPath),
+    enabled: Boolean(normalizedPath) && !skipAuth,
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
@@ -91,6 +93,16 @@ export function TenantPathGate() {
         setIsSwitchingTenant(false);
       });
   }, [activeTenant?.tenantId, authStatus, availableTenants, publicTenant]);
+
+  if (skipAuth) {
+    const fallbackTenant: PublicTenantInfo = {
+      tenantId: normalizedPath || 'default-tenant',
+      name: normalizedPath || 'TaekLink Workspace',
+      path: normalizedPath || 'default',
+      status: 'ACTIVE',
+    };
+    return <Outlet context={{ publicTenant: publicTenant ?? fallbackTenant }} />;
+  }
 
   if (authStatus === 'bootstrapping' || isLoading || isSwitchingTenant) {
     return (

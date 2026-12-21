@@ -10,7 +10,7 @@ import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
 
 export const publicRoutes: RouteObject[] = [
   ...(import.meta.env.DEV ? [{
-    path: '/support/motion-lab',
+    path: ROUTES.SUPPORT_MOTION_LAB,
     lazy: async () => ({ Component: (await import('@/features/motion-assessment/MotionLab')).default }),
   }] : []),
   {

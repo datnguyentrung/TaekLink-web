@@ -12,6 +12,36 @@ import type {
 const FRAME_CALLBACK_TIMEOUT_MS = 300
 const FRAME_STALL_TIMEOUT_MS = 3000
 const MAX_CANVAS_FRAME_EDGE = 640
+const FAST_EXPOSURE_TARGET_100US = 83 // ~1/120s in W3C ImageCapture 100µs units
+
+async function applyFastExposure(track: MediaStreamTrack | undefined): Promise<void> {
+  if (!track || typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function') {
+    return
+  }
+  try {
+    const caps = track.getCapabilities() as MediaTrackCapabilities & {
+      exposureMode?: string[]
+      exposureTime?: { min?: number; max?: number }
+    }
+    const advanced: Record<string, unknown> = {}
+    if (
+      caps.exposureMode?.includes('manual') &&
+      caps.exposureTime?.min !== undefined &&
+      caps.exposureTime?.max !== undefined
+    ) {
+      advanced.exposureMode = 'manual'
+      advanced.exposureTime = Math.min(
+        caps.exposureTime.max,
+        Math.max(caps.exposureTime.min, FAST_EXPOSURE_TARGET_100US),
+      )
+    }
+    if (Object.keys(advanced).length > 0) {
+      await track.applyConstraints({ advanced: [advanced as MediaTrackConstraintSet] })
+    }
+  } catch {
+    // Best-effort: unsupported cameras fall back to auto exposure.
+  }
+}
 
 // A standing pose can have a different knee-to-torso ratio from the scoring reset threshold.
 function isStandingForCalibration(sample: Sample, aspect: number): boolean {
@@ -38,6 +68,8 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
     onUpdate,
     signal: externalSignal,
     getRotation = () => 0,
+    preferFastCapture = false,
+    fastExposure = false,
   } = options
 
   const controller = new AbortController()
@@ -65,7 +97,16 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
       throw new Error('Camera cần HTTPS hoặc localhost.')
     }
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode },
+      video: {
+        facingMode,
+        ...(preferFastCapture
+          ? {
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+              frameRate: { ideal: 60 },
+            }
+          : {}),
+      },
       audio: false,
     })
     let streamStopped = false
@@ -146,6 +187,9 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
         const videoTrack = stream.getVideoTracks()[0]
         if (videoTrack) {
           videoTrack.onended = () => fail(new Error('Camera đã ngắt kết nối.'))
+          if (fastExposure) {
+            void applyFastExposure(videoTrack)
+          }
         }
 
         function tick(_: number, meta?: VideoFrameCallbackMetadata) {
@@ -264,6 +308,7 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
                   processed,
                   dropped,
                   fps: (1000 * (processed - 1)) / Math.max(1, t - first),
+                  cameraFps: videoTrack?.getSettings().frameRate,
                 }),
               )
             } else if (useVideo && now - lastFreshAt >= FRAME_CALLBACK_TIMEOUT_MS) {

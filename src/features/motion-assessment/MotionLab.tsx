@@ -85,6 +85,8 @@ export default function MotionLab() {
   const [cam, source] = useState(false)
   const [front, face] = useState(true)
   const [mirror, flip] = useState(false)
+  const [singlePerson, setSinglePerson] = useState(true)
+  const [fastShutter, setFastShutter] = useState(true)
   const [live, stream] = useState<Live>()
   const [active, start] = useState(false)
   const [options, toggle] = useState<Options>(initial)
@@ -240,7 +242,15 @@ export default function MotionLab() {
     stream(undefined)
     start(true)
     try {
-      await camera(video.current!, config, front, job.signal, stream, () => angleRef.current)
+      await camera(
+        video.current!,
+        config,
+        front,
+        job.signal,
+        stream,
+        () => angleRef.current,
+        { singlePerson, fastShutter },
+      )
     } catch (e) {
       if (!job.signal.aborted) warn('Không thể mở camera. ' + String(e))
     } finally {
@@ -458,6 +468,24 @@ export default function MotionLab() {
                   </select>
                 </label>
                 {rotateButton}
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={locked}
+                    checked={singlePerson}
+                    onChange={(e) => setSinglePerson(e.target.checked)}
+                  />{' '}
+                  1 người (nhanh hơn)
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={locked}
+                    checked={fastShutter}
+                    onChange={(e) => setFastShutter(e.target.checked)}
+                  />{' '}
+                  Ưu tiên 60fps / màn trập nhanh
+                </label>
                 {active && size.width > 0 && (
                   <small>
                     Camera {size.width} × {size.height}
@@ -783,6 +811,8 @@ export default function MotionLab() {
                   {cam && live && (
                     <p>
                       {live.processed} khung đã đo · {live.dropped} bỏ qua
+                      {live.cameraFps ? ` · Cam ${Math.round(live.cameraFps)} FPS` : ''}
+                      {live.delegate ? ` · ${live.delegate}` : ''}
                     </p>
                   )}
                   {!cam && analysis && (

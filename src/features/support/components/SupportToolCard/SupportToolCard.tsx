@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Grid, Wrench } from 'lucide-react';
+import { Activity, ArrowUpRight, Grid, Wrench } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import type { SupportToolDefinition } from '../../types/support-tool.types';
@@ -34,7 +34,13 @@ export function SupportToolCard({ tool }: SupportToolCardProps) {
       <div>
         <div className={styles.topRow}>
           <div className={styles.iconBox} aria-hidden="true">
-            {tool.icon === 'spritesheet' ? <Grid size={20} /> : <Wrench size={20} />}
+            {tool.icon === 'spritesheet' ? (
+              <Grid size={20} />
+            ) : tool.icon === 'motion' ? (
+              <Activity size={20} />
+            ) : (
+              <Wrench size={20} />
+            )}
           </div>
           <div className={styles.badges}>
             <Badge tone="neutral">{CATEGORY_LABELS[tool.category]}</Badge>

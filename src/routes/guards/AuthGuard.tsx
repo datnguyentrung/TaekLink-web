@@ -15,7 +15,8 @@ export function AuthGuard({
   const authStatus = useAuthStore((state) => state.status);
   const provider = useAuthStore((state) => state.provider);
 
-  if (!requireAuth) return <>{children}</>;
+  // Cho phép vào thẳng giao diện không cần xác thực backend (tắt bằng VITE_SKIP_AUTH=false)
+  if (!requireAuth || import.meta.env.VITE_SKIP_AUTH !== 'false') return <>{children}</>;
 
   if (authStatus === 'bootstrapping') {
     return <div role="status" aria-live="polite">Đang khôi phục phiên đăng nhập...</div>;

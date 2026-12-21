@@ -18,6 +18,7 @@ export const ROUTES = {
   PRACTICE_ROOM: (roomCode: string) => `/practice/${roomCode}`,
   SUPPORT: '/support',
   SUPPORT_SPRITE_SHEET_STUDIO: '/support/sprite-sheet-studio',
+  SUPPORT_MOTION_LAB: '/support/motion-lab',
   NOT_FOUND: '*',
 } as const;
 

@@ -14,6 +14,22 @@ export const supportToolRegistry: readonly SupportToolDefinition[] = [
     status: 'AVAILABLE',
     sortOrder: 1,
   },
+  ...(import.meta.env.DEV
+    ? [
+        {
+          id: 'motion-lab',
+          title: 'Motion Lab',
+          description:
+            'Phân tích chuyển động từ video cục bộ hoặc camera trực tiếp bằng nhận diện tư thế (chỉ chạy trong môi trường dev).',
+          icon: 'motion' as const,
+          category: 'MEDIA' as const,
+          tags: ['Pose', 'Video / Camera', 'Dev Only'],
+          route: ROUTES.SUPPORT_MOTION_LAB,
+          status: 'AVAILABLE' as const,
+          sortOrder: 2,
+        },
+      ]
+    : []),
 ];
 
 export function getRegisteredSupportTools(): SupportToolDefinition[] {

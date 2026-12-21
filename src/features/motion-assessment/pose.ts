@@ -2,13 +2,41 @@ import { createMediaPipePoseAdapter } from '../motion-core/pose'
 import { resolveProductionPoseAssets } from '../game/adventure/motion/production-pose-assets'
 import type { Clip, Frame } from './types'
 
-/** Motion Lab uses the same bundled pose assets as the game. */
-export async function openPose() {
-  return createMediaPipePoseAdapter({
-    ...resolveProductionPoseAssets(),
-    numPoses: 2,
+export type OpenPoseOptions = {
+  numPoses?: number
+  delegate?: 'GPU' | 'CPU'
+}
+
+/** Motion Lab uses the same bundled pose assets as the game.
+ * Prefers GPU delegate for lower frame latency and falls back to CPU when unavailable.
+ */
+export async function openPoseWithInfo(options: OpenPoseOptions = {}) {
+  const assets = resolveProductionPoseAssets()
+  const numPoses = options.numPoses ?? 2
+  const requested = options.delegate ?? 'GPU'
+  if (requested === 'GPU') {
+    try {
+      const detector = await createMediaPipePoseAdapter({
+        ...assets,
+        numPoses,
+        delegate: 'GPU',
+      })
+      return { detector, delegate: 'GPU' as const }
+    } catch {
+      // Fallback cleanly on devices/browsers without WebGL/GPU delegate support.
+    }
+  }
+  const detector = await createMediaPipePoseAdapter({
+    ...assets,
+    numPoses,
     delegate: 'CPU',
   })
+  return { detector, delegate: 'CPU' as const }
+}
+
+export async function openPose(options: OpenPoseOptions = {}) {
+  const { detector } = await openPoseWithInfo(options)
+  return detector
 }
 
 async function decode(video: HTMLVideoElement, signal: AbortSignal, time?: number) {

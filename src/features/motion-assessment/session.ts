@@ -1,5 +1,5 @@
 import { createEngine, startMotionSession } from '../motion-core'
-import { openPose, type scan } from './pose'
+import { openPoseWithInfo, type scan } from './pose'
 import type { Clip, Config, Frame, Rep, Result, Sample } from './types'
 
 export type Recording = Awaited<ReturnType<typeof scan>>
@@ -33,6 +33,13 @@ export type Live = {
   processed: number
   dropped: number
   fps: number
+  cameraFps?: number
+  delegate?: 'GPU' | 'CPU'
+}
+
+export type CameraOptions = {
+  singlePerson?: boolean
+  fastShutter?: boolean
 }
 
 export async function camera(
@@ -42,8 +49,12 @@ export async function camera(
   signal: AbortSignal,
   update: (live: Live) => void,
   getRotation: () => number,
+  options: CameraOptions = {},
 ) {
-  const pose = await openPose()
+  const { detector: pose, delegate } = await openPoseWithInfo({
+    numPoses: options.singlePerson ? 1 : 2,
+    delegate: 'GPU',
+  })
   try {
     const handle = startMotionSession({
       video,
@@ -53,6 +64,8 @@ export async function camera(
       calibrationMs: 3000,
       signal,
       getRotation,
+      preferFastCapture: true,
+      fastExposure: options.fastShutter ?? true,
       onUpdate: (live) => {
         update({
           frame: live.frame,
@@ -64,6 +77,8 @@ export async function camera(
           processed: live.processed,
           dropped: live.dropped,
           fps: live.fps,
+          cameraFps: live.cameraFps,
+          delegate,
         })
       },
     })
