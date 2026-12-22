@@ -82,7 +82,7 @@ export default function MotionLab() {
   const [cache, save] = useState<Cache>({})
   const [tab, show] = useState(0)
   const [student, preview] = useState(false)
-  const [cam, source] = useState(false)
+  const [cam, source] = useState(true)
   const [front, face] = useState(true)
   const [simVideo, setSimVideo] = useState(false)
   const [delegate, setDelegate] = useState<'CPU' | 'GPU'>('CPU')
@@ -90,7 +90,7 @@ export default function MotionLab() {
   const [scanNumPoses, setScanNumPoses] = useState<1 | 2>(1)
   const [scanMode, setScanMode] = useState<'sequential' | 'seek'>('sequential')
   const [actualDelegate, setActualDelegate] = useState<{ mode: 'CPU' | 'GPU'; fallback: boolean } | null>(null)
-  const [mirror, flip] = useState(false)
+  const [mirror, flip] = useState(true)
   const [live, stream] = useState<Live>()
   const liveRef = useRef<CanvasOverlayState | undefined>(undefined)
   const liveLogRef = useRef<
@@ -112,6 +112,30 @@ export default function MotionLab() {
   >([])
   const [liveLogCount, setLiveLogCount] = useState(0)
   const [active, start] = useState(false)
+  const [goalSeconds, setGoalSeconds] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('motion.camera.goalSeconds'))
+      if (Number.isFinite(saved) && saved >= 1) return Math.round(saved)
+    } catch {
+      /* Private browsing */
+    }
+    return 30
+  })
+  const [goalReps, setGoalReps] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('motion.camera.goalReps'))
+      if (Number.isFinite(saved) && saved >= 1) return Math.round(saved)
+    } catch {
+      /* Private browsing */
+    }
+    return 10
+  })
+  const [countOffset, setCountOffset] = useState(0)
+  const [roundStartedAt, setRoundStartedAt] = useState<number | null>(null)
+  const [remainingMs, setRemainingMs] = useState(() => goalSeconds * 1000)
+  const [roundExpired, setRoundExpired] = useState(false)
+  const [frozenCount, setFrozenCount] = useState<number | null>(null)
+  const [resetPulse, setResetPulse] = useState(0)
   const [options, toggle] = useState<Options>(initial)
   const [time, clock] = useState(0)
   const [duration, length] = useState(0)
@@ -279,6 +303,11 @@ export default function MotionLab() {
     liveLogRef.current = []
     setLiveLogCount(0)
     setActualDelegate(null)
+    setCountOffset(0)
+    setRoundStartedAt(null)
+    setRemainingMs(goalSeconds * 1000)
+    setRoundExpired(false)
+    setFrozenCount(null)
     start(true)
     try {
       await camera(
@@ -356,6 +385,102 @@ export default function MotionLab() {
   const all = cam ? (live?.reps ?? []) : (analysis?.result.reps ?? [])
   const reps = cam ? all : all.filter((r) => r.end <= time + 0.01)
   const valid = reps.filter((r) => r.status === 'valid').length
+  const validRef = useRef(valid)
+  validRef.current = valid
+  const countOffsetRef = useRef(countOffset)
+  countOffsetRef.current = countOffset
+  const goalSecondsRef = useRef(goalSeconds)
+  goalSecondsRef.current = goalSeconds
+  const liveReady = cam && active && live?.startedAt !== undefined
+  const liveReadyRef = useRef(liveReady)
+  liveReadyRef.current = liveReady
+
+  function updateGoalSeconds(nextRaw: number) {
+    const next = Math.max(1, Math.min(3600, Math.round(Number.isFinite(nextRaw) ? nextRaw : 1)))
+    setGoalSeconds(next)
+    try {
+      localStorage.setItem('motion.camera.goalSeconds', String(next))
+    } catch {
+      /* Session only */
+    }
+    if (roundStartedAt === null || roundExpired) {
+      setRemainingMs(next * 1000)
+    }
+  }
+  function updateGoalReps(nextRaw: number) {
+    const next = Math.max(1, Math.min(999, Math.round(Number.isFinite(nextRaw) ? nextRaw : 1)))
+    setGoalReps(next)
+    try {
+      localStorage.setItem('motion.camera.goalReps', String(next))
+    } catch {
+      /* Session only */
+    }
+  }
+  function resetRound() {
+    setCountOffset(validRef.current)
+    setFrozenCount(null)
+    setRoundExpired(false)
+    setRemainingMs(goalSecondsRef.current * 1000)
+    setRoundStartedAt(liveReadyRef.current ? performance.now() : null)
+    setResetPulse((n) => n + 1)
+  }
+
+  useEffect(() => {
+    if (!cam || !active) {
+      setRoundStartedAt(null)
+      return
+    }
+    if (liveReady && roundStartedAt === null && !roundExpired) {
+      setCountOffset(validRef.current)
+      setFrozenCount(null)
+      setRemainingMs(goalSecondsRef.current * 1000)
+      setRoundStartedAt(performance.now())
+    }
+  }, [cam, active, liveReady, roundStartedAt, roundExpired])
+
+  useEffect(() => {
+    if (!cam || !active || roundStartedAt === null || roundExpired) return
+    const targetMs = goalSeconds * 1000
+    const tick = () => {
+      const left = Math.max(0, targetMs - (performance.now() - roundStartedAt))
+      setRemainingMs(left)
+      if (left <= 0) {
+        setRoundExpired(true)
+        setFrozenCount(Math.max(0, validRef.current - countOffsetRef.current))
+      }
+    }
+    tick()
+    const id = window.setInterval(tick, 100)
+    return () => window.clearInterval(id)
+  }, [cam, active, roundStartedAt, roundExpired, goalSeconds])
+
+  useEffect(() => {
+    if (!cam) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      e.preventDefault()
+      resetRound()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [cam])
+
+  const countedValid = Math.max(0, valid - countOffset)
+  const displayCount = cam ? (frozenCount !== null ? frozenCount : countedValid) : valid
+  const goalMet = cam && displayCount >= goalReps
+  const goalProgress = Math.min(1, displayCount / Math.max(1, goalReps))
+  const remainingLabel =
+    remainingMs < 10_000 ? `${(Math.max(0, remainingMs) / 1000).toFixed(1)}s` : `${Math.ceil(remainingMs / 1000)}s`
   const last = reps.at(-1)
   const now = cam ? (frame?.t ?? 0) : time
   const recent =
@@ -441,6 +566,11 @@ export default function MotionLab() {
     show(0)
     flip(next && !simVideo && front)
     stream(undefined)
+    setCountOffset(0)
+    setRoundStartedAt(null)
+    setRemainingMs(goalSeconds * 1000)
+    setRoundExpired(false)
+    setFrozenCount(null)
     clock(0)
     play(false)
     warn('')
@@ -658,6 +788,32 @@ export default function MotionLab() {
                   </select>
                 </label>
                 {rotateButton}
+                <label className="ml-goal-input">
+                  Giây{' '}
+                  <input
+                    type="number"
+                    min={1}
+                    max={3600}
+                    step={1}
+                    value={goalSeconds}
+                    onChange={(e) => updateGoalSeconds(Number(e.target.value))}
+                  />
+                </label>
+                <label className="ml-goal-input">
+                  Lượt{' '}
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    step={1}
+                    value={goalReps}
+                    onChange={(e) => updateGoalReps(Number(e.target.value))}
+                  />
+                </label>
+                <button type="button" onClick={resetRound} title="Reset số lần đã đếm (phím Space)">
+                  <RotateCcw />
+                  Reset (Space)
+                </button>
                 {active && size.width > 0 && (
                   <small>
                     Camera {size.width} × {size.height}
@@ -785,6 +941,36 @@ export default function MotionLab() {
               {expanded && (
                 <div className="ml-tools">
                   {rotateButton}
+                  {cam && (
+                    <>
+                      <label className="ml-goal-input" aria-label="Số giây mục tiêu">
+                        Giây{' '}
+                        <input
+                          type="number"
+                          min={1}
+                          max={3600}
+                          step={1}
+                          value={goalSeconds}
+                          onChange={(e) => updateGoalSeconds(Number(e.target.value))}
+                        />
+                      </label>
+                      <label className="ml-goal-input" aria-label="Số lượt mục tiêu">
+                        Lượt{' '}
+                        <input
+                          type="number"
+                          min={1}
+                          max={999}
+                          step={1}
+                          value={goalReps}
+                          onChange={(e) => updateGoalReps(Number(e.target.value))}
+                        />
+                      </label>
+                      <button type="button" onClick={resetRound} title="Reset số lần đã đếm (phím Space)">
+                        <RotateCcw />
+                        Reset (Space)
+                      </button>
+                    </>
+                  )}
                   <span>{error || progress || feedback}</span>
                   {cam ? (
                     <button onClick={() => (active ? task.current?.abort() : void begin())}>
@@ -800,20 +986,63 @@ export default function MotionLab() {
                   )}
                 </div>
               )}
-              <div className="ml-count">
-                <b key={valid}>{valid}</b> đạt{' '}
-              </div>
+              {cam ? (
+                <>
+                  <div
+                    className="ml-count ml-count-goal ml-count-left"
+                    data-met={goalMet}
+                    data-expired={roundExpired}
+                    data-pulse={resetPulse}
+                  >
+                    <span className="ml-count-reps">
+                      <b key={`${resetPulse}-${displayCount}`}>{displayCount}</b>
+                      <small>/{goalReps} lượt</small>
+                    </span>
+                    <div className="ml-count-bar" aria-hidden="true">
+                      <span style={{ width: `${goalProgress * 100}%` }} />
+                    </div>
+                    <div className="ml-count-meta">
+                      {roundExpired
+                        ? goalMet
+                          ? 'Đạt mục tiêu!'
+                          : `Thiếu ${Math.max(0, goalReps - displayCount)} lượt`
+                        : goalMet
+                          ? 'Đạt mục tiêu! · Space để reset'
+                          : preparing
+                            ? 'Chờ sẵn sàng…'
+                            : 'Space để reset'}
+                    </div>
+                  </div>
+                  <div
+                    className="ml-count ml-count-timer-box ml-count-right"
+                    data-low={remainingMs <= 5000 && !roundExpired}
+                    data-expired={roundExpired}
+                    data-met={goalMet}
+                  >
+                    <b>{remainingLabel}</b>
+                    <div className="ml-count-meta">
+                      {roundExpired ? 'Hết giờ' : `Mục tiêu ${goalSeconds}s`}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="ml-count">
+                  <b key={valid}>{valid}</b> đạt{' '}
+                </div>
+              )}
             </div>
             <div className="ml-cue" data-lost={!!sample?.issue || (cam && !!error)}>
               {cam && error ? <span role="alert">{error}</span> : feedback}
             </div>
             {student && (
               <>
-                <progress max={10} value={valid} />
+                <progress max={cam ? goalReps : 10} value={displayCount} />
                 <p>
                   {complete
-                    ? 'Kết thúc · ' + valid + ' lần đạt'
-                    : 'Mục tiêu thử · 10 lần trong tầm thoải mái'}
+                    ? 'Kết thúc · ' + displayCount + ' lần đạt'
+                    : cam
+                      ? `Mục tiêu · ${goalReps} lượt trong ${goalSeconds}s (${remainingLabel} còn lại)`
+                      : 'Mục tiêu thử · 10 lần trong tầm thoải mái'}
                 </p>
               </>
             )}

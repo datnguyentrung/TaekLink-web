@@ -181,6 +181,7 @@
   background: #0b2135de;
   border-radius: 12px;
   padding: 4px 13px;
+  z-index: 2;
 }
 .ml-count b {
   font-size: 27px;
@@ -191,6 +192,150 @@
   color: #73ffd8;
   font-weight: 800;
   font-style: normal;
+}
+.ml-goal-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ml-goal-input input[type='number'] {
+  width: 68px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid #cedde5;
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  text-align: center;
+}
+.ml-count-goal,
+.ml-count-timer-box {
+  padding: 16px 22px;
+  border: 1px solid #ffffff38;
+  border-radius: 22px;
+  backdrop-filter: blur(8px);
+  max-width: calc(46% - 14px);
+  height: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.ml-count-left {
+  left: 12px;
+  align-items: flex-start;
+}
+.ml-count-right {
+  left: auto;
+  right: 12px;
+  align-items: flex-end;
+  text-align: right;
+}
+.ml-count-goal[data-met='true'],
+.ml-count-timer-box[data-met='true'] {
+  background: #063d34eb;
+  border-color: #69f0ca88;
+}
+.ml-count-goal[data-expired='true'][data-met='false'],
+.ml-count-timer-box[data-expired='true'][data-met='false'] {
+  background: #4b2316eb;
+  border-color: #ff9c6e88;
+}
+.ml-count-reps {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 0.9;
+}
+.ml-count-reps b {
+  font-size: clamp(88px, 24dvh, 260px);
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 0.85;
+}
+.ml-count-reps small {
+  font-size: clamp(20px, 3.6dvh, 36px);
+  color: #cbe2ee;
+  font-weight: 750;
+}
+.ml-count-timer-box b {
+  display: block;
+  font-size: clamp(56px, 14dvh, 160px);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: #73ffd8;
+  line-height: 0.9;
+}
+.ml-count-timer-box[data-low='true'] b {
+  color: #ffbe5c;
+}
+.ml-count-timer-box[data-expired='true'][data-met='false'] b {
+  color: #ff9b7b;
+}
+.ml-count-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: #ffffff26;
+  overflow: hidden;
+  margin-top: 12px;
+}
+.ml-count-bar span {
+  display: block;
+  height: 100%;
+  background: #69f0ca;
+  transition: width 0.18s ease-out;
+}
+.ml-count-goal[data-expired='true'][data-met='false'] .ml-count-bar span {
+  background: #ff9b7b;
+}
+.ml-count-meta {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #d6e8f2;
+  letter-spacing: 0.01em;
+}
+.ml-expanded .ml-count-left {
+  left: max(20px, env(safe-area-inset-left));
+  top: 50%;
+  transform: translateY(-50%);
+}
+.ml-expanded .ml-count-right {
+  left: auto;
+  right: max(20px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+}
+.ml-expanded .ml-count-goal,
+.ml-expanded .ml-count-timer-box {
+  height: 50dvh;
+  padding: 24px 36px;
+  border-radius: 28px;
+  max-width: calc(44% - 20px);
+}
+.ml-expanded .ml-count-reps b {
+  font-size: clamp(180px, 42dvh, 460px);
+  line-height: 0.85;
+}
+.ml-expanded .ml-count-reps small {
+  font-size: clamp(36px, 6.5dvh, 80px);
+}
+.ml-expanded .ml-count-timer-box b {
+  font-size: clamp(110px, 24dvh, 280px);
+}
+.ml-expanded .ml-count-bar {
+  height: 14px;
+  margin-top: 18px;
+}
+.ml-expanded .ml-count-meta {
+  margin-top: 14px;
+  font-size: clamp(18px, 2.8dvh, 32px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .ml-count b,
@@ -354,13 +499,28 @@
   position: absolute;
   bottom: max(10px, env(safe-area-inset-bottom));
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   color: white;
   background: #071623de;
   padding: 8px 12px;
   border-radius: 14px;
   max-width: 96%;
+  z-index: 2;
+}
+.ml-tools .ml-goal-input {
+  color: #e6f1f8;
+  font-size: 13px;
+}
+.ml-tools .ml-goal-input input[type='number'] {
+  width: 62px;
+  min-height: 36px;
+  padding: 4px 6px;
+  background: #0f293d;
+  color: white;
+  border-color: #ffffff44;
 }
 .ml-tools button {
   flex: none;
