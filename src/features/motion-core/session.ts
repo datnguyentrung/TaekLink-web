@@ -142,7 +142,6 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
 
       await new Promise<void>((resolve, reject) => {
         let id = 0
-        let catchupTimer: ReturnType<typeof setTimeout> | undefined
         let watchdog: ReturnType<typeof setTimeout> | undefined
         let useVideo = !appleMobile && !!video.requestVideoFrameCallback
         let copyFrames = appleMobile
@@ -151,8 +150,6 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
         let lastPresentedFrames = 0
         const cancelScheduledFrame = () => {
           clearTimeout(watchdog)
-          clearTimeout(catchupTimer)
-          catchupTimer = undefined
           if (sourceVideoUrl) video.removeEventListener('ended', onEnded)
           if (useVideo) video.cancelVideoFrameCallback(id)
           else cancelAnimationFrame(id)
@@ -161,17 +158,8 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
           cancelScheduledFrame()
           reject(error)
         }
-        const schedule = (catchup = false) => {
+        const schedule = () => {
           if (signal.aborted) return
-          if (catchup) {
-            // A newer frame already arrived while inference was busy; grab it immediately
-            // instead of idling until the next rVFC boundary (~27ms saved at 39ms/frame).
-            catchupTimer = setTimeout(() => {
-              catchupTimer = undefined
-              tick(performance.now())
-            }, 0)
-            return
-          }
           if (!useVideo) {
             id = requestAnimationFrame(tick)
             return
@@ -214,10 +202,10 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
             const now = performance.now()
             const quality = useVideo ? undefined : video.getVideoPlaybackQuality?.()
             const presentedFrames = quality ? quality.totalVideoFrames - quality.droppedVideoFrames : 0
-            const hasNewFrame = mediaTime > lastMediaTime || presentedFrames > lastPresentedFrames
-            let processedThisTick = false
+            const hasNewFrame = meta
+              ? mediaTime > lastMediaTime && meta.presentedFrames > shown
+              : mediaTime > lastMediaTime || presentedFrames > lastPresentedFrames
             if (hasNewFrame && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
-              processedThisTick = true
               // The preview may keep presenting frames even when its media clock stalls.
               const t = mediaTime > previous ? mediaTime : previous + Math.max(1, now - lastFreshAt)
               if (mediaTime > lastMediaTime) lastMediaTime = mediaTime
@@ -282,22 +270,25 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
               let frameDropped = 0
               if (!processed) {
                 first = t
+                if (meta) shown = meta.presentedFrames
               } else {
-                frameDropped = Math.max(
-                  0,
-                  meta
-                    ? meta.presentedFrames - shown - 1
-                    : Math.round(
-                        ((t - previous) * (videoTrack?.getSettings().frameRate || 30)) / 1000,
-                      ) - 1,
-                )
+                if (meta) {
+                  frameDropped = Math.max(0, meta.presentedFrames - shown - 1)
+                  shown = meta.presentedFrames
+                } else {
+                  frameDropped = Math.max(
+                    0,
+                    Math.round(
+                      ((t - previous) * (videoTrack?.getSettings().frameRate || 30)) / 1000,
+                    ) - 1,
+                  )
+                }
                 if (frameDropped > 0) {
                   dropped += frameDropped
                   droppedByReason.camera_dropped += frameDropped
                   telemetry.recordDrop('camera_dropped', frameDropped)
                 }
               }
-              shown = meta?.presentedFrames ?? 0
               const frameGap = t - previous
               previous = t
               processed++
@@ -408,12 +399,7 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
               fail(new Error('Camera đang mở nhưng nhận diện không nhận được khung hình mới. Hãy thử mở lại camera.'))
               return
             }
-            const frameAlreadyPending =
-              processedThisTick &&
-              useVideo &&
-              video.readyState >= 2 &&
-              video.currentTime * 1000 > lastMediaTime + 1
-            schedule(frameAlreadyPending)
+            schedule()
           } catch (error) {
             fail(error)
           }

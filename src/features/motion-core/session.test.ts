@@ -188,4 +188,55 @@ describe('motion-core startMotionSession', () => {
     expect(trackStop).toHaveBeenCalledOnce()
     expect(video.srcObject).toBeNull()
   })
+
+  it('counts dropped frames accurately on 30 FPS rVFC and rejects duplicate presentedFrames', async () => {
+    const pose: PoseDetector = {
+      detect: (_src, tMs) => readyFrame(tMs),
+      close: vi.fn(),
+    }
+    const video = {
+      srcObject: null as unknown,
+      readyState: 2,
+      videoWidth: 480,
+      videoHeight: 640,
+      currentTime: 0,
+      play: vi.fn(async () => {}),
+      requestVideoFrameCallback: vi.fn((cb) => {
+        callbacks.push(cb)
+        return callbacks.length
+      }),
+      cancelVideoFrameCallback: vi.fn(),
+    } as unknown as HTMLVideoElement
+
+    const updates: LiveMotionUpdate[] = []
+    const handle = startMotionSession({
+      video,
+      config: { ...defaults('run', 'front'), smoothing: 0 },
+      pose,
+      onUpdate: (u) => updates.push(u),
+    })
+
+    await new Promise((r) => setTimeout(r, 10))
+
+    // Consecutive 30fps frames, then duplicate presentedFrames, then 1 skipped frame.
+    const sequence = [
+      { mediaTime: 1 / 30, presentedFrames: 1 },
+      { mediaTime: 2 / 30, presentedFrames: 2 },
+      { mediaTime: 2 / 30, presentedFrames: 2 }, // duplicate -> must be ignored
+      { mediaTime: 3 / 30, presentedFrames: 2 }, // same presentedFrames -> must be ignored
+      { mediaTime: 4 / 30, presentedFrames: 4 }, // skipped frame #3 -> dropped += 1
+      { mediaTime: 5 / 30, presentedFrames: 5 },
+    ]
+    for (const meta of sequence) {
+      const cb = callbacks.shift()
+      if (!cb) break
+      cb(meta.mediaTime * 1000, meta as VideoFrameCallbackMetadata)
+    }
+
+    handle.stop()
+    await handle.finished
+
+    expect(updates.map((u) => u.processed)).toEqual([1, 2, 3, 4])
+    expect(updates.at(-1)?.dropped).toBe(1)
+  })
 })

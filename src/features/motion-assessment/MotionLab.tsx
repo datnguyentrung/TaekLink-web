@@ -1062,12 +1062,12 @@ export default function MotionLab() {
                 </>
               )}
               {tab === 1 && (
-                <fieldset disabled={locked}>
+                <fieldset disabled={busy}>
                   <Profiles
                     config={config}
                     set={(c) => {
                       set(c)
-                      stream(undefined)
+                      if (!active) stream(undefined)
                     }}
                   />
                 </fieldset>
