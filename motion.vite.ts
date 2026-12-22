@@ -72,7 +72,6 @@ export function motionLab(): Plugin {
       }
     },
     configureServer(server) {
-      let clips: ReturnType<typeof inventory> | undefined
       server.middlewares.use((req, res, next) => {
         const url = req.url?.split('?')[0] ?? ''
         let path: string
@@ -94,7 +93,7 @@ export function motionLab(): Plugin {
         }
         if (url === '/__motion/clips') {
           res.setHeader('Content-Type', 'application/json')
-          return res.end(JSON.stringify((clips ??= inventory(resolve('public', folder)))))
+          return res.end(JSON.stringify(inventory(resolve('public', folder))))
         }
         if (url === '/__motion/pose.task') {
           const file = '.motion-local/pose.task'

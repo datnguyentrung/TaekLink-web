@@ -144,6 +144,7 @@ export interface MotionSessionOptions {
   config: Config
   pose: PoseDetector
   facingMode?: 'user' | 'environment'
+  sourceVideoUrl?: string
   calibrationMs?: number
   onUpdate: (update: LiveMotionUpdate) => void
   signal?: AbortSignal

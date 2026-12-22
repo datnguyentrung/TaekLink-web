@@ -84,8 +84,32 @@ export default function MotionLab() {
   const [student, preview] = useState(false)
   const [cam, source] = useState(false)
   const [front, face] = useState(true)
+  const [simVideo, setSimVideo] = useState(false)
+  const [delegate, setDelegate] = useState<'CPU' | 'GPU'>('CPU')
+  const [scanMaxEdge, setScanMaxEdge] = useState<number>(640)
+  const [scanNumPoses, setScanNumPoses] = useState<1 | 2>(1)
+  const [scanMode, setScanMode] = useState<'sequential' | 'seek'>('sequential')
+  const [actualDelegate, setActualDelegate] = useState<{ mode: 'CPU' | 'GPU'; fallback: boolean } | null>(null)
   const [mirror, flip] = useState(false)
   const [live, stream] = useState<Live>()
+  const liveLogRef = useRef<
+    {
+      t: number
+      dt: number
+      latency: number
+      dropped: number
+      fps: number
+      phase: string
+      issue: string
+      height: number
+      angle: number
+      reached: boolean
+      confidence: number
+      side: string
+      eventsCount: number
+    }[]
+  >([])
+  const [liveLogCount, setLiveLogCount] = useState(0)
   const [active, start] = useState(false)
   const [options, toggle] = useState<Options>(initial)
   const [time, clock] = useState(0)
@@ -221,10 +245,22 @@ export default function MotionLab() {
           (list.length === 1 || (config.exercise === c.exercise && config.view === c.view))
             ? config
             : profile(c.exercise, c.view)
-        const update = (n: number) =>
-          report(i + 1 + '/' + list.length + ' · ' + Math.round(100 * n) + '%')
+        const update = (
+          n: number,
+          stats?: { decodeMs: number; inferMs: number; count: number; total: number },
+        ) => {
+          const base = i + 1 + '/' + list.length + ' · ' + Math.round(100 * n) + '%'
+          if (!stats || stats.count === 0) return report(base)
+          const avgDecode = (stats.decodeMs / stats.count).toFixed(0)
+          const avgInfer = (stats.inferMs / stats.count).toFixed(0)
+          report(`${base} · Seek ${avgDecode}ms · AI ${avgInfer}ms (${stats.count}/${stats.total})`)
+        }
         update(0)
-        const recording = await scan(c, job.signal, update)
+        const recording = await scan(c, job.signal, update, delegate, {
+          maxEdge: scanMaxEdge,
+          numPoses: scanNumPoses,
+          mode: scanMode,
+        })
         save((prev) => ({ ...prev, [c.name]: { config: cfg, recording } }))
       }
       if (list.length === 1 && list[0] === clip && tab !== 3) seek(0)
@@ -238,9 +274,41 @@ export default function MotionLab() {
     const job = (task.current = new AbortController())
     warn('')
     stream(undefined)
+    liveLogRef.current = []
+    setLiveLogCount(0)
+    setActualDelegate(null)
     start(true)
     try {
-      await camera(video.current!, config, front, job.signal, stream, () => angleRef.current)
+      await camera(
+        video.current!,
+        config,
+        front,
+        job.signal,
+        (next) => {
+          const prev = liveLogRef.current.at(-1)
+          liveLogRef.current.push({
+            t: Number(next.frame.t.toFixed(2)),
+            dt: prev ? Number((next.frame.t - prev.t).toFixed(2)) : 0,
+            latency: Number(next.frame.latency.toFixed(2)),
+            dropped: next.dropped,
+            fps: Number(next.fps.toFixed(2)),
+            phase: next.sample.phase,
+            issue: next.sample.issue,
+            height: Number(next.sample.height.toFixed(4)),
+            angle: Number(next.sample.angle.toFixed(2)),
+            reached: next.sample.reached,
+            confidence: Number(next.sample.confidence.toFixed(4)),
+            side: next.sample.side,
+            eventsCount: next.sample.events.length,
+          })
+          setLiveLogCount(liveLogRef.current.length)
+          stream(next)
+        },
+        () => angleRef.current,
+        simVideo ? clip.url : undefined,
+        delegate,
+        (mode, fallback) => setActualDelegate({ mode, fallback }),
+      )
     } catch (e) {
       if (!job.signal.aborted) warn('Không thể mở camera. ' + String(e))
     } finally {
@@ -303,6 +371,44 @@ export default function MotionLab() {
     priorConfig.current = config
     prior.current = valid
   }, [valid, sound, cam, active, playing, config])
+  function exportLiveLog() {
+    const samples = liveLogRef.current
+    if (!samples.length) return
+    const latencies = samples.map((s) => s.latency)
+    const avgLatencyMs = latencies.reduce((a, b) => a + b, 0) / latencies.length
+    const maxLatencyMs = Math.max(...latencies)
+    const payload = {
+      source: simVideo ? 'simulated-video' : 'camera',
+      clipName: simVideo ? clip.name : null,
+      requestedDelegate: delegate,
+      actualDelegate: actualDelegate?.mode ?? delegate,
+      delegateFallback: actualDelegate?.fallback ?? false,
+      exercise: config.exercise,
+      view: config.view,
+      config,
+      exportedAt: new Date().toISOString(),
+      userAgent: navigator.userAgent,
+      summary: {
+        processed: live?.processed ?? samples.length,
+        dropped: live?.dropped ?? samples.at(-1)?.dropped ?? 0,
+        finalFps: Number((live?.fps ?? samples.at(-1)?.fps ?? 0).toFixed(2)),
+        avgLatencyMs: Number(avgLatencyMs.toFixed(2)),
+        maxLatencyMs: Number(maxLatencyMs.toFixed(2)),
+        repCount: live?.reps.length ?? 0,
+        validCount: live?.reps.filter((r) => r.status === 'valid').length ?? 0,
+      },
+      reps: live?.reps ?? [],
+      samples,
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const tag = simVideo ? clip.name.replace(/\.[^.]+$/, '') : 'camera'
+    a.href = url
+    a.download = `motion-log-${tag}-${Date.now()}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
   const complete = cam ? live && !active : duration > 0 && time >= duration - 1
   const fps = cam ? live?.fps : analysis ? 1000 / analysis.result.latency : 0
   const step = (n: number) => {
@@ -316,7 +422,7 @@ export default function MotionLab() {
     setSize({ width: 0, height: 0 })
     source(next)
     show(0)
-    flip(next && front)
+    flip(next && !simVideo && front)
     stream(undefined)
     clock(0)
     play(false)
@@ -374,20 +480,97 @@ export default function MotionLab() {
                 </select>
               </label>
             ) : (
-              <label>
-                Camera
-                <select
-                  disabled={locked}
-                  value={front ? 'front' : 'rear'}
-                  onChange={(e) => {
-                    face(e.target.value === 'front')
-                    flip(e.target.value === 'front')
-                  }}
-                >
-                  <option value="front">Trước</option>
-                  <option value="rear">Sau</option>
-                </select>
-              </label>
+              <>
+                <label>
+                  Camera
+                  <select
+                    disabled={locked}
+                    value={simVideo ? 'video' : front ? 'front' : 'rear'}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      if (v === 'video') {
+                        setSimVideo(true)
+                        flip(false)
+                      } else {
+                        setSimVideo(false)
+                        face(v === 'front')
+                        flip(v === 'front')
+                      }
+                      stream(undefined)
+                    }}
+                  >
+                    <option value="front">Trước</option>
+                    <option value="rear">Sau</option>
+                    <option value="video">Video (giả lập)</option>
+                  </select>
+                </label>
+                {simVideo && (
+                  <label>
+                    Video thử nghiệm
+                    <select
+                      disabled={locked}
+                      value={clip.name}
+                      onChange={(e) => select(clips.find((c) => c.name === e.target.value)!)}
+                    >
+                      {clips.map((c) => (
+                        <option key={c.name}>{c.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            <label>
+              Xử lý
+              <select
+                disabled={locked}
+                value={delegate}
+                onChange={(e) => {
+                  setDelegate(e.target.value as 'CPU' | 'GPU')
+                  setActualDelegate(null)
+                }}
+              >
+                <option value="CPU">CPU</option>
+                <option value="GPU">GPU</option>
+              </select>
+            </label>
+            {!cam && (
+              <>
+                <label>
+                  Chế độ quét
+                  <select
+                    disabled={locked}
+                    value={scanMode}
+                    onChange={(e) => setScanMode(e.target.value as 'sequential' | 'seek')}
+                  >
+                    <option value="sequential">Tuần tự (không seek)</option>
+                    <option value="seek">Seek từng PTS</option>
+                  </select>
+                </label>
+                <label>
+                  Độ phân giải AI
+                  <select
+                    disabled={locked}
+                    value={scanMaxEdge}
+                    onChange={(e) => setScanMaxEdge(Number(e.target.value))}
+                  >
+                    <option value={640}>640px (nhanh)</option>
+                    <option value={480}>480px (rất nhanh)</option>
+                    <option value={0}>Gốc</option>
+                  </select>
+                </label>
+                <label>
+                  Số người
+                  <select
+                    disabled={locked}
+                    value={scanNumPoses}
+                    onChange={(e) => setScanNumPoses(Number(e.target.value) as 1 | 2)}
+                  >
+                    <option value={1}>1 người (nhanh)</option>
+                    <option value={2}>2 người (kiểm tra trùng)</option>
+                  </select>
+                </label>
+              </>
             )}
             <label>
               Bài tập
@@ -781,8 +964,26 @@ export default function MotionLab() {
                     </p>
                   )}
                   {cam && live && (
+                    <div className="ml-row">
+                      <span>
+                        {actualDelegate
+                          ? `Delegate: ${actualDelegate.mode}${actualDelegate.fallback ? ' (fallback từ GPU)' : ''}`
+                          : `Delegate: ${delegate}`}{' '}
+                        · {live.processed} khung đã đo · {live.dropped} bỏ qua
+                      </span>
+                      {liveLogCount > 0 && (
+                        <button onClick={exportLiveLog}>Xuất log ({liveLogCount} khung)</button>
+                      )}
+                    </div>
+                  )}
+                  {!cam && recording && (
                     <p>
-                      {live.processed} khung đã đo · {live.dropped} bỏ qua
+                      Delegate: {recording.delegate ?? 'CPU'}
+                      {recording.fallback ? ' (fallback từ GPU)' : ''} · {recording.frames.length} khung · Tổng{' '}
+                      {(recording.elapsedMs / 1000).toFixed(2)}s (Seek/Decode{' '}
+                      {(recording.decodeMs / 1000).toFixed(2)}s · AI{' '}
+                      {(recording.inferMs / 1000).toFixed(2)}s · TB{' '}
+                      {(recording.inferMs / Math.max(1, recording.frames.length)).toFixed(1)} ms/khung)
                     </p>
                   )}
                   {!cam && analysis && (

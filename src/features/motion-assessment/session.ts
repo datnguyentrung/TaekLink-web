@@ -1,5 +1,5 @@
 import { createEngine, startMotionSession } from '../motion-core'
-import { openPose, type scan } from './pose'
+import { openPoseWithDelegate, type scan } from './pose'
 import type { Clip, Config, Frame, Rep, Result, Sample } from './types'
 
 export type Recording = Awaited<ReturnType<typeof scan>>
@@ -9,10 +9,11 @@ export function replay(clip: Clip, config: Config, recording: Recording) {
   const engine = createEngine(config)
   const samples = frames.map((f) => engine.push(f))
   const reps = [...samples.flatMap((s) => s.events), ...engine.finish()]
+  const delegateLabel = recording.delegate ?? 'CPU'
   const result: Result = {
     clip,
     config,
-    model: 'Pose Landmarker Lite float16 v1 · Tasks 1.4.0 CPU',
+    model: `Pose Landmarker Lite float16 v1 · Tasks 1.4.0 ${delegateLabel}${recording.fallback ? ' (fallback)' : ''}`,
     reps,
     processed: frames.length,
     lost: samples.filter((s) => s.issue).length,
@@ -42,15 +43,20 @@ export async function camera(
   signal: AbortSignal,
   update: (live: Live) => void,
   getRotation: () => number,
+  sourceVideoUrl?: string,
+  preferredDelegate: 'CPU' | 'GPU' = 'CPU',
+  onDelegate?: (actual: 'CPU' | 'GPU', fallback: boolean) => void,
 ) {
-  const pose = await openPose()
+  const { detector: pose, delegate, fallback } = await openPoseWithDelegate(preferredDelegate)
+  onDelegate?.(delegate, fallback)
   try {
     const handle = startMotionSession({
       video,
       config,
       pose,
       facingMode: front ? 'user' : 'environment',
-      calibrationMs: 3000,
+      sourceVideoUrl,
+      calibrationMs: sourceVideoUrl ? 0 : 3000,
       signal,
       getRotation,
       onUpdate: (live) => {

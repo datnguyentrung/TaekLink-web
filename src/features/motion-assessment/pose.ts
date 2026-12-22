@@ -3,12 +3,29 @@ import { resolveProductionPoseAssets } from '../game/adventure/motion/production
 import type { Clip, Frame } from './types'
 
 /** Motion Lab uses the same bundled pose assets as the game. */
-export async function openPose() {
+export async function openPose(delegate: 'CPU' | 'GPU' = 'CPU', numPoses: 1 | 2 = 2) {
   return createMediaPipePoseAdapter({
     ...resolveProductionPoseAssets(),
-    numPoses: 2,
-    delegate: 'CPU',
+    numPoses,
+    delegate,
   })
+}
+
+export async function openPoseWithDelegate(
+  preferred: 'CPU' | 'GPU' = 'CPU',
+  numPoses: 1 | 2 = 2,
+) {
+  if (preferred === 'GPU') {
+    try {
+      const detector = await openPose('GPU', numPoses)
+      return { detector, delegate: 'GPU' as const, fallback: false }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(`Không thể khởi tạo GPU (${message}).`)
+    }
+  }
+  const detector = await openPose('CPU', numPoses)
+  return { detector, delegate: 'CPU' as const, fallback: false }
 }
 
 async function decode(video: HTMLVideoElement, signal: AbortSignal, time?: number) {
@@ -38,35 +55,169 @@ async function decode(video: HTMLVideoElement, signal: AbortSignal, time?: numbe
   }
 }
 
-/** Paused decoder, independent of rendered FPS and playback speed.
- * Seek inside each presentation interval, use its original PTS for inference.
+export type ScanMode = 'seek' | 'sequential'
+
+export type ScanOptions = {
+  /** Max longest edge (px) drawn to an offscreen canvas before inference. 0 = original resolution. */
+  maxEdge?: number
+  numPoses?: 1 | 2
+  mode?: ScanMode
+}
+
+/** Offline decoder for Motion Lab.
+ * - `seek`: exact per-PTS seeking (default for backward compatibility / tests).
+ * - `sequential`: plays muted video with `requestVideoFrameCallback` to eliminate H.264 I-frame seek stalls.
  */
-export async function scan(clip: Clip, signal: AbortSignal, onProgress: (ratio: number) => void) {
+export async function scan(
+  clip: Clip,
+  signal: AbortSignal,
+  onProgress: (
+    ratio: number,
+    stats?: { decodeMs: number; inferMs: number; count: number; total: number },
+  ) => void,
+  preferredDelegate: 'CPU' | 'GPU' = 'CPU',
+  options?: ScanOptions,
+) {
   signal.throwIfAborted()
+  const maxEdge = options?.maxEdge ?? 0
+  const numPoses = options?.numPoses ?? 2
+  const requestedMode: ScanMode = options?.mode ?? 'seek'
   const start = performance.now()
-  const pose = await openPose()
+  const { detector: pose, delegate, fallback } = await openPoseWithDelegate(preferredDelegate, numPoses)
   const loaded = performance.now()
   const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'auto'
+  video.src = clip.url
+  const canvas = maxEdge > 0 ? document.createElement('canvas') : null
+  const ctx = canvas?.getContext('2d') ?? null
+
+  const toPoseSource = (v: HTMLVideoElement) => {
+    if (!canvas || !ctx || maxEdge <= 0 || !v.videoWidth || !v.videoHeight) return v
+    const longest = Math.max(v.videoWidth, v.videoHeight)
+    if (longest <= maxEdge) return v
+    const scale = maxEdge / longest
+    const w = Math.max(1, Math.round(v.videoWidth * scale))
+    const h = Math.max(1, Math.round(v.videoHeight * scale))
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w
+      canvas.height = h
+    }
+    ctx.drawImage(v, 0, 0, w, h)
+    return canvas
+  }
+
   try {
-    video.muted = true
-    video.playsInline = true
-    video.preload = 'auto'
-    video.src = clip.url
     await decode(video, signal)
     const pts =
       clip.ptsMs ??
       Array.from({ length: Math.round(video.duration * clip.fps) }, (_, i) => (i * 1000) / clip.fps)
     if (!pts.length) throw new Error('Video không có khung hình.')
+
     const frames: Frame[] = []
-    for (const [index, t] of pts.entries()) {
-      const next = pts[index + 1] ?? video.duration * 1000
-      await decode(video, signal, (t + next) / 2000)
-      signal.throwIfAborted()
-      frames.push(pose.detect(video, t))
-      onProgress(frames.length / pts.length)
+    let decodeMs = 0
+    let inferMs = 0
+    const useSequential =
+      requestedMode === 'sequential' &&
+      typeof video.requestVideoFrameCallback === 'function' &&
+      typeof video.play === 'function'
+
+    if (useSequential) {
+      const durationMs = Math.max(1, video.duration * 1000)
+      let prevT = -Infinity
+      let lastCallbackAt = performance.now()
+      await new Promise<void>((resolve, reject) => {
+        let cbId = 0
+        let finished = false
+        const cleanup = () => {
+          finished = true
+          if (cbId) video.cancelVideoFrameCallback(cbId)
+          video.removeEventListener('ended', onEnded)
+          video.removeEventListener('error', onError)
+          signal.removeEventListener('abort', onAbort)
+        }
+        const done = () => {
+          if (finished) return
+          cleanup()
+          resolve()
+        }
+        const fail = (err: unknown) => {
+          if (finished) return
+          cleanup()
+          reject(err)
+        }
+        const onEnded = () => done()
+        const onError = () => fail(new Error(video.error?.message || 'Không đọc được video.'))
+        const onAbort = () => fail(signal.reason)
+        const onFrame = (_now: number, meta: VideoFrameCallbackMetadata) => {
+          if (finished) return
+          try {
+            const now = performance.now()
+            const t = meta.mediaTime * 1000
+            if (t > prevT) {
+              decodeMs += Math.max(0, now - lastCallbackAt)
+              prevT = t
+              const frame = pose.detect(toPoseSource(video), t)
+              inferMs += frame.latency
+              frames.push(frame)
+              lastCallbackAt = performance.now()
+              onProgress(Math.min(1, t / durationMs), {
+                decodeMs,
+                inferMs,
+                count: frames.length,
+                total: pts.length,
+              })
+            }
+            if (!video.ended) {
+              cbId = video.requestVideoFrameCallback(onFrame)
+            } else {
+              done()
+            }
+          } catch (err) {
+            fail(err)
+          }
+        }
+        video.addEventListener('ended', onEnded, { once: true })
+        video.addEventListener('error', onError, { once: true })
+        signal.addEventListener('abort', onAbort, { once: true })
+        video.playbackRate = 1
+        lastCallbackAt = performance.now()
+        cbId = video.requestVideoFrameCallback(onFrame)
+        void video.play().catch(fail)
+      })
+    } else {
+      for (const [index, t] of pts.entries()) {
+        const next = pts[index + 1] ?? video.duration * 1000
+        const decodeStart = performance.now()
+        await decode(video, signal, (t + next) / 2000)
+        decodeMs += performance.now() - decodeStart
+        signal.throwIfAborted()
+        const frame = pose.detect(toPoseSource(video), t)
+        inferMs += frame.latency
+        frames.push(frame)
+        onProgress(frames.length / pts.length, {
+          decodeMs,
+          inferMs,
+          count: frames.length,
+          total: pts.length,
+        })
+      }
     }
-    return { frames, loadMs: loaded - start, elapsedMs: performance.now() - loaded }
+    return {
+      frames,
+      loadMs: loaded - start,
+      elapsedMs: performance.now() - loaded,
+      decodeMs,
+      inferMs,
+      delegate,
+      fallback,
+      maxEdge,
+      numPoses,
+      mode: useSequential ? 'sequential' : 'seek',
+    }
   } finally {
+    video.pause?.()
     video.removeAttribute('src')
     video.load()
     pose.close()

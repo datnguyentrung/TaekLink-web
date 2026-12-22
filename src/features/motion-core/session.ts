@@ -34,6 +34,7 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
     config,
     pose,
     facingMode = 'user',
+    sourceVideoUrl,
     calibrationMs = 3000,
     onUpdate,
     signal: externalSignal,
@@ -61,24 +62,27 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
 
   async function runSession(signal: AbortSignal): Promise<void> {
     if (signal.aborted) return
-    if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Camera cần HTTPS hoặc localhost.')
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode },
-      audio: false,
-    })
+    let stream: MediaStream | undefined
     let streamStopped = false
     const stopStream = () => {
       if (streamStopped) return
       streamStopped = true
-      stream.getTracks().forEach((t) => t.stop())
+      stream?.getTracks().forEach((t) => t.stop())
     }
-    if (signal.aborted) {
-      stopStream()
-      return
+    if (!sourceVideoUrl) {
+      if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Camera cần HTTPS hoặc localhost.')
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode },
+        audio: false,
+      })
+      if (signal.aborted) {
+        stopStream()
+        return
+      }
+      signal.addEventListener('abort', stopStream, { once: true })
     }
-    signal.addEventListener('abort', stopStream, { once: true })
 
     let engine = createEngine(config)
     let rotation = getRotation()
@@ -98,7 +102,16 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
     try {
-      video.srcObject = stream
+      if (sourceVideoUrl) {
+        video.srcObject = null
+        video.src = sourceVideoUrl
+        video.loop = false
+        video.muted = true
+        video.playsInline = true
+        video.currentTime = 0
+      } else if (stream) {
+        video.srcObject = stream
+      }
       await video.play()
       signal.throwIfAborted()
 
@@ -112,6 +125,7 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
         let lastPresentedFrames = 0
         const cancelScheduledFrame = () => {
           clearTimeout(watchdog)
+          if (sourceVideoUrl) video.removeEventListener('ended', onEnded)
           if (useVideo) video.cancelVideoFrameCallback(id)
           else cancelAnimationFrame(id)
         }
@@ -143,9 +157,16 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
           },
           { once: true },
         )
-        const videoTrack = stream.getVideoTracks()[0]
+        const videoTrack = stream?.getVideoTracks()[0]
         if (videoTrack) {
           videoTrack.onended = () => fail(new Error('Camera đã ngắt kết nối.'))
+        }
+        const onEnded = () => {
+          cancelScheduledFrame()
+          resolve()
+        }
+        if (sourceVideoUrl) {
+          video.addEventListener('ended', onEnded, { once: true })
         }
 
         function tick(_: number, meta?: VideoFrameCallbackMetadata) {
@@ -298,7 +319,13 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
       }
     } finally {
       stopStream()
-      if (video.srcObject === stream) video.srcObject = null
+      if (sourceVideoUrl) {
+        video.pause()
+        video.removeAttribute('src')
+        video.load()
+      } else if (stream && video.srcObject === stream) {
+        video.srcObject = null
+      }
     }
   }
 }
