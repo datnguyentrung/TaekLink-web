@@ -151,6 +151,7 @@ type Attempt = {
   occluded?: boolean
   peakObserved?: boolean
   observedFrames?: number
+  peakPredictedOnly?: boolean
   lost: string
   amplitude: number
   speed: number
@@ -164,16 +165,35 @@ type Leg = {
   lastCompletedAt?: number
 }
 
+export const DURATION_EPSILON_MS = 1e-3
+
+export function isDurationBelow(durationMs: number, limitMs: number): boolean {
+  return durationMs < limitMs - DURATION_EPSILON_MS
+}
+
+export function isDurationAbove(durationMs: number, limitMs: number): boolean {
+  return durationMs > limitMs + DURATION_EPSILON_MS
+}
+
+export function safeDurationMs(startMs: number, endMs: number): number {
+  const raw = endMs - startMs
+  return raw < 0 && raw > -DURATION_EPSILON_MS ? 0 : raw
+}
+
 function complete(cfg: Config, side: Side, a: Attempt, end: number, interrupted = ''): Rep | undefined {
   const { start, peak, best, amplitude, speed } = a
+  const duration = safeDurationMs(start, end)
   if (amplitude < cfg.amplitude) return
-  if (a.frames < 2 && (amplitude < cfg.amplitude * 1.5 || best.lift < 0.25 || end - start < 65)) return
-  const metrics = { ...best, amplitude, speed, target: cfg.target, duration: end - start }
+  if (a.frames < 2 && (amplitude < cfg.amplitude * 1.5 || best.lift < 0.25 || isDurationBelow(duration, 65)))
+    return
+  const metrics = { ...best, amplitude, speed, target: cfg.target, duration }
   const event = { start, peak, end, side, metrics }
   const issue = interrupted || a.lost || (a.frames < 2 ? 'Thiếu mẫu quanh đỉnh' : '')
   if (issue) return { ...event, status: 'unscorable', reason: issue }
-  if (end - start < cfg.minMs || end - start > cfg.maxMs)
+  if (isDurationBelow(duration, cfg.minMs) || isDurationAbove(duration, cfg.maxMs))
     return { ...event, status: 'unscorable', reason: 'Thời lượng ngoài khoảng đo' }
+  if (a.peakPredictedOnly)
+    return { ...event, status: 'unscorable', reason: 'Đỉnh chỉ có dữ liệu dự đoán' }
   if (best.support < 0.7)
     return { ...event, status: 'unscorable', reason: 'Chưa xác định được chân trụ' }
   // Never infer a missed peak or penalize a student based on an obscured joint.
@@ -238,9 +258,11 @@ export function createEngine(config: Config) {
     if (last && t <= last.t) return { ...last, events: [] }
     const dt = last ? t - last.t : 33
     // Keep the last resting reference across a brief occlusion, never score through it.
-    const elapsed = t - lastClear
-    const events = elapsed > gapPolicy.maxInterruptMs ? interrupt(last?.t ?? t, 'Gián đoạn theo dõi') : []
-    if (elapsed > gap) {
+    const elapsed = safeDurationMs(lastClear, t)
+    const events = isDurationAbove(elapsed, gapPolicy.maxInterruptMs)
+      ? interrupt(last?.t ?? t, 'Gián đoạn theo dõi')
+      : []
+    if (isDurationAbove(elapsed, gap)) {
       previous = []
       for (const l of Object.values(legs)) if (l.attempt) l.attempt.lost = 'Gián đoạn theo dõi'
     }
@@ -252,7 +274,7 @@ export function createEngine(config: Config) {
       requiredLandmarks: required,
       minConfidence: cfg.confidence,
     })
-    const detectionEligibility = gapPolicy.allowEstimatedForDetection
+    const _detectionEligibility = gapPolicy.allowEstimatedForDetection
       ? refiner.evaluateAnalysis(refinedPose, {
           region: 'full',
           requiredLandmarks: required,
@@ -261,6 +283,7 @@ export function createEngine(config: Config) {
           maxAgeMs: gapPolicy.maxBriefGapMs,
         })
       : strictEligibility
+    void _detectionEligibility
     const analysisSet: RefinedLandmark[] = refinedPose.analysisLandmarks
     const points: Point[] = analysisSet.map((lm) => ({
       x: lm.x,
@@ -400,9 +423,11 @@ export function createEngine(config: Config) {
           a.best = f
           a.amplitude = h - leg.base!
           a.peakObserved = !gapPolicy.requireObservedForValidScore || jointObserved
+          const jointProv = frame.provenance?.[f.joint] ?? raw[f.joint]?.provenance
+          a.peakPredictedOnly = jointProv === 'PREDICTED'
         }
         a.speed = Math.max(a.speed, speed)
-        if (t - a.start > cfg.maxMs) {
+        if (isDurationAbove(safeDurationMs(a.start, t), cfg.maxMs)) {
           const rep = complete(cfg, side, a, t, 'Quá thời gian trở về')
           if (rep) events.push(rep)
           legs[side] = {}
@@ -484,6 +509,7 @@ const REASON_TO_CODE: Record<string, string> = {
   'Quá thời gian trở về': 'TIMEOUT',
   'Chưa trở về tư thế ban đầu': 'INCOMPLETE_RETURN',
   'Thiếu mẫu quanh đỉnh': 'INSUFFICIENT_PEAK_SAMPLES',
+  'Đỉnh chỉ có dữ liệu dự đoán': 'PREDICTED_ONLY_PEAK',
 }
 
 export function mapStatusToOutcome(status: Status): MotionOutcome {

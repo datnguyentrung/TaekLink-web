@@ -1,9 +1,16 @@
 import { createMediaPipePoseAdapter } from '../motion-core/pose'
+import type { DelegateMode, ModelVariant } from '../motion-core/types'
 import { resolveProductionPoseAssets } from '../game/adventure/motion/production-pose-assets'
 import type { Clip, Frame } from './types'
 
+export type OpenPoseOptions = {
+  numPoses?: number
+  delegate?: DelegateMode
+  modelVariant?: ModelVariant
+}
+
 /** Motion Lab uses the same bundled pose assets as the game. */
-export async function openPose(delegate: 'CPU' | 'GPU' = 'CPU', numPoses: 1 | 2 = 2) {
+export async function openPose(delegate: DelegateMode = 'CPU', numPoses: 1 | 2 = 2) {
   return createMediaPipePoseAdapter({
     ...resolveProductionPoseAssets(),
     numPoses,
@@ -12,7 +19,7 @@ export async function openPose(delegate: 'CPU' | 'GPU' = 'CPU', numPoses: 1 | 2 
 }
 
 export async function openPoseWithDelegate(
-  preferred: 'CPU' | 'GPU' = 'CPU',
+  preferred: DelegateMode = 'CPU',
   numPoses: 1 | 2 = 2,
 ) {
   if (preferred === 'GPU') {
@@ -26,6 +33,46 @@ export async function openPoseWithDelegate(
   }
   const detector = await openPose('CPU', numPoses)
   return { detector, delegate: 'CPU' as const, fallback: false }
+}
+
+/** Prefers requested delegate (default GPU) and falls back cleanly to CPU when unavailable. */
+export async function openPoseWithInfo(options: OpenPoseOptions = {}) {
+  const assets = resolveProductionPoseAssets()
+  const numPoses = options.numPoses ?? 1
+  const requested = options.delegate ?? 'GPU'
+  const modelVariant: ModelVariant = options.modelVariant ?? 'lite'
+  if (requested === 'GPU') {
+    try {
+      const detector = await createMediaPipePoseAdapter({
+        ...assets,
+        numPoses,
+        delegate: 'GPU',
+        modelVariant,
+      })
+      return {
+        detector,
+        delegate: 'GPU' as const,
+        fallback: false,
+        modelVariant,
+        workerMode: 'main-thread' as const,
+      }
+    } catch {
+      // Fallback cleanly on devices/browsers without WebGL/GPU delegate support.
+    }
+  }
+  const detector = await createMediaPipePoseAdapter({
+    ...assets,
+    numPoses,
+    delegate: 'CPU',
+    modelVariant,
+  })
+  return {
+    detector,
+    delegate: 'CPU' as const,
+    fallback: requested === 'GPU',
+    modelVariant,
+    workerMode: 'main-thread' as const,
+  }
 }
 
 async function decode(video: HTMLVideoElement, signal: AbortSignal, time?: number) {

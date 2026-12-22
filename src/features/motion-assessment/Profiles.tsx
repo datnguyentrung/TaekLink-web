@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defaults, ranges } from './engine'
 import type { Config } from './types'
-import { valid, key, keys, labels } from './profile'
+import { valid, key, keys, labels, descriptions } from './profile'
 export function Profiles({ config: c, set }: { config: Config; set: (c: Config) => void }) {
   const [message, note] = useState('')
   const d = defaults(c.exercise, c.view)
@@ -28,8 +28,19 @@ export function Profiles({ config: c, set }: { config: Config; set: (c: Config) 
       )}
       <div className="ml-fields">
         {keys.map((k) => (
-          <label key={k}>
-            {labels[k]} <b>{c[k]}</b>
+          <label key={k} title={descriptions[k]} className="ml-field">
+            <span className="ml-field-head">
+              <span>
+                {labels[k]}{' '}
+                <span className="ml-info" tabIndex={0} aria-label={descriptions[k]}>
+                  ?
+                  <span className="ml-tooltip" role="tooltip">
+                    {descriptions[k]}
+                  </span>
+                </span>
+              </span>
+              <b>{c[k]}</b>
+            </span>
             <input
               type="range"
               min={ranges[k][0]}

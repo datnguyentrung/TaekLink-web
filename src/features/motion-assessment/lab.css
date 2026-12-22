@@ -368,3 +368,51 @@
 .ml-expanded .ml-flash[data-swing=true] .ml-result {
   margin-bottom: max(90px, 15dvh);
 }
+.ml-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ml-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #e1ebf0;
+  color: #113248;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: help;
+  vertical-align: middle;
+}
+.ml-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  width: min(260px, 70vw);
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0f2537;
+  color: #f4f9fc;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  box-shadow: 0 6px 18px rgba(7, 22, 35, 0.28);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+  z-index: 40;
+}
+.ml-info:hover .ml-tooltip,
+.ml-info:focus .ml-tooltip,
+.ml-info:focus-within .ml-tooltip {
+  opacity: 1;
+  visibility: visible;
+}

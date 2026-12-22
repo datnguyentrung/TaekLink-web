@@ -15,7 +15,7 @@ import { camera, replay, type Live, type Recording } from './session'
 import { Profiles } from './Profiles'
 import { profile, names, views } from './profile'
 import { Annotations, Benchmark } from './Review'
-import { Chart, Overlay, type Options } from './Visual'
+import { CanvasOverlay, Chart, Overlay, type CanvasOverlayState, type Options } from './Visual'
 import type { Clip, Config, Exercise, Rep, View } from './types'
 import { MotionFeedback } from '../motion-core/MotionFeedback'
 import { playMotionSuccessTone } from '../motion-core/motion-feedback-audio'
@@ -92,6 +92,7 @@ export default function MotionLab() {
   const [actualDelegate, setActualDelegate] = useState<{ mode: 'CPU' | 'GPU'; fallback: boolean } | null>(null)
   const [mirror, flip] = useState(false)
   const [live, stream] = useState<Live>()
+  const liveRef = useRef<CanvasOverlayState | undefined>(undefined)
   const liveLogRef = useRef<
     {
       t: number
@@ -274,6 +275,7 @@ export default function MotionLab() {
     const job = (task.current = new AbortController())
     warn('')
     stream(undefined)
+    liveRef.current = undefined
     liveLogRef.current = []
     setLiveLogCount(0)
     setActualDelegate(null)
@@ -285,22 +287,6 @@ export default function MotionLab() {
         front,
         job.signal,
         (next) => {
-          const prev = liveLogRef.current.at(-1)
-          liveLogRef.current.push({
-            t: Number(next.frame.t.toFixed(2)),
-            dt: prev ? Number((next.frame.t - prev.t).toFixed(2)) : 0,
-            latency: Number(next.frame.latency.toFixed(2)),
-            dropped: next.dropped,
-            fps: Number(next.fps.toFixed(2)),
-            phase: next.sample.phase,
-            issue: next.sample.issue,
-            height: Number(next.sample.height.toFixed(4)),
-            angle: Number(next.sample.angle.toFixed(2)),
-            reached: next.sample.reached,
-            confidence: Number(next.sample.confidence.toFixed(4)),
-            side: next.sample.side,
-            eventsCount: next.sample.events.length,
-          })
           setLiveLogCount(liveLogRef.current.length)
           stream(next)
         },
@@ -308,6 +294,37 @@ export default function MotionLab() {
         simVideo ? clip.url : undefined,
         delegate,
         (mode, fallback) => setActualDelegate({ mode, fallback }),
+        {
+          singlePerson: scanNumPoses === 1,
+          enableDualPipeline: false,
+          enableTelemetry: true,
+          onVisualUpdate: (next) => {
+            const prev = liveLogRef.current.at(-1)
+            liveLogRef.current.push({
+              t: Number(next.frame.t.toFixed(2)),
+              dt: prev ? Number((next.frame.t - prev.t).toFixed(2)) : 0,
+              latency: Number(next.frame.latency.toFixed(2)),
+              dropped: next.dropped,
+              fps: Number(next.fps.toFixed(2)),
+              phase: next.sample.phase,
+              issue: next.sample.issue,
+              height: Number(next.sample.height.toFixed(4)),
+              angle: Number(next.sample.angle.toFixed(2)),
+              reached: next.sample.reached,
+              confidence: Number(next.sample.confidence.toFixed(4)),
+              side: next.sample.side,
+              eventsCount: next.sample.events.length,
+            })
+            liveRef.current =
+              next.startedAt !== undefined
+                ? {
+                    sample: next.sample,
+                    frame: next.frame,
+                    visualFrame: next.visualFrame,
+                  }
+                : undefined
+          },
+        },
       )
     } catch (e) {
       if (!job.signal.aborted) warn('Không thể mở camera. ' + String(e))
@@ -712,18 +729,27 @@ export default function MotionLab() {
                       if (!cam) clock(duration)
                     }}
                   />
-                  <Overlay
-                    sample={cam && !active ? undefined : sample}
-                    frame={frame}
-                    options={
-                      preparing
-                        ? { ...options, target: false, skeleton: !student && options.skeleton }
-                        : student
-                          ? { ...initial, skeleton: false }
-                          : options
-                    }
-                    mirror={mirror}
-                  />
+                  {cam ? (
+                    <CanvasOverlay
+                      stateRef={liveRef}
+                      active={active}
+                      options={
+                        preparing
+                          ? { ...options, target: false, skeleton: !student && options.skeleton }
+                          : student
+                            ? { ...initial, skeleton: false }
+                            : options
+                      }
+                      mirror={mirror}
+                    />
+                  ) : (
+                    <Overlay
+                      sample={sample}
+                      frame={frame}
+                      options={student ? { ...initial, skeleton: false } : options}
+                      mirror={mirror}
+                    />
+                  )}
                 </div>
               </div>
               {cam && !active && (
@@ -985,6 +1011,40 @@ export default function MotionLab() {
                       {(recording.inferMs / 1000).toFixed(2)}s · TB{' '}
                       {(recording.inferMs / Math.max(1, recording.frames.length)).toFixed(1)} ms/khung)
                     </p>
+                  )}
+                  {cam && live && (
+                    <p>
+                      {live.processed} khung đã đo · {live.dropped} bỏ qua
+                      {live.cameraFps ? ` · Cam ${Math.round(live.cameraFps)} FPS` : ''}
+                      {live.delegate ? ` · ${live.delegate}` : ''}
+                      {live.workerMode ? ` · ${live.workerMode}` : ''}
+                      {live.profile ? ` · ${live.profile}` : ''}
+                      {live.telemetry
+                        ? ` · P50 ${live.telemetry.latencyMs.p50.toFixed(1)}ms / P95 ${live.telemetry.latencyMs.p95.toFixed(1)}ms / Max ${live.telemetry.latencyMs.max.toFixed(1)}ms`
+                        : ''}
+                    </p>
+                  )}
+                  {cam && live?.telemetry && (
+                    <details>
+                      <summary>Telemetry & Diagnostics</summary>
+                      <pre>{JSON.stringify(live.telemetry, null, 2)}</pre>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(live.telemetry, null, 2)], {
+                            type: 'application/json',
+                          })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.download = `motion-telemetry-${Date.now()}.json`
+                          a.click()
+                          setTimeout(() => URL.revokeObjectURL(url), 1000)
+                        }}
+                      >
+                        Xuất Telemetry JSON
+                      </button>
+                    </details>
                   )}
                   {!cam && analysis && (
                     <Chart

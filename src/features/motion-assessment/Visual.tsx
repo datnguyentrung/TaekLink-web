@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { Config, Frame, Rep, Sample } from './types'
 import './visual.css'
 
@@ -155,6 +155,172 @@ export function Overlay({ sample, frame, options, mirror }: OverlayProps) {
       )}
     </svg>
   )
+}
+
+export type CanvasOverlayState = {
+  sample?: Sample
+  frame?: Frame
+  visualFrame?: Frame
+}
+
+type CanvasOverlayProps = {
+  stateRef: RefObject<CanvasOverlayState | undefined>
+  options: Options
+  mirror: boolean
+  active: boolean
+}
+
+/**
+ * rAF-driven Canvas 2D overlay reading directly from a ref to avoid
+ * React re-renders on every camera frame during live tracking.
+ */
+export function CanvasOverlay({ stateRef, options, mirror, active }: CanvasOverlayProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const optionsRef = useRef(options)
+  const mirrorRef = useRef(mirror)
+  useEffect(() => {
+    optionsRef.current = options
+    mirrorRef.current = mirror
+  }, [options, mirror])
+
+  useEffect(() => {
+    if (!active) {
+      const c = canvasRef.current
+      if (c) {
+        const ctx = c.getContext('2d')
+        ctx?.clearRect(0, 0, c.width, c.height)
+      }
+      return
+    }
+    let rafId = 0
+    const draw = () => {
+      const canvas = canvasRef.current
+      const st = stateRef.current
+      const opts = optionsRef.current
+      const mir = mirrorRef.current
+      if (canvas) {
+        const ratio = st?.frame?.aspect || 9 / 16
+        const w = Math.round(500 * Math.max(1, ratio))
+        const h = Math.round(500 / Math.min(1, ratio))
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w
+          canvas.height = h
+        }
+        const ctx = canvas.getContext('2d')
+        if (ctx) {
+          ctx.clearRect(0, 0, w, h)
+          const sample = st?.sample
+          const frame = st?.frame
+          const points =
+            opts.raw && frame?.people.length === 1
+              ? frame.people[0]
+              : st?.visualFrame?.people.length === 1
+                ? st.visualFrame.people[0]
+                : (sample?.points ?? [])
+          if (sample && points.length) {
+            const x = (id: number) => w * (mir ? 1 - points[id].x : points[id].x)
+            const y = (id: number) => h * points[id].y
+            const available = new Set(joints.filter((i) => points[i] && Number.isFinite(x(i) + y(i))))
+            const { joint, issue, reached, targetY, phase } = sample
+            const knee = sample.side === 'left' ? 25 : 26
+            const accent = reached ? '#54ffa7' : '#ffdc65'
+            const guide = h * targetY
+
+            if (opts.skeleton) {
+              ctx.save()
+              ctx.globalAlpha = issue ? 0.45 : 0.92
+              ctx.lineCap = 'round'
+              ctx.lineWidth = 3.4
+              for (const [a, b] of bones) {
+                if (!available.has(a) || !available.has(b)) continue
+                ctx.strokeStyle = a % 2 ? '#63f5ec' : '#e8f4ff'
+                ctx.beginPath()
+                ctx.moveTo(x(a), y(a))
+                ctx.lineTo(x(b), y(b))
+                ctx.stroke()
+              }
+              for (const i of available) {
+                ctx.beginPath()
+                ctx.arc(x(i), y(i), 5, 0, Math.PI * 2)
+                ctx.fillStyle = '#fff'
+                ctx.fill()
+                ctx.lineWidth = 2
+                ctx.strokeStyle = '#113248'
+                ctx.stroke()
+              }
+              ctx.restore()
+            }
+
+            if (opts.target && !issue && available.has(joint)) {
+              ctx.save()
+              ctx.fillStyle = accent
+              ctx.strokeStyle = accent
+              ctx.globalAlpha = 0.23
+              ctx.fillRect(w * 0.07, guide - 12, w * 0.86, 15)
+              ctx.globalAlpha = 1
+              ctx.lineWidth = 3.5
+              ctx.setLineDash([13, 6])
+              ctx.beginPath()
+              ctx.moveTo(w * 0.07, guide)
+              ctx.lineTo(w * 0.93, guide)
+              ctx.stroke()
+              ctx.setLineDash([])
+              ctx.beginPath()
+              ctx.arc(x(joint), y(joint), reached ? 22 : 16, 0, Math.PI * 2)
+              ctx.globalAlpha = 0.22
+              ctx.fill()
+              ctx.globalAlpha = 1
+              ctx.lineWidth = 4
+              ctx.stroke()
+              if (phase === 'raising' && !reached && y(joint) > guide + 52) {
+                const jx = x(joint)
+                const jy = y(joint) - 25
+                ctx.lineWidth = 5
+                ctx.lineCap = 'round'
+                ctx.lineJoin = 'round'
+                ctx.beginPath()
+                ctx.moveTo(jx, jy)
+                ctx.lineTo(jx, jy - 23)
+                ctx.moveTo(jx - 10, jy - 13)
+                ctx.lineTo(jx, jy - 23)
+                ctx.lineTo(jx + 10, jy - 13)
+                ctx.stroke()
+              }
+              ctx.restore()
+            }
+
+            if (opts.labels) {
+              ctx.save()
+              ctx.font = 'bold 14px sans-serif'
+              ctx.fillStyle = '#fff'
+              for (const i of available) {
+                ctx.fillText(String(i), Math.min(w - 25, x(i) + 7), y(i) - 7)
+              }
+              ctx.restore()
+            }
+
+            if (opts.angle && !issue && available.has(knee)) {
+              ctx.save()
+              ctx.font = 'bold 21px sans-serif'
+              ctx.textAlign = 'center'
+              ctx.fillStyle = '#fff'
+              ctx.fillText(
+                `${Math.round(sample.angle)}°`,
+                Math.max(32, Math.min(w - 32, x(knee) + (x(knee) < w / 2 ? 54 : -54))),
+                y(knee) + 6,
+              )
+              ctx.restore()
+            }
+          }
+        }
+      }
+      rafId = requestAnimationFrame(draw)
+    }
+    rafId = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(rafId)
+  }, [active, stateRef])
+
+  return <canvas ref={canvasRef} className="mv-overlay" aria-hidden="true" />
 }
 
 type ChartProps = {

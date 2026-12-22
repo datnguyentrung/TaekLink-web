@@ -4,17 +4,26 @@ export {
   createEngine,
   createMotionEngine,
   defaults,
+  DURATION_EPSILON_MS,
   EXERCISE_TO_MOTION_ID,
+  isDurationAbove,
+  isDurationBelow,
   mapExerciseToMotionId,
   mapMotionIdToExercise,
   mapRepToMotionEvent,
   mapStatusToOutcome,
   MOTION_ID_TO_EXERCISE,
   ranges,
+  safeDurationMs,
   summarizeMotionEvents,
 } from './engine'
 
-export { createMediaPipePoseAdapter, createOfflineScanAdapter } from './pose'
+export {
+  createMediaPipePoseAdapter,
+  createOfflineScanAdapter,
+  createWorkerPoseAdapter,
+  type AsyncPoseDetector,
+} from './pose'
 export { createOneEuroFilter1D, createOneEuroFilter3D } from './one-euro-filter'
 export {
   BODY_REGION_LANDMARKS,
@@ -23,6 +32,33 @@ export {
   MOTION_PROFILES,
 } from './pose-refinement'
 export { replayPoseSequence } from './pose-replay-harness'
+export { DualPosePipeline, MotionPredictor } from './dual-pipeline'
+export { OneEuroFilter, PoseRefinementEngine as FastPoseRefinementEngine, type RefinedPoseResult } from './refinement'
+export {
+  AdaptiveProfileController,
+  PERFORMANCE_PROFILES,
+  type PerformanceProfileSpec,
+  type ProfileControllerOptions,
+} from './profiles'
+export {
+  benchmarkDetector,
+  buildDeviceSignature,
+  computeInferenceDimensions,
+  detectDeviceCapabilities,
+  invalidateCachedRuntimeConfig,
+  loadCachedRuntimeConfig,
+  RESOLUTION_PRESETS,
+  resolveAdaptiveRuntime,
+  RUNTIME_CACHE_KEY,
+  RUNTIME_CACHE_TTL_MS,
+  saveCachedRuntimeConfig,
+  selectDefaultRuntimeConfig,
+  type AdaptiveResolution,
+  type DeviceCapabilities,
+  type SelectRuntimeOptions,
+} from './runtime'
+export { LatestFrameScheduler, type LatestFrameSchedulerOptions, type ScheduledItem } from './scheduler'
+export { MotionTelemetryCollector } from './telemetry'
 export { key, keys, profile, valid } from './profile'
 export { startMotionSession } from './session'
 
@@ -32,14 +68,19 @@ export type {
   BodyRegion,
   Config,
   DeepPartial,
+  DelegateMode,
+  DropReason,
+  DualPoseOutput,
   Exercise,
   Frame,
   KinematicConfig,
+  LandmarkProvenance,
   LandmarkSource,
   LiveMotionStatus,
   LiveMotionUpdate,
   Mark,
   MediaPipePoseOptions,
+  ModelVariant,
   MotionEngineConfig,
   MotionEngineHandle,
   MotionEngineSample,
@@ -55,19 +96,27 @@ export type {
   OneEuroConfig,
   OneEuroFilter1D,
   OneEuroFilter3D,
+  PerformanceProfileName,
   Point,
   PoseDetector,
   PoseRefinementConfig,
   PoseRefinementEngine,
+  PoseRefinementOptions,
   PoseSource,
+  PredictionOptions,
+  ProfileSwitchEvent,
+  ProvenanceCounts,
   RecoveryConfig,
   RefinedLandmark,
   RefinedPose,
   Rep,
+  RuntimeConfig,
   Sample,
   Side,
   Status,
+  TelemetrySnapshot,
   TrackingGapPolicy,
   TrackingState,
   View,
+  WorkerMode,
 } from './types'
