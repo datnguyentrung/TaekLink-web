@@ -33,10 +33,11 @@ export const supportToolRegistry: readonly SupportToolDefinition[] = [
   {
     id: 'poomsae',
     title: 'Poomsae',
-    description: 'Không gian công cụ cho Poomsae (đang chuẩn bị).',
+    description:
+      'Chấm điểm bài quyền Poomsae bằng AI từ video tải lên hoặc camera trực tiếp: nhận diện khung xương, đối chiếu tấn và đòn, tổng hợp điểm kỹ thuật và trình diễn.',
     icon: 'motion',
     category: 'MEDIA',
-    tags: ['Poomsae', 'Taekwondo'],
+    tags: ['Poomsae', 'Taekwondo', 'Video / Camera', 'AI Pose'],
     route: ROUTES.SUPPORT_POOMSAE,
     status: 'AVAILABLE',
     sortOrder: 3,
@@ -48,5 +49,5 @@ export function getRegisteredSupportTools(): SupportToolDefinition[] {
 }
 
 export function getSupportToolByRoute(pathname: string): SupportToolDefinition | undefined {
-  return supportToolRegistry.find((tool) => tool.route === pathname);
+  return supportToolRegistry.find((tool) => pathname === tool.route || pathname.startsWith(`${tool.route}/`));
 }

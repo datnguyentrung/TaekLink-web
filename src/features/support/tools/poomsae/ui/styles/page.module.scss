@@ -1,0 +1,128 @@
+@use './theme' as pm;
+@use '../../../../../../styles/mixins/mixins' as *;
+
+.page {
+  @include pm.tokens;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 20px;
+  height: 54px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border-subtle);
+
+  h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+}
+
+.barActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Desktop: exactly the space left under the bars. The page never scrolls; only a list inside the panel does. */
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 440px);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.arena {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pm-arena);
+  color: var(--pm-arena-text);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 24px 28px;
+  border-left: 1px solid var(--border-subtle);
+  @include custom-scrollbar;
+
+  &[data-flush] {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+}
+
+/* Stacked: one scroll, the page's. */
+@media (max-width: 1023px) {
+  .page {
+    display: block;
+    overflow-x: hidden;
+    overflow-y: auto;
+    @include custom-scrollbar;
+  }
+
+  .workspace {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel {
+    overflow: visible;
+    border-left: 0;
+    padding: 24px 24px 40px;
+
+    &[data-flush] {
+      overflow: visible;
+      padding: 0;
+    }
+  }
+}
+
+@media (max-width: 1023px) and (min-height: 600px) {
+  .arena[data-sticky] {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+}
+
+@media (max-width: 640px) {
+  .bar {
+    gap: 10px;
+    padding: 0 10px;
+
+    h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  .panel {
+    gap: 24px;
+    padding: 20px 16px 36px;
+  }
+}

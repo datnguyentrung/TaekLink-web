@@ -158,6 +158,8 @@ export interface RuntimeConfig {
 export interface MediaPipePoseOptions {
   modelAssetPath: string
   wasmRoot: string
+  /** Load the ES-module WASM loader (required inside a module Web Worker, where classic importScripts is unavailable). */
+  useModuleLoader?: boolean
   numPoses?: number
   delegate?: DelegateMode
   /** Optional preferred model variant label for telemetry/logging. */

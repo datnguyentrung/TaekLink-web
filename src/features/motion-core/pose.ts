@@ -70,6 +70,8 @@ export interface AsyncPoseDetector {
   detectAsync(source: PoseSource, tMs: number, sourceTimeMs?: number): Promise<Frame>
   close(): void
   readonly delegate: DelegateMode
+  /** Why GPU was requested but CPU is in use. */
+  readonly gpuError?: string
   readonly workerMode: 'worker'
 }
 
@@ -88,6 +90,7 @@ export async function createWorkerPoseAdapter(
   const worker = new Worker(new URL('./pose.worker.ts', import.meta.url), { type: 'module' })
   let nextId = 1
   let closed = false
+  let gpuError: string | undefined
   let resolvedDelegate: DelegateMode = options.delegate ?? 'CPU'
 
   const pending = new Map<
@@ -111,6 +114,7 @@ export async function createWorkerPoseAdapter(
     const msg = ev.data
     if (msg.type === 'ready') {
       resolvedDelegate = msg.delegate
+      gpuError = msg.gpuError
       initResolve(msg.delegate)
       return
     }
@@ -158,6 +162,7 @@ export async function createWorkerPoseAdapter(
     id: 0,
     modelAssetPath: options.modelAssetPath,
     wasmRoot: options.wasmRoot,
+    useModuleLoader: options.useModuleLoader,
     numPoses: options.numPoses ?? 1,
     delegate: options.delegate ?? 'CPU',
   }
@@ -173,6 +178,9 @@ export async function createWorkerPoseAdapter(
   return {
     get delegate() {
       return resolvedDelegate
+    },
+    get gpuError() {
+      return gpuError
     },
     workerMode: 'worker' as const,
     async detectAsync(source: PoseSource, tMs: number, sourceTimeMs = performance.now()): Promise<Frame> {

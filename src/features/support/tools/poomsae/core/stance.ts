@@ -1,0 +1,137 @@
+// Port of the Poomsae analysis spec (see docs: analysis/algorithms/poomsae-analysis.md) into TaekLink. module layout is TaekLink-owned.
+// The classification rules differ from the reference: they always name a stance and measure the real ankle-to-ankle distance
+// on the floor, which does not depend on the camera angle.
+import type { Vec3 } from './types';
+import { clamp01, jointAngle, median, sub, trunkLean } from './geometry';
+import { DEFAULT_RULES, activeParam } from './rules';
+import type { ScoringRules } from './rules';
+
+export interface PoseJoints { pelvis: Vec3; neck: Vec3; hipL: Vec3; hipR: Vec3; kneeL: Vec3; kneeR: Vec3; ankleL: Vec3; ankleR: Vec3 }
+export type StanceName = 'moa' | 'naranhi' | 'juchum' | 'beom' | 'dwitKubi' | 'apKubi' | 'apSeogi' | 'hakdari';
+export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm' }
+export interface StanceResult { name: StanceName; sure: boolean; length: number; width: number; frontKnee: number; backKnee: number; weight: number; drop: number; lean: number; lead: 'L' | 'R' | null; issues: StanceIssue[]; unseen: string[] }
+
+export const FOOT = 0.25; // metres per "foot" unit
+const mean = (f: PoseJoints[], pick: (j: PoseJoints) => Vec3): Vec3 => {
+  const o = { x: 0, y: 0, z: 0 };
+  for (const j of f) { const p = pick(j); o.x += p.x; o.y += p.y; o.z += p.z; }
+  return { x: o.x / f.length, y: o.y / f.length, z: o.z / f.length };
+};
+
+interface Shape { dist: number; along: number; across: number; wide: boolean; front: number; back: number; weight: number; depthOK: boolean; widthOK: boolean }
+
+/** Every posture gets the closest stance; `sure` is false when it only loosely matches, and then nothing is deducted. */
+function pickStance({ dist, along, across, wide, front, back, weight, depthOK, widthOK }: Shape): { name: StanceName; sure: boolean } {
+  if (dist < 0.17) return { name: 'moa', sure: true };
+  const rearSitting = back < 150 && weight < 0.45;
+  if (dist >= 0.5) {
+    const uneven = Math.abs(front - back) >= 25;
+    // horse stance: sideways, both knees bent about equally, hips in the middle
+    const horse = wide && !uneven && Math.min(front, back) < 155 && Math.max(front, back) < 165 && weight >= 0.3 && weight <= 0.7;
+    if (horse && (widthOK || !rearSitting)) return { name: 'juchum', sure: widthOK };
+    if (rearSitting) return { name: 'dwitKubi', sure: depthOK };
+    if (dist >= 0.75 || (dist >= 0.65 && front < 150)) return { name: 'apKubi', sure: depthOK };
+    return { name: 'apSeogi', sure: depthOK };
+  }
+  if (front < 145 && back < 145 && weight < 0.35) return { name: 'beom', sure: depthOK };
+  if (dist >= 0.35 && back < 145 && weight < 0.42) return { name: 'dwitKubi', sure: depthOK && dist >= 0.45 };
+  // feet one behind the other is a walking stance even when it is short; too short is reported as a fault, not renamed
+  if (dist >= 0.2 && along >= across) return { name: 'apSeogi', sure: depthOK };
+  return { name: 'naranhi', sure: widthOK && across >= along };
+}
+
+/**
+ * Classify a stance hold. frames: joints (metres, y up, depth axis = z) for the hold; heading: trunk yaw (rad, median over hold);
+ * standingPelvisY: standing pelvis height (e.g. 95th percentile over the clip); crane: explicit crane flag ('L'|'R') for hakdari.
+ */
+export function classifyStance(frames: PoseJoints[], heading: number, standingPelvisY: number, crane?: 'L' | 'R', rules: ScoringRules = DEFAULT_RULES): StanceResult {
+  const mid = frames.slice(Math.floor(frames.length / 4), Math.max(Math.floor(frames.length / 4) + 1, Math.ceil((frames.length * 3) / 4)));
+  const p = { pelvis: mean(mid, (j) => j.pelvis), neck: mean(mid, (j) => j.neck), hipL: mean(mid, (j) => j.hipL), hipR: mean(mid, (j) => j.hipR),
+    kneeL: mean(mid, (j) => j.kneeL), kneeR: mean(mid, (j) => j.kneeR), ankleL: mean(mid, (j) => j.ankleL), ankleR: mean(mid, (j) => j.ankleR) };
+  const lead: 'L' | 'R' = p.ankleL.z >= p.ankleR.z ? 'L' : 'R', rear = lead === 'L' ? 'R' : 'L';
+  const fa = p[`ankle${lead}` as 'ankleL'], ra = p[`ankle${rear}` as 'ankleL'];
+  const along = Math.abs(fa.z - ra.z), across = Math.abs(p.ankleL.x - p.ankleR.x);
+  const dist = Math.hypot(fa.x - ra.x, fa.z - ra.z);
+  const front = jointAngle(p[`hip${lead}` as 'hipL'], p[`knee${lead}` as 'kneeL'], fa), back = jointAngle(p[`hip${rear}` as 'hipL'], p[`knee${rear}` as 'kneeL'], ra);
+  // share of the way from the rear ankle to the front ankle at which the hips sit
+  const weight = clamp01(((p.pelvis.x - ra.x) * (fa.x - ra.x) + (p.pelvis.z - ra.z) * (fa.z - ra.z)) / Math.max(0.0025, dist * dist));
+  const drop = Math.max(0, (standingPelvisY - p.pelvis.y) * 100);
+  const lean = trunkLean(p.neck, p.pelvis);
+  const depthOK = Math.abs(Math.sin(heading)) >= 0.75, widthOK = Math.abs(Math.cos(heading)) >= 0.75;
+  const wide = across > along * 1.2;
+  const { name, sure } = crane ? { name: 'hakdari' as const, sure: true } : pickStance({ dist, along, across, wide, front, back, weight, depthOK, widthOK });
+
+  const S = dist / FOOT, T = S, issues: StanceIssue[] = [], unseen = new Set<string>();
+  const add = (key: string, value: number, ideal: readonly [number, number], unit: StanceIssue['unit'], when: boolean) => {
+    if (when) issues.push({ key, value: unit === 'pct' || unit === 'deg' ? Math.round(value) : Math.round(value * 10) / 10, ideal: [ideal[0], ideal[1]], unit });
+  };
+  const depth = (k: string) => { if (!depthOK) unseen.add(k); return depthOK; };
+  const width = (k: string) => { if (!widthOK) unseen.add(k); return widthOK; };
+  const rule = (param: string) => activeParam(rules, `${name}.${param}`);
+  /** Both ends of a range, each with its own fault. */
+  const range = (param: string, value: number, unit: StanceIssue['unit'], below: string, above: string) => {
+    const x = rule(param);
+    if (!x) return;
+    add(below, value, [x.min, x.max], unit, value < x.min);
+    add(above, value, [x.min, x.max], unit, value > x.max);
+  };
+  const atMost = (param: string, key: string, value: number, unit: StanceIssue['unit']) => {
+    const x = rule(param);
+    if (x) add(key, value, [Math.min(x.min, x.max), x.max], unit, value > x.max);
+  };
+  // `seen`: whether the camera shows this knee well enough for the exact limit; a clearly wrong knee counts anyway
+  const knee = (param: string, value: number, below: string, above: string, seen = depthOK) => {
+    const x = rule(param);
+    if (!x) return;
+    const margin = seen ? 0 : (activeParam(rules, 'camera.clearDeg')?.max ?? 0);
+    if (!seen) unseen.add('knees');
+    add(below, value, [x.min, x.max], 'deg', value < x.min - margin);
+    add(above, value, [x.min, x.max], 'deg', value > x.max + margin);
+  };
+  const bentMost = Math.min(front, back), share = weight * 100;
+  if (name === 'moa') {
+    if (width('width')) atMost('width', 'apart', T, 'foot');
+    knee('knee', bentMost, 'kneesBent', 'kneesStraight');
+  } else if (name === 'naranhi') {
+    if (width('width')) range('width', T, 'foot', 'narrow', 'wide');
+    knee('knee', bentMost, 'kneesBent', 'kneesStraight');
+  } else if (name === 'apSeogi') {
+    if (depth('length')) range('length', S, 'foot', 'short', 'long');
+    knee('knee', bentMost, 'kneesBent', 'kneesStraight');
+  } else if (name === 'apKubi') {
+    if (depth('length')) range('length', S, 'foot', 'short', 'long');
+    knee('frontKnee', front, 'frontKneeDeep', 'frontKneeStraight');
+    knee('backKnee', back, 'backKneeBent', 'backKneeStraight');
+    if (depth('weight')) range('weight', share, 'pct', 'weightBack', 'weightForward');
+  } else if (name === 'dwitKubi') {
+    if (depth('length')) range('length', S, 'foot', 'short', 'long');
+    knee('frontKnee', front, 'frontKneeDeep', 'frontKneeStraight');
+    knee('backKnee', back, 'backKneeDeep', 'backKneeStraight');
+    if (depth('weight')) atMost('weight', 'weightForward', share, 'pct');
+  } else if (name === 'juchum') {
+    if (width('width')) range('width', T, 'foot', 'narrow', 'wide');
+    // the horse stance is judged from the front, where its outward knee bend is visible
+    knee('knee', front, 'kneesDeep', 'kneesStraight', widthOK);
+    if (!issues.some((i) => i.key === 'kneesStraight' || i.key === 'kneesDeep')) knee('knee', back, 'kneesDeep', 'kneesStraight', widthOK);
+    const low = rule('drop');
+    if (low) add('high', drop, [low.min, Math.max(low.min, low.max)], 'cm', drop < low.min);
+    const w = rule('weight');
+    if (width('weight') && w && (share < w.min || share > w.max)) add('weightUneven', share, [w.min, w.max], 'pct', true);
+  } else if (name === 'beom') {
+    if (depth('length')) range('length', S, 'foot', 'short', 'long');
+    knee('frontKnee', front, 'frontKneeDeep', 'frontKneeStraight');
+    knee('backKnee', back, 'backKneeDeep', 'backKneeStraight');
+    if (depth('weight')) atMost('weight', 'weightForward', share, 'pct');
+  }
+  if (name !== 'hakdari') {
+    const r = sub(p.neck, p.pelvis);
+    const lf = (Math.abs(Math.atan2(r.z, r.y)) * 180) / Math.PI, ls = (Math.abs(Math.atan2(r.x, r.y)) * 180) / Math.PI;
+    atMost('lean', 'lean', Math.max(depthOK ? lf : 0, widthOK ? ls : 0), 'deg');
+  }
+  const isLong = name === 'apSeogi' || name === 'apKubi' || name === 'dwitKubi' || name === 'beom';
+  return { name, sure, length: S, width: T, frontKnee: front, backKnee: back, weight, drop, lean, lead: isLong && Math.abs(Math.sin(heading)) >= 0.5 ? lead : crane ?? null, issues, unseen: [...unseen] };
+}
+
+/** Standing pelvis height = 95th percentile of pelvis y over the clip (fallback 0.98 m). */
+export function standingPelvisY(ys: number[]): number { if (!ys.length) return 0.98; const s = [...ys].sort((a, b) => a - b); return s[Math.floor(s.length * 0.95)]; }
+export { median };

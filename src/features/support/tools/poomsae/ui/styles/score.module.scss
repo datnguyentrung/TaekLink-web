@@ -1,0 +1,144 @@
+@use './theme' as pm;
+
+/* ---- the 10-point bar: each segment is as wide as the points it is worth ---- */
+.scoreBar {
+  display: grid;
+  grid-template-columns: 4fr 2fr 2fr 2fr;
+  gap: 3px;
+
+  > span {
+    position: relative;
+    height: 10px;
+    overflow: hidden;
+    background: var(--pm-track);
+  }
+
+  > span:first-child {
+    margin-right: 5px;
+    border-radius: 3px 0 0 3px;
+  }
+
+  > span:last-child {
+    border-radius: 0 3px 3px 0;
+  }
+
+  i {
+    position: absolute;
+    inset: 0;
+    transform-origin: left;
+    background: var(--pm-red);
+    animation: grow 0.9s var(--pm-ease) both;
+  }
+
+  > span:first-child i {
+    background: var(--pm-blue);
+  }
+}
+
+.total {
+  @include pm.number;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 0.9;
+
+  strong {
+    font-size: var(--total-size, 84px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  span {
+    font-size: calc(var(--total-size, 84px) * 0.28);
+    color: var(--text-muted);
+  }
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+  margin: 0;
+  padding: 0;
+
+  > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  dt {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--text-secondary);
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      background: var(--pm-red);
+    }
+  }
+
+  > div:first-child dt::before {
+    background: var(--pm-blue);
+  }
+
+  dd {
+    @include pm.number;
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+
+    small {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+  }
+}
+
+.summary {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.caution {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--pm-warn);
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+}
+
+@container (max-width: 380px) {
+  .parts {
+    grid-template-columns: minmax(0, 1fr);
+
+    > div {
+      padding: 6px 0;
+    }
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}

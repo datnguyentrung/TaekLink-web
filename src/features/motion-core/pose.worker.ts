@@ -7,6 +7,7 @@ export type PoseWorkerRequest =
       id: number
       modelAssetPath: string
       wasmRoot: string
+      useModuleLoader?: boolean
       numPoses: number
       delegate: DelegateMode
     }
@@ -24,7 +25,7 @@ export type PoseWorkerRequest =
     }
 
 export type PoseWorkerResponse =
-  | { type: 'ready'; id: number; delegate: DelegateMode }
+  | { type: 'ready'; id: number; delegate: DelegateMode; gpuError?: string }
   | {
       type: 'result'
       id: number
@@ -53,7 +54,7 @@ async function initLandmarker(req: Extract<PoseWorkerRequest, { type: 'init' }>)
     landmarker = null
   }
   lastTimestamp = -Infinity
-  const files = await FilesetResolver.forVisionTasks(req.wasmRoot)
+  const files = await FilesetResolver.forVisionTasks(req.wasmRoot, req.useModuleLoader)
   try {
     landmarker = await PoseLandmarker.createFromOptions(files, {
       baseOptions: {
@@ -79,7 +80,7 @@ async function initLandmarker(req: Extract<PoseWorkerRequest, { type: 'init' }>)
         outputSegmentationMasks: false,
       })
       activeDelegate = 'CPU'
-      workerCtx.postMessage({ type: 'ready', id: req.id, delegate: activeDelegate })
+      workerCtx.postMessage({ type: 'ready', id: req.id, delegate: activeDelegate, gpuError: err instanceof Error ? err.message : String(err) })
       return
     }
     throw err

@@ -1,0 +1,129 @@
+// Every limit the scorer judges against and every price it charges, in one place. The defaults are the built-in rule
+// set; a user's own sets (storage/rule-sets.ts) change these values only. Stance recognition does not read them.
+
+/** Unit shown next to a value. Weights are percentages on the front foot, lengths and widths are in feet (25 cm). */
+export type Unit = 'bàn chân' | '°' | '%' | 'cm';
+/** Which ends of a range are judged. */
+export type Bounds = 'both' | 'min' | 'max';
+export interface ParamSpec { id: string; label: string; unit: Unit; bounds: Bounds; limit: [number, number]; step: number; def: [number, number]; hint?: string }
+export type Section = 'stance' | 'technique' | 'common' | 'advanced';
+export interface GroupSpec { id: string; title: string; section: Section; /** The whole group can be switched off. */ switchable: boolean; params: ParamSpec[] }
+
+export interface ParamRule { on: boolean; min: number; max: number }
+/** Price of a fault in tenths of a point; 0 = not deducted. */
+export type Level = 0 | 1 | 3;
+export interface ScoringRules { groups: Record<string, boolean>; params: Record<string, ParamRule>; levels: Record<string, Level> }
+
+const spec = (group: string) => (key: string, label: string, unit: Unit, bounds: Bounds, min: number, max: number, extra: { limit?: [number, number]; step?: number; hint?: string } = {}): ParamSpec => ({
+  id: `${group}.${key}`, label, unit, bounds, def: [min, max],
+  limit: extra.limit ?? (unit === '°' ? [0, 180] : unit === '%' ? [0, 100] : unit === 'bàn chân' ? [0, 8] : [-100, 300]),
+  step: extra.step ?? (unit === 'bàn chân' ? 0.1 : unit === 'cm' ? 0.5 : 1),
+  ...(extra.hint ? { hint: extra.hint } : {}),
+});
+type Make = ReturnType<typeof spec>;
+const group = (id: string, title: string, section: Section, params: (p: Make) => ParamSpec[], switchable = true): GroupSpec => ({ id, title, section, switchable, params: params(spec(id)) });
+
+const lean = (p: Make) => p('lean', 'Thân nghiêng tối đa', '°', 'max', 0, 14);
+const straightKnees = (p: Make) => p('knee', 'Hai gối (180° là thẳng)', '°', 'both', 170, 180);
+const hikite = (p: Make) => [
+  p('hikite', 'Nắm tay còn lại cách hông tối đa', 'cm', 'max', 0, 27),
+  p('hikiteHeight', 'Độ cao nắm tay còn lại so với hông', 'cm', 'both', -12, 28),
+];
+const punchElbow = (p: Make) => p('elbow', 'Khuỷu tay khi đấm', '°', 'min', 150, 180);
+const punchCentre = (p: Make) => p('centre', 'Đấm lệch đường giữa tối đa', 'cm', 'max', 0, 13);
+const kickParams = (p: Make) => [
+  p('height', 'Cổ chân thấp hơn hông tối đa', 'cm', 'max', 0, 5),
+  p('knee', 'Gối khi đá', '°', 'min', 145, 180),
+];
+
+export const CATALOG: GroupSpec[] = [
+  group('moa', 'Moa seogi', 'stance', (p) => [p('width', 'Hai chân tách tối đa', 'bàn chân', 'max', 0, 0.7), straightKnees(p), lean(p)]),
+  group('naranhi', 'Naranhi seogi', 'stance', (p) => [p('width', 'Độ rộng', 'bàn chân', 'both', 0.7, 1.6), straightKnees(p), lean(p)]),
+  group('apSeogi', 'Ap seogi', 'stance', (p) => [p('length', 'Chiều dài', 'bàn chân', 'both', 1.6, 3), straightKnees(p), lean(p)]),
+  group('apKubi', 'Ap kubi', 'stance', (p) => [
+    p('length', 'Chiều dài', 'bàn chân', 'both', 3, 4.6), p('frontKnee', 'Gối trước', '°', 'both', 100, 140), p('backKnee', 'Gối sau', '°', 'both', 170, 180),
+    p('weight', 'Trọng tâm ở chân trước', '%', 'both', 55, 85), lean(p),
+  ]),
+  group('dwitKubi', 'Dwit kubi', 'stance', (p) => [
+    p('length', 'Chiều dài', 'bàn chân', 'both', 1.8, 3.2), p('frontKnee', 'Gối trước', '°', 'both', 100, 165), p('backKnee', 'Gối sau', '°', 'both', 95, 150),
+    p('weight', 'Trọng tâm ở chân trước tối đa', '%', 'max', 10, 45), lean(p),
+  ]),
+  group('juchum', 'Juchum seogi', 'stance', (p) => [
+    p('width', 'Độ rộng', 'bàn chân', 'both', 2, 3.6), p('knee', 'Hai gối', '°', 'both', 100, 150), p('drop', 'Hạ hông tối thiểu', 'cm', 'min', 12, 40),
+    p('weight', 'Trọng tâm ở một chân', '%', 'both', 40, 60), lean(p),
+  ]),
+  group('beom', 'Beom seogi', 'stance', (p) => [
+    p('length', 'Chiều dài', 'bàn chân', 'both', 1, 1.8), p('frontKnee', 'Gối trước', '°', 'both', 100, 150), p('backKnee', 'Gối sau', '°', 'both', 90, 140),
+    p('weight', 'Trọng tâm ở chân trước tối đa', '%', 'max', 0, 30), lean(p),
+  ]),
+
+  group('momtongJireugi', 'Momtong jireugi (đấm trung đẳng)', 'technique', (p) => [punchElbow(p), p('low', 'Đấm thấp dưới vai tối đa', 'cm', 'max', 0, 30), punchCentre(p), ...hikite(p)]),
+  group('eolgulJireugi', 'Eolgul jireugi (đấm thượng đẳng)', 'technique', (p) => [punchElbow(p), punchCentre(p), ...hikite(p)]),
+  group('araeMakki', 'Arae makki (đỡ hạ đẳng)', 'technique', (p) => [p('elbow', 'Khuỷu tay đỡ', '°', 'min', 145, 180), ...hikite(p)]),
+  group('eolgulMakki', 'Eolgul makki (đỡ thượng đẳng)', 'technique', (p) => [p('height', 'Đỡ thấp hơn vị trí chuẩn tối đa', 'cm', 'max', 0, 7), ...hikite(p)]),
+  group('apChagi', 'Ap chagi (đá trước)', 'technique', kickParams),
+  group('yeopChagi', 'Yeop chagi (đá ngang)', 'technique', kickParams),
+  group('dollyoChagi', 'Dollyo chagi (đá vòng)', 'technique', kickParams),
+
+  group('stability', 'Vững tấn', 'common', (p) => [
+    p('sway', 'Chao đảo (lỗi nhẹ) từ trên', 'cm', 'max', 0, 3.5), p('swayStrong', 'Chao đảo mạnh từ trên', 'cm', 'max', 0, 8),
+    p('rock', 'Lắc thân trên (lỗi nhẹ) từ trên', 'cm', 'max', 0, 4), p('rockStrong', 'Lắc thân mạnh từ trên', 'cm', 'max', 0, 9),
+    p('footShift', 'Chân xê dịch tối đa', 'cm', 'max', 0, 5),
+  ], false),
+  group('run', 'Cả bài', 'common', (p) => [
+    p('balance', 'Mất thăng bằng khi hông thấp hơn (so với lúc đứng)', '%', 'min', 55, 100),
+    p('gaze', 'Ánh mắt lệch tối đa', '°', 'max', 0, 40),
+    p('offLine', 'Lệch trục bài tối đa (Taegeuk)', '°', 'max', 0, 25),
+    p('endAway', 'Kết thúc cách điểm xuất phát tối đa', 'cm', 'max', 0, 150, { limit: [0, 1000], step: 5 }),
+  ], false),
+  group('camera', 'Góc quay', 'advanced', (p) => [
+    p('clearDeg', 'Dung sai gối khi góc quay khó thấy', '°', 'max', 0, 12, { limit: [0, 45], hint: 'Máy không thấy rõ gối thì chỉ trừ khi lệch quá khoảng này.' }),
+  ], false),
+];
+
+export interface FaultSpec { id: string; label: string; group: string; level: Level }
+const fault = (group: string, level: Level = 1) => (id: string, label: string): FaultSpec => ({ id, label, group, level });
+const st = fault('Thế tấn'), te = fault('Đòn tay và đá'), co = fault('Lỗi chung'), coMajor = fault('Lỗi chung', 3), fm = fault('Theo bài quyền'), fmMajor = fault('Theo bài quyền', 3);
+
+/** One entry per fault the scorer can report (`id` is the issue key), with its built-in price. */
+export const FAULTS: FaultSpec[] = [
+  st('short', 'Tấn quá ngắn'), st('long', 'Tấn quá dài'), st('narrow', 'Tấn quá hẹp'), st('wide', 'Tấn quá rộng'), st('apart', 'Hai chân tách xa'),
+  st('kneesBent', 'Gối phải thẳng nhưng bị gập'), st('kneesStraight', 'Gối chưa gập đủ'), st('kneesDeep', 'Gối gập quá sâu'),
+  st('frontKneeStraight', 'Gối trước gập chưa đủ'), st('frontKneeDeep', 'Gối trước gập quá sâu'),
+  st('backKneeBent', 'Gối sau bị gập'), st('backKneeStraight', 'Gối sau gập chưa đủ'), st('backKneeDeep', 'Gối sau gập quá sâu'),
+  st('weightBack', 'Trọng tâm dồn quá sau'), st('weightForward', 'Trọng tâm dồn quá trước'), st('weightUneven', 'Trọng tâm không đều'),
+  st('high', 'Hông còn cao'), st('lean', 'Thân nghiêng'),
+  te('punchBent', 'Khuỷu tay chưa thẳng khi đấm'), te('punchLow', 'Đấm quá thấp'), te('offCentre', 'Đấm lệch đường giữa'),
+  te('armBent', 'Tay đỡ bị gập'), te('blockLow', 'Đỡ quá thấp'), te('noHikite', 'Nắm tay còn lại chưa kéo về hông'), te('hikiteHeight', 'Nắm tay còn lại sai độ cao'),
+  te('kickLow', 'Đá thấp hơn đai'), te('kickBent', 'Gối chưa duỗi khi đá'),
+  co('wobble', 'Chao đảo trong tấn'), coMajor('wobbleStrong', 'Chao đảo mạnh'), co('rock', 'Thân trên lắc'), coMajor('rockStrong', 'Thân trên lắc mạnh'),
+  co('footShift', 'Chân xê dịch khi giữ tấn'), coMajor('balance', 'Mất thăng bằng'), co('gazeOff', 'Ánh mắt lệch hướng'), co('offLine', 'Hướng tấn lệch trục'), co('endAway', 'Kết thúc xa điểm xuất phát'),
+  fm('otherStance', 'Sai tấn so với bài'), fmMajor('wrongMove', 'Sai động tác của nhịp'), fmMajor('skipped', 'Thiếu nhịp'), fmMajor('swapped', 'Đổi thứ tự nhịp'),
+];
+
+export const PARAMS: ReadonlyMap<string, ParamSpec> = new Map(CATALOG.flatMap((g) => g.params.map((p) => [p.id, p])));
+
+export const defaultParam = (p: ParamSpec): ParamRule => ({ on: true, min: p.def[0], max: p.def[1] });
+export const DEFAULT_RULES: ScoringRules = {
+  groups: Object.fromEntries(CATALOG.filter((g) => g.switchable).map((g) => [g.id, true])),
+  params: Object.fromEntries([...PARAMS.values()].map((p) => [p.id, defaultParam(p)])),
+  levels: Object.fromEntries(FAULTS.map((f) => [f.id, f.level])),
+};
+
+/** The rule to judge `id` ("apSeogi.knee") with, or null when it, or its whole group, is switched off. */
+export function activeParam(rules: ScoringRules, id: string): ParamRule | null {
+  if (rules.groups[id.slice(0, id.indexOf('.'))] === false) return null;
+  const rule = rules.params[id];
+  return rule?.on ? rule : null;
+}
+
+export const levelOf = (rules: ScoringRules, key: string): Level => rules.levels[key] ?? 0;
+
+/** Valid as typed: finite, inside what the field allows, and not upside down. */
+export function paramError(p: ParamSpec, min: number, max: number): string | null {
+  const used = p.bounds === 'both' ? [min, max] : [p.bounds === 'min' ? min : max];
+  if (used.some((v) => !Number.isFinite(v))) return 'Hãy nhập một số.';
+  if (used.some((v) => v < p.limit[0] || v > p.limit[1])) return `Chỉ nhận từ ${p.limit[0]} đến ${p.limit[1]}.`;
+  if (p.bounds === 'both' && min > max) return 'Số "từ" đang lớn hơn số "đến".';
+  return null;
+}

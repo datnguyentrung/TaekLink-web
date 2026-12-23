@@ -1,0 +1,28 @@
+// Local tokens for the Poomsae tool. The arena stays dark in both app themes so the video and skeleton read the same way.
+@mixin tokens {
+  --pm-blue: #1f57d6;
+  --pm-red: var(--brand-primary);
+  --pm-ok: #12813f;
+  --pm-warn: #9a5b00;
+  --pm-arena: #080a0f;
+  --pm-arena-line: rgba(255, 255, 255, 0.12);
+  --pm-arena-text: #f4f6fa;
+  --pm-arena-dim: #a3abba;
+  --pm-track: #e3e6ec;
+  --pm-num: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', var(--font-sans);
+  --pm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  :global([data-theme='dark']) & {
+    --pm-blue: #6b97ff;
+    --pm-ok: #4ade80;
+    --pm-warn: #fbbf24;
+    --pm-arena: #05060a;
+    --pm-track: #2b2f39;
+  }
+}
+
+@mixin number {
+  font-family: var(--pm-num);
+  font-stretch: condensed;
+  font-variant-numeric: tabular-nums;
+}

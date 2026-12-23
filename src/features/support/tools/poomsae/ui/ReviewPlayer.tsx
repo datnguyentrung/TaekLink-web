@@ -1,0 +1,252 @@
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Maximize2, Pause, Play, Waves } from 'lucide-react';
+import type { ScoreReport } from '../core/scoring';
+import { accuracyAt, deductionColor, KIND_LABEL, subjectLabel, visibleAt } from '../core/deductions';
+import { flowCount } from '../core/handflow';
+import type { FlowStatus } from '../core/handflow';
+import type { SkeletonTrack } from '../pipeline/session';
+import { buildOverlayData, toPicture } from './overlay-data';
+import { createRenderer } from './overlay-renderer';
+import type { Mode } from './overlay-renderer';
+import { ScoreOverlay } from './ScoreOverlay';
+import { ViewModes } from './ViewModes';
+import { formatClock } from './format';
+import styles from './styles/review.module.scss';
+
+export interface PlayerApi {
+  seek: (t: number) => void;
+}
+
+const RATES = [0.25, 0.5, 1];
+const FLOW_COLOR: Record<FlowStatus, string> = { smooth: '#22c55e', slow: '#f5a524', broken: '#fb923c', slowBroken: '#ef4444' };
+const FLOW_LABEL: Record<FlowStatus, string> = { smooth: 'Mượt', slow: 'Chậm', broken: 'Đứt quãng', slowBroken: 'Chậm và đứt quãng' };
+const FLOW_NAME = Object.entries(FLOW_LABEL) as [FlowStatus, string][];
+
+interface Props {
+  url: string;
+  report: ScoreReport;
+  track: SkeletonTrack;
+  /** Playback position, in quarter seconds, for highlighting the list beside the video. */
+  onTime?: (t: number) => void;
+}
+
+/** Replays the analysed video with the recorded skeleton, deduction pop-ups, running accuracy and a finish summary. */
+export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({ url, report, track, onTime }, ref) {
+  const detail = report.detail;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<Mode>('subtle');
+  const [ratio, setRatio] = useState(16 / 9);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(report.durationSec);
+  const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [flowOn, setFlowOn] = useState(true);
+  const live = useRef({ mode, flowOn });
+  const data = useMemo(() => (detail ? buildOverlayData(detail, toPicture(track), ratio) : null), [detail, track, ratio]);
+
+  const seek = useCallback((time: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = Math.max(0, time);
+    void v.play().catch(() => undefined);
+  }, []);
+  useImperativeHandle(ref, () => ({ seek }), [seek]);
+
+  useEffect(() => {
+    live.current = { mode, flowOn };
+  }, [mode, flowOn]);
+
+  // Metadata: aspect, duration. MediaRecorder files report an infinite duration until the end has been seeked once.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const fallback = (detail?.t0 ?? 0) + report.durationSec;
+    const onMeta = () => {
+      if (video.videoHeight) setRatio(video.videoWidth / video.videoHeight);
+      if (Number.isFinite(video.duration)) setDur(video.duration);
+      else {
+        setDur(fallback);
+        const restore = () => {
+          video.removeEventListener('seeked', restore);
+          video.currentTime = 0;
+          if (Number.isFinite(video.duration)) setDur(video.duration);
+        };
+        video.addEventListener('seeked', restore);
+        video.currentTime = 1e7;
+      }
+    };
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onEnded = () => setPlaying(false);
+    video.addEventListener('loadedmetadata', onMeta);
+    video.addEventListener('play', onPlay);
+    video.addEventListener('pause', onPause);
+    video.addEventListener('ended', onEnded);
+    if (video.readyState >= 1) onMeta();
+    return () => {
+      video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('play', onPlay);
+      video.removeEventListener('pause', onPause);
+      video.removeEventListener('ended', onEnded);
+    };
+  }, [detail, report.durationSec]);
+
+  // Draw the overlay for the frame on screen, every animation frame.
+  useEffect(() => {
+    if (!data) return;
+    const render = createRenderer(data);
+    let raf = 0;
+    let last = -1;
+    const loop = () => {
+      const v = videoRef.current;
+      const c = canvasRef.current;
+      const b = boxRef.current;
+      if (v && c && b) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.round(b.clientWidth * dpr);
+        const h = Math.round(b.clientHeight * dpr);
+        if (c.width !== w || c.height !== h) {
+          c.width = w;
+          c.height = h;
+        }
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          render(ctx, b.clientWidth, b.clientHeight, { w: b.clientWidth, h: b.clientHeight, ox: 0, oy: 0 }, v.currentTime, performance.now() / 1000, live.current.mode, live.current.flowOn);
+        }
+        if (Math.abs(v.currentTime - last) > 0.03) {
+          last = v.currentTime;
+          setT(v.currentTime);
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [data]);
+
+  const quarter = Math.floor(t * 4) / 4;
+  useEffect(() => onTime?.(quarter), [quarter, onTime]);
+
+  const toggle = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      if (v.ended) v.currentTime = 0;
+      void v.play().catch(() => undefined);
+    } else v.pause();
+  };
+
+  const changeRate = (r: number) => {
+    setRate(r);
+    if (videoRef.current) videoRef.current.playbackRate = r;
+  };
+
+  const deductions = detail?.deductions ?? [];
+  const flow = data?.flow ?? null;
+  const fc = flowCount(flow);
+  const length = dur || 1;
+  const at = (time: number) => `${Math.min(100, (time / length) * 100)}%`;
+
+  return (
+    <div ref={playerRef} className={styles.player}>
+      <div className={styles.frame} style={{ ['--ratio' as string]: ratio }}>
+        <div ref={boxRef} className={styles.box}>
+          <video title="Khung xương: xanh là bên trái VĐV, cam là bên phải" ref={videoRef} src={url} muted playsInline preload="auto" className={styles.video} onClick={toggle} />
+          <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
+
+          <ScoreOverlay flashes={visibleAt(deductions, t)} accuracy={accuracyAt(deductions, t)} />
+        </div>
+
+        <div className={styles.tools}>
+          <ViewModes value={mode} onChange={setMode} />
+          <button type="button" className={styles.toggle} aria-pressed={flowOn} onClick={() => setFlowOn((x) => !x)}>
+            <Waves size={14} aria-hidden="true" /> Luồng tay
+          </button>
+        </div>
+      </div>
+
+      <div className={styles.transport}>
+        <div className={styles.timeline}>
+          <div className={styles.marks}>
+            {deductions.map((d, i) => (
+              <button
+                key={`${d.t}-${i}`}
+                type="button"
+                style={{ left: at(d.t), ['--tone' as string]: deductionColor(d.points) }}
+                title={`−${d.points.toFixed(1)} ${KIND_LABEL[d.kind]} ${subjectLabel(d)}`}
+                aria-label={`Điểm trừ ${d.points.toFixed(1)} ${KIND_LABEL[d.kind]} tại ${formatClock(d.t)}`}
+                onClick={() => seek(d.t - 0.5)}
+              />
+            ))}
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={length}
+            step={0.01}
+            value={Math.min(t, length)}
+            style={{ ['--played' as string]: at(t) }}
+            aria-label="Vị trí video"
+            aria-valuetext={formatClock(t)}
+            onChange={(e) => {
+              const v = videoRef.current;
+              if (v) v.currentTime = Number(e.target.value);
+            }}
+          />
+          <div className={styles.flow}>
+            {flow?.transitions.map((x, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-label={`Chuyển tiếp ${x.t0.toFixed(1)}–${x.t1.toFixed(1)} giây: ${FLOW_LABEL[x.status]}`}
+                title={`${FLOW_LABEL[x.status]}, ${x.t0.toFixed(1)}–${x.t1.toFixed(1)} s`}
+                onClick={() => seek(x.t0 - 0.3)}
+                style={{ left: at(x.t0), width: `${Math.max(0.6, ((x.t1 - x.t0) / length) * 100)}%`, ['--tone' as string]: FLOW_COLOR[x.status] }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.buttons}>
+          <button type="button" className={styles.iconButton} data-primary onClick={toggle} aria-label={playing ? 'Tạm dừng' : 'Phát'}>
+            {playing ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}
+          </button>
+          <span className={styles.clock}>
+            {formatClock(t)} / {formatClock(dur)}
+          </span>
+          <span className={styles.rates} role="group" aria-label="Tốc độ phát">
+            {RATES.map((r) => (
+              <button key={r} type="button" aria-pressed={rate === r} onClick={() => changeRate(r)}>
+                {r}×
+              </button>
+            ))}
+          </span>
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label="Toàn màn hình"
+            onClick={() => (document.fullscreenElement ? void document.exitFullscreen() : void playerRef.current?.requestFullscreen())}
+          >
+            <Maximize2 size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        <p className={styles.legend}>
+          <b>
+            Luồng tay: {fc.smooth}/{fc.total} chuyển tiếp mượt
+          </b>
+          {FLOW_NAME.map(([k, n]) => (
+            <span key={k}>
+              <i style={{ background: FLOW_COLOR[k] }} />
+              {n}
+            </span>
+          ))}
+        </p>
+      </div>
+    </div>
+  );
+});

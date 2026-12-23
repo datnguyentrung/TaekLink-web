@@ -1,0 +1,244 @@
+@use './theme' as pm;
+
+/* The frame fills the arena; the picture box inside keeps the video's own aspect ratio. */
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.box {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--ratio, 1.7778)));
+  aspect-ratio: var(--ratio, 16 / 9);
+  overflow: hidden;
+  background: #000;
+  container-type: inline-size;
+
+  &[data-empty] {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    overflow: auto;
+    background: transparent;
+  }
+}
+
+.media,
+.overlayCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.video {
+  object-fit: fill;
+  transform: scaleX(-1);
+}
+
+.canvas {
+  object-fit: contain;
+
+  &[data-mirror='true'] {
+    transform: scaleX(-1);
+  }
+}
+
+.overlayCanvas {
+  pointer-events: none;
+}
+
+.viewModes {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+/* Corner brackets: where the whole body should stay while the camera waits. */
+.guide {
+  position: absolute;
+  inset: 7% 12%;
+  pointer-events: none;
+  background:
+    linear-gradient(#fff, #fff) 0 0 / 28px 3px,
+    linear-gradient(#fff, #fff) 0 0 / 3px 28px,
+    linear-gradient(#fff, #fff) 100% 0 / 28px 3px,
+    linear-gradient(#fff, #fff) 100% 0 / 3px 28px,
+    linear-gradient(#fff, #fff) 0 100% / 28px 3px,
+    linear-gradient(#fff, #fff) 0 100% / 3px 28px,
+    linear-gradient(#fff, #fff) 100% 100% / 28px 3px,
+    linear-gradient(#fff, #fff) 100% 100% / 3px 28px;
+  background-repeat: no-repeat;
+  opacity: 0.75;
+
+  span {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: rgba(8, 10, 15, 0.78);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}
+
+.busy {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px;
+  text-align: center;
+  background: rgba(8, 10, 15, 0.7);
+  animation: fade 0.25s ease both;
+
+  strong {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  small {
+    font-size: 13px;
+    color: var(--pm-arena-dim);
+  }
+}
+
+/* Two bars in the taegeuk colours sliding past each other: indeterminate, transform only. */
+.loader {
+  position: relative;
+  width: 132px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+
+  i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 45%;
+    animation: slide 1.4s var(--pm-ease) infinite alternate;
+  }
+
+  i:first-child {
+    left: 0;
+    background: #6b97ff;
+  }
+
+  i:last-child {
+    right: 0;
+    background: #ff4d4f;
+    animation-name: slideBack;
+  }
+}
+
+.dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--pm-arena-line);
+}
+
+.timer {
+  @include pm.number;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 92px;
+  font-size: 26px;
+
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff4d4f;
+    animation: blink 1.2s ease-in-out infinite;
+  }
+}
+
+.progress {
+  position: relative;
+  height: 3px;
+  background: var(--pm-arena-line);
+
+  span {
+    position: absolute;
+    inset: 0;
+    background: #ff4d4f;
+    transform-origin: left;
+    transition: transform 0.2s linear;
+  }
+}
+
+@media (max-width: 1023px) {
+  .frame {
+    flex: none;
+    height: min(68dvh, max(360px, calc(100vw / var(--ratio, 1.7778))));
+  }
+
+  /* The prompt sets its own height, so a long error message never pushes the action out of view. */
+  .frame[data-empty] {
+    height: auto;
+    min-height: 400px;
+    container-type: normal;
+
+    .box {
+      align-self: stretch;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+    }
+  }
+
+  /* The primary action stays reachable while the panel below is scrolled. */
+  .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    background: var(--pm-arena);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes slide {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes slideBack {
+  to {
+    transform: translateX(-120%);
+  }
+}

@@ -84,6 +84,13 @@
       "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
       "sourceType": "local"
     },
+    "code-review": {
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "computedHash": "1bcd7a01fbe7aac807def8ae9248b2c30ee8ccf0c4b66971de1b2f44eb8fcd9f",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "codebase-design": {
       "commit": "61703f8f71d668e40369940cc95e0d758d02e67b",
       "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
@@ -125,6 +132,13 @@
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "sourceType": "github"
     },
+    "design-taste-frontend": {
+      "commit": "bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb",
+      "computedHash": "885144af31d84c86a175239f5afed5a1873440fb5238efd2c8ea100b48f9d445",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
     "endless-riding-parallax": {
       "computedHash": "57e1cc1aed634eea97df6fa9d20123f247962e2806604246074a0cc6466fc3e9",
       "source": "C:/Users/datng/AppData/Local/Temp/MengTo-Skills-lite",
@@ -138,7 +152,7 @@
       "sourceType": "github"
     },
     "frontend-design": {
-      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
       "source": "anthropics/skills",
@@ -248,10 +262,10 @@
       "sourceType": "local"
     },
     "senior-frontend": {
-      "commit": "d3cc4c620288c571a95efc898edc91f522acaa7f",
-      "computedHash": "7b1091cd95c928d8ef70b6b008eb7950e4e2f420734700d806735ffb8951a936",
-      "skillPath": "engineering-team/skills/senior-frontend/SKILL.md",
-      "source": "alirezarezvani/claude-skills",
+      "commit": "43fe0c7e06d3d4fdc85615b780a78ff16c50b568",
+      "computedHash": "8603db9fb27a39198a8fb78d22a073a26ca836b35764213bd34418628c670c11",
+      "skillPath": "cli-tool/components/skills/development/senior-frontend/SKILL.md",
+      "source": "davila7/claude-code-templates",
       "sourceType": "github"
     },
     "ship-web-games": {

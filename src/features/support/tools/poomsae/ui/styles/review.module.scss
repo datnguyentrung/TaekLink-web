@@ -1,0 +1,300 @@
+@use './theme' as pm;
+
+.player {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--pm-arena);
+  color: var(--pm-arena-text);
+}
+
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.box {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--ratio, 1.7778)));
+  aspect-ratio: var(--ratio, 16 / 9);
+  overflow: hidden;
+  background: #000;
+  container-type: inline-size;
+}
+
+.video,
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.video {
+  object-fit: fill;
+  cursor: pointer;
+}
+
+.canvas {
+  pointer-events: none;
+}
+
+.tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: rgba(10, 12, 18, 0.72);
+  color: #c6ccd8;
+  font-size: 12px;
+  font-weight: 650;
+  transition: background-color 0.16s ease, color 0.16s ease;
+
+  &[aria-pressed='true'] {
+    background: #fff;
+    color: #0b0d12;
+  }
+}
+
+/* ---- transport: deductions and hand flow share one time axis with the scrubber ---- */
+.transport {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 16px 10px;
+  border-top: 1px solid var(--pm-arena-line);
+}
+
+.timeline {
+  position: relative;
+  height: 44px;
+
+  input {
+    position: absolute;
+    left: -7px;
+    right: -7px;
+    top: 14px;
+    width: calc(100% + 14px);
+    height: 16px;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+
+    &::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(to right, #fff var(--played), rgba(255, 255, 255, 0.2) var(--played));
+    }
+
+    &::-moz-range-track {
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    &::-moz-range-progress {
+      height: 4px;
+      background: #fff;
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      margin-top: -5px;
+      border: 0;
+      border-radius: 50%;
+      background: #fff;
+    }
+
+    &::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: 0;
+      border-radius: 50%;
+      background: #fff;
+    }
+  }
+}
+
+.marks,
+.flow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14px;
+
+  button {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+}
+
+.marks {
+  top: 0;
+
+  button {
+    width: 14px;
+    translate: -50% 0;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 5px;
+      top: 2px;
+      width: 4px;
+      height: 12px;
+      border-radius: 2px;
+      background: var(--tone);
+      transition: transform 0.15s ease;
+    }
+
+    &:hover::after {
+      transform: scale(1.4);
+    }
+  }
+}
+
+.flow {
+  bottom: 0;
+
+  button {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 4px 1px;
+      border-radius: 2px;
+      background: var(--tone);
+    }
+
+    &:hover::after {
+      inset: 2px 0;
+    }
+  }
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: #fff;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  &[data-primary] {
+    background: #fff;
+    color: #0b0d12;
+  }
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--pm-arena-dim);
+}
+
+.rates {
+  display: inline-flex;
+  margin-left: auto;
+
+  button {
+    min-width: 42px;
+    height: 32px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--pm-arena-dim);
+
+    &[aria-pressed='true'] {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--pm-arena-dim);
+
+  b {
+    font-weight: 650;
+    color: var(--pm-arena-text);
+  }
+
+  i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 2px;
+  }
+
+}
+
+.player:fullscreen .frame {
+  flex: 1;
+  height: auto;
+}
+
+@media (max-width: 1023px) {
+  .frame {
+    flex: none;
+    height: min(38dvh, max(220px, calc(100vw / var(--ratio, 1.7778))));
+  }
+
+  .legend {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .transport {
+    padding: 8px 12px 10px;
+  }
+
+  .tools {
+    top: 6px;
+    right: 6px;
+  }
+
+}
+

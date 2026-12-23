@@ -20,6 +20,8 @@ export const ROUTES = {
   SUPPORT_SPRITE_SHEET_STUDIO: '/support/sprite-sheet-studio',
   SUPPORT_MOTION_LAB: '/support/motion-lab',
   SUPPORT_POOMSAE: '/support/poomsae',
+  SUPPORT_POOMSAE_LIMITS: '/support/poomsae/thong-so',
+  SUPPORT_POOMSAE_LEVELS: '/support/poomsae/diem-tru',
   NOT_FOUND: '*',
 } as const;
 

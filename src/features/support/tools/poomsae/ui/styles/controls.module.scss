@@ -1,0 +1,188 @@
+.primary,
+.secondary,
+.quiet,
+.stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 8px;
+  font-size: 14.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.primary {
+  background: var(--brand-primary);
+  color: var(--text-on-brand);
+
+  &:hover:not(:disabled) {
+    background: var(--brand-primary-hover);
+  }
+}
+
+.secondary {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+
+  &:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+  }
+}
+
+.quiet {
+  padding: 0 14px;
+  color: inherit;
+
+  &:hover:not(:disabled) {
+    background: rgba(127, 135, 150, 0.16);
+  }
+}
+
+.stop {
+  background: #fff;
+  color: #0b0d12;
+
+  &:hover {
+    background: #e7e9ee;
+  }
+
+  i {
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    background: #d71113;
+  }
+}
+
+/* Segmented switch, used for mode tabs and overlay detail. */
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-surface-elevated);
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 650;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    transition: background-color 0.18s ease, color 0.18s ease;
+
+    &:hover:not(:disabled) {
+      color: var(--text-primary);
+    }
+
+    &[aria-selected='true'],
+    &[aria-pressed='true'] {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+  }
+}
+
+.onArena {
+  background: rgba(10, 12, 18, 0.72);
+
+  button {
+    min-height: 30px;
+    padding: 0 11px;
+    font-size: 12px;
+    color: #c6ccd8;
+
+    &:hover:not(:disabled) {
+      color: #fff;
+    }
+
+    &[aria-pressed='true'] {
+      background: #fff;
+      color: #0b0d12;
+    }
+  }
+}
+
+.textButton {
+  padding: 4px 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: transparent;
+  transition: text-decoration-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    color: var(--text-primary);
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Actions in the page bar. Icon only on phones; the aria-label keeps the name. */
+.barButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0 13px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  transition: background-color 0.16s ease, color 0.16s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-surface-elevated);
+    color: var(--text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &[data-strong] {
+    background: var(--brand-primary);
+    color: var(--text-on-brand);
+
+    &:hover {
+      background: var(--brand-primary-hover);
+    }
+  }
+
+  @media (max-width: 640px) {
+    padding: 0 9px;
+
+    span {
+      display: none;
+    }
+  }
+}

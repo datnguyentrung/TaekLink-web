@@ -1,0 +1,140 @@
+@use './theme' as pm;
+@use '../../../../../../styles/mixins/mixins' as *;
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgba(5, 6, 10, 0.55);
+  animation: fade 0.2s ease both;
+}
+
+.drawer {
+  @include pm.tokens;
+  position: fixed;
+  z-index: var(--z-modal);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100%);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.3);
+  animation: slide 0.3s var(--pm-ease) both;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 10px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 750;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    color: var(--text-secondary);
+
+    &:hover {
+      background: var(--bg-surface-hover);
+    }
+  }
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0 20px;
+  list-style: none;
+  @include custom-scrollbar;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 62px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  strong {
+    @include pm.number;
+    width: 44px;
+    flex: none;
+    font-size: 26px;
+  }
+
+  div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  b {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.5px;
+    font-weight: 650;
+  }
+
+  small {
+    display: block;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+
+  button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 7px;
+    background: var(--bg-surface-elevated);
+    font-size: 12.5px;
+    font-weight: 650;
+
+    &:hover {
+      background: var(--bg-surface-hover);
+    }
+  }
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  font-size: 13px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(100%);
+  }
+}

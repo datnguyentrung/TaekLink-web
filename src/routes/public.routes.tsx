@@ -5,6 +5,8 @@ import { SupportLayout } from '@/features/support/components/SupportLayout/Suppo
 import SupportHubPage from '@/features/support/pages/SupportHubPage/SupportHubPage';
 import SpriteSheetStudioPage from '@/features/support/tools/sprite-sheet-studio/pages/SpriteSheetStudioPage';
 import PoomsaePage from '@/features/support/tools/poomsae/pages/PoomsaePage';
+import PoomsaeRulesPage from '@/features/support/tools/poomsae/pages/PoomsaeRulesPage';
+import PoomsaeLevelsPage from '@/features/support/tools/poomsae/pages/PoomsaeLevelsPage';
 import ContextSelectPage from '@/pages/auth/ContextSelectPage';
 import LoginPage from '@/pages/auth/LoginPage';
 import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
@@ -32,6 +34,14 @@ export const publicRoutes: RouteObject[] = [
       {
         path: ROUTES.SUPPORT_POOMSAE,
         element: <PoomsaePage />,
+      },
+      {
+        path: ROUTES.SUPPORT_POOMSAE_LIMITS,
+        element: <PoomsaeRulesPage />,
+      },
+      {
+        path: ROUTES.SUPPORT_POOMSAE_LEVELS,
+        element: <PoomsaeLevelsPage />,
       },
     ],
   },

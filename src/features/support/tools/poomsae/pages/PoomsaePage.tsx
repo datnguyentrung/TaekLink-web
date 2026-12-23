@@ -1,5 +1,296 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Camera, RotateCcw, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ROUTES } from '@/constants/route.constants';
+import { useRuleLibrary } from '../hooks/useRuleLibrary';
+import { selectSet } from '../storage/rule-sets';
+import { RuleSetSelect } from '../ui/RuleSetSelect';
+import { useSession } from '../hooks/useSession';
+import { clearHistory, entryFromReport, listHistory, saveHistory } from '../storage/history';
+import { writeForm, writeUseGpu } from '../storage/preferences';
+import { clearRecordings, listRecordingIds, loadRecording, saveRecording } from '../storage/recordings';
+import type { ScoreReport } from '../core/scoring';
+import type { SkeletonTrack } from '../pipeline/session';
+import type { HistoryEntry } from '../storage/history';
+import { FormSelect } from '../ui/FormSelect';
+import { GpuDialog } from '../ui/GpuDialog';
+import { GpuSwitch } from '../ui/GpuSwitch';
+import { HistoryDrawer } from '../ui/HistoryDrawer';
+import { IdlePanel } from '../ui/IdlePanel';
+import { LivePrompt, UploadPrompt } from '../ui/Prompts';
+import { ResultModal } from '../ui/ResultModal';
+import { ReviewPanel } from '../ui/ReviewPanel';
+import { Inspector } from '../ui/Inspector';
+import type { InspectorTab } from '../ui/Inspector';
+import { Diagnostics, Notices, RunPanel } from '../ui/SessionPanel';
+import { Stage } from '../ui/Stage';
+import { Workspace } from '../ui/Workspace';
+import { BUSY_PHASES, formatClock } from '../ui/format';
+import controls from '../ui/styles/controls.module.scss';
+import styles from '../ui/styles/page.module.scss';
+import stage from '../ui/styles/stage.module.scss';
+
+type Tab = 'upload' | 'live';
+
+interface Replay {
+  id: string;
+  url: string;
+  report: ScoreReport;
+  track: SkeletonTrack;
+}
+
 export function PoomsaePage() {
-  return <div className="min-h-screen" />;
+  const { session, state } = useSession();
+  const [tab, setTab] = useState<Tab>('upload');
+  const ruleSets = useRuleLibrary();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [resultTab, setResultTab] = useState<InspectorTab>('overview');
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [recordingIds, setRecordingIds] = useState<ReadonlySet<string>>(new Set());
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const replayUrl = useRef<string | null>(null);
+  const labelRef = useRef('Video');
+  const savedFor = useRef<unknown>(null);
+  const { phase, report, summary } = state;
+  const busy = BUSY_PHASES.includes(phase);
+
+  useEffect(() => {
+    void listHistory().then(setHistory).catch(() => undefined);
+    void listRecordingIds().then(setRecordingIds).catch(() => undefined);
+    return () => {
+      if (replayUrl.current) URL.revokeObjectURL(replayUrl.current);
+    };
+  }, []);
+
+  const closeReplay = useCallback(() => {
+    if (replayUrl.current) URL.revokeObjectURL(replayUrl.current);
+    replayUrl.current = null;
+    setReplay(null);
+  }, []);
+
+  // A finished run: show the result once and keep a local record (never the video).
+  useEffect(() => {
+    if (phase !== 'done' || !report || savedFor.current === report) return;
+    savedFor.current = report;
+    setModalOpen(true);
+    const entry = entryFromReport(report, {
+      mode: state.mode ?? 'upload',
+      label: state.mode === 'live' ? 'Camera trực tiếp' : labelRef.current,
+      lostFrames: summary?.integrity.lost ?? 0,
+    });
+    void saveHistory(entry)
+      .then(listHistory)
+      .then(setHistory)
+      .catch(() => undefined);
+    // A live performance is kept on this device (IndexedDB) so it can be replayed with its skeleton.
+    const rec = state.mode === 'live' ? session.getRecording() : null;
+    if (rec) {
+      void saveRecording({ id: entry.id, mime: rec.mime, video: rec.blob, report, track: session.getSkeletonTrack() })
+        .then(listRecordingIds)
+        .then(setRecordingIds)
+        .catch(() => session.notifyUser('Không lưu được bản ghi trên thiết bị (hết dung lượng?). Điểm vẫn được lưu.'));
+    }
+  }, [phase, report, summary, state.mode, session]);
+
+  const switchTab = useCallback(
+    (next: Tab) => {
+      if (busy || next === tab) return;
+      session.reset();
+      closeReplay();
+      setModalOpen(false);
+      setTab(next);
+    },
+    [busy, session, tab, closeReplay],
+  );
+
+  const openReplay = useCallback(
+    (id: string) => {
+      void loadRecording(id)
+        .then((rec) => {
+          if (!rec) return;
+          session.reset();
+          closeReplay();
+          const url = URL.createObjectURL(rec.video);
+          replayUrl.current = url;
+          setModalOpen(false);
+          setResultTab('overview');
+          setTab('live');
+          setReplay({ id, url, report: rec.report, track: rec.track });
+        })
+        .catch(() => undefined);
+    },
+    [session, closeReplay],
+  );
+
+  const retry = useCallback(() => {
+    session.reset();
+    closeReplay();
+    setModalOpen(false);
+    setResultTab('overview');
+  }, [session, closeReplay]);
+
+  const pickFile = useCallback(
+    (file: File) => {
+      closeReplay();
+      labelRef.current = file.name;
+      setResultTab('overview');
+      void session.startUpload(file);
+    },
+    [session, closeReplay],
+  );
+
+  const showDetail = useCallback(() => {
+    setModalOpen(false);
+    setResultTab('deds');
+  }, []);
+
+  const prompt = { disabled: busy, error: phase === 'error' ? state.error : null, onDismissError: retry,
+    options: (
+      <>
+        <FormSelect
+          value={state.formId}
+          onChange={(id) => {
+            writeForm(id);
+            session.setForm(id);
+          }}
+        />
+        <RuleSetSelect library={ruleSets.library} onChange={(id) => ruleSets.update((l) => selectSet(l, id))} />
+      </>
+    ),
+  };
+  const emptySlot =
+    tab === 'upload' ? <UploadPrompt {...prompt} onPick={pickFile} /> : <LivePrompt {...prompt} onOpen={() => void session.prepareLive()} />;
+
+  const stageActions =
+    phase === 'analyzing' ? (
+      <button type="button" className={controls.quiet} onClick={retry}>
+        Hủy phân tích
+      </button>
+    ) : phase === 'ready' ? (
+      <>
+        <button type="button" className={controls.primary} onClick={() => session.startLive()}>
+          Bắt đầu chấm điểm
+        </button>
+        <button type="button" className={controls.quiet} onClick={retry}>
+          Đóng camera
+        </button>
+      </>
+    ) : phase === 'recording' ? (
+      <>
+        <span className={stage.timer}>
+          <i aria-hidden="true" />
+          {formatClock(state.elapsedSec)}
+        </span>
+        <button type="button" className={controls.stop} onClick={() => void session.finishLive()}>
+          <i aria-hidden="true" />
+          Kết thúc và chấm điểm
+        </button>
+      </>
+    ) : null;
+
+  const runRemarks = (
+    <>
+      <Notices items={state.notices} />
+      <Diagnostics state={state} />
+    </>
+  );
+
+  const inspectorProps = { tab: resultTab, onTabChange: setResultTab };
+  let content;
+  if (replay) {
+    content = <ReviewPanel key={replay.id} url={replay.url} report={replay.report} track={replay.track} {...inspectorProps} />;
+  } else if (phase === 'done' && state.reviewUrl && report?.detail) {
+    content = (
+      <ReviewPanel key={state.reviewUrl} url={state.reviewUrl} report={report} track={session.getSkeletonTrack()} summary={summary} footer={runRemarks} {...inspectorProps} />
+    );
+  } else {
+    const showResult = phase === 'done' && report;
+    content = (
+      <Workspace
+        flush={Boolean(showResult)}
+        arena={<Stage session={session} state={state} emptySlot={emptySlot} actions={stageActions} />}
+        panel={
+          busy || phase === 'ready' ? (
+            <RunPanel state={state} />
+          ) : showResult ? (
+            <Inspector report={report} summary={summary} footer={runRemarks} {...inspectorProps} />
+          ) : (
+            <IdlePanel />
+          )
+        }
+      />
+    );
+  }
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.bar}>
+        <h1>Chấm điểm Poomsae</h1>
+        <div className={controls.segmented} role="tablist" aria-label="Chế độ chấm điểm">
+          <button type="button" role="tab" aria-selected={tab === 'upload'} disabled={busy} onClick={() => switchTab('upload')}>
+            <Upload size={15} aria-hidden="true" /> Tải video
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'live'} disabled={busy} onClick={() => switchTab('live')}>
+            <Camera size={15} aria-hidden="true" /> Camera
+          </button>
+        </div>
+        <div className={styles.barActions}>
+          <Link to={ROUTES.SUPPORT_POOMSAE_LIMITS} target="_blank" className={controls.barButton} aria-label="Thông số chấm điểm (mở tab mới)">
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            <span>Thông số</span>
+          </Link>
+          <GpuSwitch
+            checked={state.useGpu}
+            disabled={busy || phase === 'ready'}
+            onChange={(next) => {
+              writeUseGpu(next);
+              session.setUseGpu(next);
+            }}
+          />
+          <HistoryDrawer
+            items={history}
+            recordingIds={recordingIds}
+            onOpen={openReplay}
+            disabled={busy || phase === 'ready'}
+            onClear={() => {
+              void clearHistory()
+                .then(() => setHistory([]))
+                .catch(() => undefined);
+              void clearRecordings()
+                .then(() => setRecordingIds(new Set()))
+                .catch(() => undefined);
+            }}
+          />
+          {replay ? (
+            <button type="button" className={controls.barButton} onClick={closeReplay} aria-label="Đóng bản xem lại">
+              <X size={16} aria-hidden="true" />
+              <span>Đóng bản xem lại</span>
+            </button>
+          ) : (
+            phase === 'done' && (
+              <button type="button" className={controls.barButton} data-strong onClick={retry} aria-label="Chấm bài mới">
+                <RotateCcw size={15} aria-hidden="true" />
+                <span>Chấm bài mới</span>
+              </button>
+            )
+          )}
+        </div>
+      </header>
+
+      {content}
+
+      <GpuDialog prompt={state.gpuPrompt} onAnswer={(useCpu) => session.resolveGpuPrompt(useCpu)} />
+
+      <ResultModal
+        open={modalOpen && phase === 'done'}
+        report={report}
+        summary={summary}
+        onClose={() => setModalOpen(false)}
+        onDetail={showDetail}
+        onRetry={retry}
+      />
+    </div>
+  );
 }
 
 export default PoomsaePage;
