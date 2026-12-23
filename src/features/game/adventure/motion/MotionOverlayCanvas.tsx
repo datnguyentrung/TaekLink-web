@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { RefinedPose } from '../../../motion-core/pose-refinement';
 import type { ActiveVirtualTarget, NormalizedPoint2D, TargetOutcome } from './virtual-target';
 
 export interface VideoViewportSpec {
@@ -127,6 +128,8 @@ export function projectRadiusToDisplay(
 export interface MotionOverlayCanvasProps {
   /** Anatomical landmarks in raw normalized [0..1] video coordinates. */
   landmarks?: NormalizedPoint2D[];
+  /** Optional refined pose with provenance (observed vs estimated/predicted styling). */
+  refinedPose?: RefinedPose;
   /** Intrinsic video width in pixels (e.g., 1280 or 720). */
   videoWidth?: number;
   /** Intrinsic video height in pixels (e.g., 720 or 1280). */
@@ -162,6 +165,7 @@ export interface MotionOverlayCanvasProps {
 
 export function MotionOverlayCanvas({
   landmarks,
+  refinedPose,
   videoWidth = 720,
   videoHeight = 1280,
   containerWidth,
@@ -222,16 +226,24 @@ export function MotionOverlayCanvas({
   );
 
   const projectedPoints = useMemo(() => {
-    if (!landmarks || landmarks.length === 0) return new Map<number, ProjectedPoint>();
+    const refined = refinedPose?.landmarks;
+    const sourcePoints = refined && refined.length > 0 ? refined : landmarks;
+    if (!sourcePoints || sourcePoints.length === 0) return new Map<number, ProjectedPoint>();
     const map = new Map<number, ProjectedPoint>();
     for (const idx of SKELETON_JOINTS) {
-      const pt = landmarks[idx];
+      if (refined && refined.length > 0 && !refined[idx]?.renderable) continue;
+      const pt = sourcePoints[idx];
       if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
         map.set(idx, projectLandmarkToDisplay(pt, transform));
       }
     }
     return map;
-  }, [landmarks, transform]);
+  }, [landmarks, refinedPose, transform]);
+
+  const isPredictedJoint = (idx: number): boolean => {
+    const lm = refinedPose?.landmarks[idx];
+    return !!lm && (lm.source === 'MODEL_ESTIMATED' || lm.source === 'TEMPORAL_PREDICTED');
+  };
 
   const projectedTargetBandY = useMemo(() => {
     if (targetY === undefined || targetY === null || !Number.isFinite(targetY) || targetY <= 0) {
@@ -304,11 +316,12 @@ export function MotionOverlayCanvas({
 
         {/* Skeleton overlay */}
         {showSkeleton && projectedPoints.size > 0 && (
-          <g opacity={hasIssue ? 0.4 : 0.9} strokeLinecap="round">
+          <g opacity={hasIssue ? 0.5 : 0.9} strokeLinecap="round">
             {SKELETON_BONES.map(([a, b]) => {
               const pa = projectedPoints.get(a);
               const pb = projectedPoints.get(b);
               if (!pa || !pb) return null;
+              const predicted = isPredictedJoint(a) || isPredictedJoint(b);
               return (
                 <line
                   key={`${a}-${b}`}
@@ -316,22 +329,28 @@ export function MotionOverlayCanvas({
                   y1={pa.y}
                   x2={pb.x}
                   y2={pb.y}
-                  stroke={a % 2 === 1 ? '#38bdf8' : '#e2e8f0'}
+                  stroke={predicted ? '#fbbf24' : a % 2 === 1 ? '#38bdf8' : '#e2e8f0'}
                   strokeWidth={3}
+                  strokeDasharray={predicted ? '6 4' : undefined}
+                  strokeOpacity={predicted ? 0.72 : 1}
                 />
               );
             })}
-            {Array.from(projectedPoints.entries()).map(([idx, pt]) => (
-              <circle
-                key={idx}
-                cx={pt.x}
-                cy={pt.y}
-                r={4.5}
-                fill="#ffffff"
-                stroke="#0f172a"
-                strokeWidth={1.5}
-              />
-            ))}
+            {Array.from(projectedPoints.entries()).map(([idx, pt]) => {
+              const predicted = isPredictedJoint(idx);
+              return (
+                <circle
+                  key={idx}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={predicted ? 4 : 4.5}
+                  fill={predicted ? '#fbbf24' : '#ffffff'}
+                  fillOpacity={predicted ? 0.8 : 1}
+                  stroke={predicted ? '#78350f' : '#0f172a'}
+                  strokeWidth={1.5}
+                />
+              );
+            })}
           </g>
         )}
 

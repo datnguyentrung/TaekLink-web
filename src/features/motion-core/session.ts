@@ -1,5 +1,11 @@
+import { DualPosePipeline } from './dual-pipeline'
 import { angle, createEngine, mapRepToMotionEvent } from './engine'
+import { AdaptiveProfileController } from './profiles'
+import { computeInferenceDimensions } from './runtime'
+import { MotionTelemetryCollector } from './telemetry'
 import type {
+  DropReason,
+  Frame,
   LiveMotionStatus,
   LiveMotionUpdate,
   MotionEvent,
@@ -64,12 +70,18 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
     config,
     pose,
     facingMode = 'user',
+    sourceVideoUrl,
     calibrationMs = 3000,
     onUpdate,
     signal: externalSignal,
     getRotation = () => 0,
     preferFastCapture = false,
     fastExposure = false,
+    maxInferenceEdge = MAX_CANVAS_FRAME_EDGE,
+    enableDualPipeline = false,
+    enableTelemetry = true,
+    runtimeMeta,
+    onVisualUpdate,
   } = options
 
   const controller = new AbortController()
@@ -93,35 +105,43 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
 
   async function runSession(signal: AbortSignal): Promise<void> {
     if (signal.aborted) return
-    if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Camera cần HTTPS hoặc localhost.')
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode,
-        ...(preferFastCapture
-          ? {
-              width: { ideal: 640 },
-              height: { ideal: 480 },
-              frameRate: { ideal: 60 },
-            }
-          : {}),
-      },
-      audio: false,
-    })
+    let stream: MediaStream | undefined
     let streamStopped = false
     const stopStream = () => {
       if (streamStopped) return
       streamStopped = true
-      stream.getTracks().forEach((t) => t.stop())
+      stream?.getTracks().forEach((t) => t.stop())
     }
-    if (signal.aborted) {
-      stopStream()
-      return
+    if (!sourceVideoUrl) {
+      if (!isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Camera cần HTTPS hoặc localhost.')
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode,
+          ...(preferFastCapture
+            ? {
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+                frameRate: { ideal: 60 },
+              }
+            : {}),
+        },
+        audio: false,
+      })
+      if (signal.aborted) {
+        stopStream()
+        return
+      }
+      signal.addEventListener('abort', stopStream, { once: true })
     }
-    signal.addEventListener('abort', stopStream, { once: true })
 
     let engine = createEngine(config)
+    const dualPipeline = enableDualPipeline ? new DualPosePipeline() : null
+    const profileController = new AdaptiveProfileController({
+      initialProfile: runtimeMeta?.profile ?? 'balanced',
+    })
+    const telemetry = new MotionTelemetryCollector(enableTelemetry, runtimeMeta)
     let rotation = getRotation()
     let startedAt: number | undefined
     let readySince: number | undefined
@@ -129,17 +149,35 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
     let previous = -1
     let processed = 0
     let dropped = 0
+    const droppedByReason: Record<DropReason, number> = {
+      scheduler_replaced: 0,
+      camera_dropped: 0,
+      duplicate_ts: 0,
+      inference_error: 0,
+      invalid_source: 0,
+    }
     let first = 0
     let shown = 0
     let reps: Rep[] = []
     let events: MotionEvent[] = []
     let latest: LiveMotionUpdate | undefined
+    let lastUiUpdateAt = 0
+    const UI_UPDATE_INTERVAL_MS = 100
     const canvas = document.createElement('canvas')
     const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent ?? '') ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
     try {
-      video.srcObject = stream
+      if (sourceVideoUrl) {
+        video.srcObject = null
+        video.src = sourceVideoUrl
+        video.loop = false
+        video.muted = true
+        video.playsInline = true
+        video.currentTime = 0
+      } else if (stream) {
+        video.srcObject = stream
+      }
       await video.play()
       signal.throwIfAborted()
 
@@ -153,6 +191,7 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
         let lastPresentedFrames = 0
         const cancelScheduledFrame = () => {
           clearTimeout(watchdog)
+          if (sourceVideoUrl) video.removeEventListener('ended', onEnded)
           if (useVideo) video.cancelVideoFrameCallback(id)
           else cancelAnimationFrame(id)
         }
@@ -184,12 +223,19 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
           },
           { once: true },
         )
-        const videoTrack = stream.getVideoTracks()[0]
+        const videoTrack = stream?.getVideoTracks()[0]
         if (videoTrack) {
           videoTrack.onended = () => fail(new Error('Camera đã ngắt kết nối.'))
           if (fastExposure) {
             void applyFastExposure(videoTrack)
           }
+        }
+        const onEnded = () => {
+          cancelScheduledFrame()
+          resolve()
+        }
+        if (sourceVideoUrl) {
+          video.addEventListener('ended', onEnded, { once: true })
         }
 
         function tick(_: number, meta?: VideoFrameCallbackMetadata) {
@@ -200,7 +246,9 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
             const now = performance.now()
             const quality = useVideo ? undefined : video.getVideoPlaybackQuality?.()
             const presentedFrames = quality ? quality.totalVideoFrames - quality.droppedVideoFrames : 0
-            const hasNewFrame = mediaTime > lastMediaTime || presentedFrames > lastPresentedFrames
+            const hasNewFrame = meta
+              ? mediaTime > lastMediaTime && meta.presentedFrames > shown
+              : mediaTime > lastMediaTime || presentedFrames > lastPresentedFrames
             if (hasNewFrame && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
               // The preview may keep presenting frames even when its media clock stalls.
               const t = mediaTime > previous ? mediaTime : previous + Math.max(1, now - lastFreshAt)
@@ -211,17 +259,23 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
               if (rotation !== nextRotation) {
                 rotation = nextRotation
                 engine = createEngine(config)
+                dualPipeline?.reset()
+                profileController.reset()
                 readySince = startedAt = undefined
                 active = false
                 reps = []
                 events = []
               }
+              const edgeCap = runtimeMeta?.profile
+                ? Math.min(maxInferenceEdge, profileController.spec.maxInferenceEdge || maxInferenceEdge)
+                : maxInferenceEdge
+              const preprocessStart = performance.now()
               if (rotation || copyFrames) {
-                const scale = copyFrames
-                  ? Math.min(1, MAX_CANVAS_FRAME_EDGE / Math.max(video.videoWidth, video.videoHeight))
-                  : 1
-                const sourceWidth = Math.max(1, Math.round(video.videoWidth * scale))
-                const sourceHeight = Math.max(1, Math.round(video.videoHeight * scale))
+                const dims = copyFrames
+                  ? computeInferenceDimensions(video.videoWidth, video.videoHeight, edgeCap)
+                  : { width: video.videoWidth, height: video.videoHeight }
+                const sourceWidth = dims.width
+                const sourceHeight = dims.height
                 const sideways = rotation % 180 !== 0
                 const w = sideways ? sourceHeight : sourceWidth
                 const h = sideways ? sourceWidth : sourceHeight
@@ -233,27 +287,77 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
                 ctx.setTransform(1, 0, 0, 1, w / 2, h / 2)
                 ctx.rotate((rotation * Math.PI) / 180)
                 ctx.drawImage(video, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight)
+                telemetry.setRuntime({ inferenceWidth: w, inferenceHeight: h })
+              }
+              const preprocessLatencyMs = performance.now() - preprocessStart
+
+              telemetry.recordCapture()
+              const rawFrame = pose.detect(rotation || copyFrames ? canvas : video, t)
+              rawFrame.preprocessLatencyMs = preprocessLatencyMs
+              rawFrame.sourceTimeMs ??= preprocessStart
+              rawFrame.completedAtMs ??= performance.now()
+
+              let frame: Frame = rawFrame
+              let visualFrame: Frame | undefined
+              let refinementLatencyMs = 0
+              let poseAgeMs = rawFrame.latency
+              let provenanceCounts
+              if (dualPipeline) {
+                const dual = dualPipeline.process(rawFrame, rawFrame.completedAtMs)
+                frame = dual.assessment
+                visualFrame = dual.visual
+                refinementLatencyMs = dual.refinementLatencyMs
+                poseAgeMs = dual.poseAgeMs
+                provenanceCounts = dual.provenanceCounts
               }
 
-              const frame = pose.detect(rotation || copyFrames ? canvas : video, t)
+              let frameDropped = 0
               if (!processed) {
                 first = t
+                if (meta) shown = meta.presentedFrames
               } else {
-                dropped += Math.max(
-                  0,
-                  meta
-                    ? meta.presentedFrames - shown - 1
-                    : Math.round(
-                        ((t - previous) * (videoTrack?.getSettings().frameRate || 30)) / 1000,
-                      ) - 1,
-                )
+                if (meta) {
+                  frameDropped = Math.max(0, meta.presentedFrames - shown - 1)
+                  shown = meta.presentedFrames
+                } else {
+                  frameDropped = Math.max(
+                    0,
+                    Math.round(
+                      ((t - previous) * (videoTrack?.getSettings().frameRate || 30)) / 1000,
+                    ) - 1,
+                  )
+                }
+                if (frameDropped > 0) {
+                  dropped += frameDropped
+                  droppedByReason.camera_dropped += frameDropped
+                  telemetry.recordDrop('camera_dropped', frameDropped)
+                }
               }
-              shown = meta?.presentedFrames ?? 0
               const frameGap = t - previous
               previous = t
               processed++
 
+              const assessStart = performance.now()
               const sample = engine.push(frame)
+              const assessmentLatencyMs = performance.now() - assessStart
+              const inRep = sample.phase === 'raising' || sample.phase === 'peak' || sample.phase === 'lowering'
+              const profileSwitch = profileController.record(rawFrame.latency, frameDropped > 0, t, inRep)
+              if (profileSwitch) {
+                telemetry.recordProfileSwitch(profileSwitch)
+              }
+              telemetry.setTrackingInsufficient(profileController.trackingInsufficient)
+              telemetry.recordFrame({
+                sourceTimeMs: t,
+                inferenceLatencyMs: rawFrame.latency,
+                preprocessLatencyMs,
+                transferLatencyMs: rawFrame.transferLatencyMs,
+                refinementLatencyMs,
+                assessmentLatencyMs,
+                endToEndLatencyMs: rawFrame.completedAtMs - preprocessStart,
+                poseAgeMs,
+                confidence: sample.confidence,
+                provenanceCounts,
+              })
               let countdown: number | undefined
               let prompt = ''
               let status: LiveMotionStatus
@@ -295,22 +399,43 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
                 }
               }
 
-              onUpdate(
-                (latest = {
-                  status,
-                  frame,
-                  sample,
-                  reps,
-                  events,
-                  prompt,
-                  countdown,
-                  startedAt,
-                  processed,
-                  dropped,
-                  fps: (1000 * (processed - 1)) / Math.max(1, t - first),
-                  cameraFps: videoTrack?.getSettings().frameRate,
-                }),
-              )
+              telemetry.setReps(reps)
+              const update: LiveMotionUpdate = {
+                status,
+                frame,
+                ...(visualFrame ? { visualFrame } : {}),
+                sample,
+                reps,
+                events,
+                prompt,
+                countdown,
+                startedAt,
+                processed,
+                dropped,
+                fps: (1000 * (processed - 1)) / Math.max(1, t - first),
+                cameraFps: videoTrack?.getSettings().frameRate,
+                delegate: runtimeMeta?.delegate,
+                workerMode: runtimeMeta?.workerMode,
+                modelVariant: runtimeMeta?.model,
+                profile: profileController.profile,
+                droppedByReason: { ...droppedByReason },
+                ...(enableTelemetry ? { telemetry: telemetry.snapshot() } : {}),
+              }
+              latest = update
+              if (onVisualUpdate) {
+                onVisualUpdate(update)
+                const shouldSyncUi =
+                  sample.events.length > 0 ||
+                  countdown !== undefined ||
+                  now - lastUiUpdateAt >= UI_UPDATE_INTERVAL_MS ||
+                  processed === 1
+                if (shouldSyncUi) {
+                  lastUiUpdateAt = now
+                  onUpdate(update)
+                }
+              } else {
+                onUpdate(update)
+              }
             } else if (useVideo && now - lastFreshAt >= FRAME_CALLBACK_TIMEOUT_MS) {
               switchToPreviewFrames()
               return
@@ -343,7 +468,13 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
       }
     } finally {
       stopStream()
-      if (video.srcObject === stream) video.srcObject = null
+      if (sourceVideoUrl) {
+        video.pause()
+        video.removeAttribute('src')
+        video.load()
+      } else if (stream && video.srcObject === stream) {
+        video.srcObject = null
+      }
     }
   }
 }

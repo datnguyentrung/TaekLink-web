@@ -52,7 +52,10 @@ it('uses actual PTS once per sample and skips absent frames', async () => {
   expect(decoder.seeks).toEqual([0.0165, 0.0665, 0.1165, 0.1495])
   expect(frames.map((frame) => frame.t)).toEqual(clip.ptsMs)
   expect(frames[0].aspect).toBe(9 / 16)
-  expect(progress).toHaveBeenLastCalledWith(1)
+  expect(progress).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({ count: 4, total: 4 }),
+  )
   expect(graph.close).toHaveBeenCalledOnce()
 })
 

@@ -20,6 +20,7 @@ import type {
   MotionEvent,
   MotionPhase,
 } from '../game/adventure/contracts/mission.contracts';
+import { createPoseRefinementEngine } from './pose-refinement';
 import {
   aspectDistance,
   computeTorsoBox,
@@ -165,6 +166,13 @@ export function createPunchTargetEngine(config: PunchEngineConfig = {}): PunchTa
     seed: config.targetConfig?.seed ?? 42,
   });
 
+  const refiner = createPoseRefinementEngine({
+    profile: 'RESPONSIVE',
+    observedVisibilityThreshold: Math.min(0.5, confidenceThreshold),
+    observedPresenceThreshold: Math.min(0.5, confidenceThreshold),
+    analysisConfidenceThreshold: confidenceThreshold,
+  });
+
   const arms: Record<'left' | 'right', ArmTracker> = {
     left: { state: 'rearming', startMs: 0, peakVelocity: 0, peakExtension: 0 },
     right: { state: 'rearming', startMs: 0, peakVelocity: 0, peakExtension: 0 },
@@ -230,8 +238,20 @@ export function createPunchTargetEngine(config: PunchEngineConfig = {}): PunchTa
     const dt = lastTimestampMs !== null ? t - lastTimestampMs : 33;
     lastTimestampMs = t;
 
+    const refinedPose = refiner.refine({
+      t,
+      aspect: frame.aspect,
+      people: frame.people,
+      latency: frame.latency ?? 0,
+    });
+    const upperBodyEligibility = refiner.evaluateAnalysis(refinedPose, {
+      region: 'upper',
+      requiredLandmarks: REQUIRED_LANDMARKS,
+      minConfidence: confidenceThreshold,
+    });
+
     const { issue, torso } = inspectPunchFrame(frame, confidenceThreshold);
-    if (issue || !torso) {
+    if (issue || !torso || !upperBodyEligibility.eligible) {
       // Tracking loss never counts as MISS; require re-arm on recovery.
       arms.left.state = 'rearming';
       arms.right.state = 'rearming';
@@ -243,13 +263,19 @@ export function createPunchTargetEngine(config: PunchEngineConfig = {}): PunchTa
         height: 0,
         angle: null,
         reached: false,
-        issue: issue ?? 'Mất dấu cơ thể',
+        issue: issue ?? 'Cần thấy rõ hai tay và vai',
         feedback: issue ?? 'Đứng vào khung hình',
         events: [],
       };
     }
 
-    const p = frame.people[0];
+    const p = refinedPose.analysisLandmarks.map((lm) => ({
+      x: lm.x,
+      y: lm.y,
+      z: lm.z,
+      visibility: lm.rawVisibility,
+      presence: lm.rawPresence,
+    }));
     const prevMisses = targetEngine.getState().misses;
     const prevTarget = targetEngine.getState().activeTarget;
     const targetState = targetEngine.tick({

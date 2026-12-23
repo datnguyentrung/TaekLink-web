@@ -1,3 +1,8 @@
+import {
+  createPoseRefinementEngine,
+  type MotionProfileName,
+  type RefinedLandmark,
+} from './pose-refinement'
 import type {
   Config,
   Exercise,
@@ -116,10 +121,8 @@ function inspect(frame: Frame, cfg: Config) {
   return ''
 }
 
-function smooth(prev: Point[], points: Point[], weight: number) {
-  return points.map((p, i) =>
-    prev[i] ? { ...p, x: p.x + (prev[i].x - p.x) * weight, y: p.y + (prev[i].y - p.y) * weight } : p,
-  )
+function selectMotionProfile(exercise: Exercise): MotionProfileName {
+  return exercise === 'run' || exercise === 'flick' ? 'RESPONSIVE' : 'BALANCED'
 }
 
 function features(p: Point[], aspect: number, cfg: Config, side: Side) {
@@ -146,23 +149,51 @@ type Attempt = {
   best: Feature
   recovering?: number
   occluded?: boolean
+  peakObserved?: boolean
+  observedFrames?: number
+  peakPredictedOnly?: boolean
   lost: string
   amplitude: number
   speed: number
   frames: number
 }
-type Leg = { base?: number; attempt?: Attempt; prev?: number; returning?: number }
+type Leg = {
+  base?: number
+  attempt?: Attempt
+  prev?: number
+  returning?: number
+  lastCompletedAt?: number
+}
+
+export const DURATION_EPSILON_MS = 1e-3
+
+export function isDurationBelow(durationMs: number, limitMs: number): boolean {
+  return durationMs < limitMs - DURATION_EPSILON_MS
+}
+
+export function isDurationAbove(durationMs: number, limitMs: number): boolean {
+  return durationMs > limitMs + DURATION_EPSILON_MS
+}
+
+export function safeDurationMs(startMs: number, endMs: number): number {
+  const raw = endMs - startMs
+  return raw < 0 && raw > -DURATION_EPSILON_MS ? 0 : raw
+}
 
 function complete(cfg: Config, side: Side, a: Attempt, end: number, interrupted = ''): Rep | undefined {
   const { start, peak, best, amplitude, speed } = a
+  const duration = safeDurationMs(start, end)
   if (amplitude < cfg.amplitude) return
-  if (a.frames < 2 && (amplitude < cfg.amplitude * 1.5 || best.lift < 0.25 || end - start < 65)) return
-  const metrics = { ...best, amplitude, speed, target: cfg.target, duration: end - start }
+  if (a.frames < 2 && (amplitude < cfg.amplitude * 1.5 || best.lift < 0.25 || isDurationBelow(duration, 65)))
+    return
+  const metrics = { ...best, amplitude, speed, target: cfg.target, duration }
   const event = { start, peak, end, side, metrics }
   const issue = interrupted || a.lost || (a.frames < 2 ? 'Thiếu mẫu quanh đỉnh' : '')
   if (issue) return { ...event, status: 'unscorable', reason: issue }
-  if (end - start < cfg.minMs || end - start > cfg.maxMs)
+  if (isDurationBelow(duration, cfg.minMs) || isDurationAbove(duration, cfg.maxMs))
     return { ...event, status: 'unscorable', reason: 'Thời lượng ngoài khoảng đo' }
+  if (a.peakPredictedOnly)
+    return { ...event, status: 'unscorable', reason: 'Đỉnh chỉ có dữ liệu dự đoán' }
   if (best.support < 0.7)
     return { ...event, status: 'unscorable', reason: 'Chưa xác định được chân trụ' }
   // Never infer a missed peak or penalize a student based on an obscured joint.
@@ -170,6 +201,8 @@ function complete(cfg: Config, side: Side, a: Attempt, end: number, interrupted 
     a.occluded &&
     (best.height < cfg.target || best.lean > 50 || (cfg.view === 'side' && best.angle < 130))
   )
+    return { ...event, status: 'unscorable', reason: 'Chân bị che, chưa xác nhận được đỉnh' }
+  if (a.peakObserved === false)
     return { ...event, status: 'unscorable', reason: 'Chân bị che, chưa xác nhận được đỉnh' }
   if (best.height < cfg.target)
     return {
@@ -188,12 +221,22 @@ function complete(cfg: Config, side: Side, a: Attempt, end: number, interrupted 
 
 export function createEngine(config: Config) {
   const cfg = { ...config }
+  const profile = selectMotionProfile(cfg.exercise)
+  const allowEstimatedRecovery = cfg.exercise !== 'raise'
+  const refiner = createPoseRefinementEngine({
+    profile,
+    observedVisibilityThreshold: Math.min(0.5, cfg.confidence),
+    observedPresenceThreshold: Math.min(0.5, cfg.confidence),
+    analysisConfidenceThreshold: cfg.confidence,
+    trackingGap: { allowEstimatedForDetection: allowEstimatedRecovery },
+  })
+  const gapPolicy = refiner.config.trackingGap
   const legs: Record<Side, Leg> = { left: {}, right: {} }
   let previous: Point[] = []
   let last: Sample | undefined
   let lastClear = -Infinity
   let previousRun: Rep | undefined
-  const gap = cfg.exercise === 'run' ? 145 : 230
+  const gap = gapPolicy.maxBriefGapMs
 
   function interrupt(t: number, reason: string) {
     const events: Rep[] = []
@@ -205,6 +248,7 @@ export function createEngine(config: Config) {
     }
     previous = []
     previousRun = undefined
+    refiner.reset()
     return events
   }
 
@@ -214,41 +258,85 @@ export function createEngine(config: Config) {
     if (last && t <= last.t) return { ...last, events: [] }
     const dt = last ? t - last.t : 33
     // Keep the last resting reference across a brief occlusion, never score through it.
-    const elapsed = t - lastClear
-    const events = elapsed > 300 ? interrupt(last?.t ?? t, 'Gián đoạn theo dõi') : []
-    if (elapsed > gap) {
+    const elapsed = safeDurationMs(lastClear, t)
+    const events = isDurationAbove(elapsed, gapPolicy.maxInterruptMs)
+      ? interrupt(last?.t ?? t, 'Gián đoạn theo dõi')
+      : []
+    if (isDurationAbove(elapsed, gap)) {
       previous = []
       for (const l of Object.values(legs)) if (l.attempt) l.attempt.lost = 'Gián đoạn theo dõi'
     }
     const raw = frame.people[0] ?? []
+    const refinedPose = refiner.refine(frame)
     let issue = inspect(frame, cfg)
-    const points = smooth(previous, raw, cfg.smoothing ** (dt / 33.33))
-    const confidence = Math.min(
-      ...required.map((i) => Math.min(raw[i]?.visibility ?? (raw[i] ? 1 : 0), raw[i]?.presence ?? 1)),
-    )
-    const lowConfidence = !issue && !(confidence >= cfg.confidence)
+    const strictEligibility = refiner.evaluateAnalysis(refinedPose, {
+      region: 'full',
+      requiredLandmarks: required,
+      minConfidence: cfg.confidence,
+    })
+    const _detectionEligibility = gapPolicy.allowEstimatedForDetection
+      ? refiner.evaluateAnalysis(refinedPose, {
+          region: 'full',
+          requiredLandmarks: required,
+          minConfidence: Math.min(cfg.confidence, gapPolicy.minEstimatedPresence * 0.7),
+          allowModelEstimated: true,
+          maxAgeMs: gapPolicy.maxBriefGapMs,
+        })
+      : strictEligibility
+    void _detectionEligibility
+    const analysisSet: RefinedLandmark[] = refinedPose.analysisLandmarks
+    const points: Point[] = analysisSet.map((lm) => ({
+      x: lm.x,
+      y: lm.y,
+      z: lm.z,
+      visibility: lm.rawVisibility,
+      presence: lm.rawPresence,
+    }))
+    const confidence =
+      raw.length > 0
+        ? Math.min(
+            ...required.map((i) => Math.min(raw[i]?.visibility ?? (raw[i] ? 1 : 0), raw[i]?.presence ?? 1)),
+          )
+        : strictEligibility.confidence
+    const lowConfidence = !issue && (!strictEligibility.eligible || !(confidence >= cfg.confidence))
     if (lowConfidence) issue = 'Cần thấy rõ cả hai chân'
     if (!issue && previous.length && dt < 90) {
       const travel = (j: number, k: number) => distance(raw[j], previous[k], aspect)
       if (travel(27, 27) + travel(28, 28) > 0.25 + travel(27, 28) + travel(28, 27))
         issue = 'Chưa rõ bên chân'
     }
+    const hasActiveAttempt = !!(legs.left.attempt || legs.right.attempt)
+    const canRecoverAttempt =
+      lowConfidence &&
+      hasActiveAttempt &&
+      elapsed <= gap &&
+      gapPolicy.allowEstimatedForDetection &&
+      refinedPose.trackingState !== 'LOST' &&
+      required.every((i) => {
+        const rawPt = raw[i]
+        return (
+          rawPt !== undefined &&
+          (rawPt.presence ?? 1) >= gapPolicy.minEstimatedPresence
+        )
+      })
     if (issue) {
+      let recoveredAny = false
       for (const leg of Object.values(legs)) {
         if (!leg.attempt) continue
         if (
-          cfg.exercise === 'swing' &&
-          lowConfidence &&
-          elapsed <= gap &&
-          (leg.attempt.recovering ?? 0) < 2
+          canRecoverAttempt &&
+          (leg.attempt.recovering ?? 0) < gapPolicy.maxConsecutiveGapFrames
         ) {
           leg.attempt.recovering = (leg.attempt.recovering ?? 0) + 1
           leg.attempt.occluded = true
+          recoveredAny = true
           continue
         }
         leg.attempt.lost ||= issue
       }
-      previous = []
+      if (!recoveredAny) {
+        previous = []
+      }
       return (last = {
         t,
         points: [],
@@ -263,6 +351,7 @@ export function createEngine(config: Config) {
         angle: 0,
         reached: false,
         events,
+        refinedPose,
       })
     }
     previous = points
@@ -277,6 +366,7 @@ export function createEngine(config: Config) {
       const h = f.height
       const speed = ((h - (leg.prev ?? h)) * 1000) / dt
       leg.prev = h
+      const jointObserved = analysisSet[f.joint]?.source === 'OBSERVED'
       if (h <= cfg.reset) {
         if (leg.attempt) {
           // A high swing can hide the ankle for one frame behind the torso.
@@ -297,6 +387,7 @@ export function createEngine(config: Config) {
               previousRun = rep
             }
             events.push(rep)
+            leg.lastCompletedAt = t
           }
           leg.attempt = undefined
           leg.returning = undefined
@@ -307,6 +398,7 @@ export function createEngine(config: Config) {
         leg.base !== undefined &&
         h >= cfg.start &&
         speed > 0 &&
+        (leg.lastCompletedAt === undefined || t - leg.lastCompletedAt >= gapPolicy.minRearmMs) &&
         !(cfg.exercise === 'swing' && (legs.left.attempt || legs.right.attempt))
       ) {
         leg.attempt = {
@@ -316,6 +408,8 @@ export function createEngine(config: Config) {
           amplitude: h - leg.base,
           speed,
           frames: 0,
+          observedFrames: 0,
+          peakObserved: !gapPolicy.requireObservedForValidScore || jointObserved,
           lost: elapsed > gap ? 'Gián đoạn theo dõi' : '',
         }
       }
@@ -323,13 +417,17 @@ export function createEngine(config: Config) {
       if (a) {
         leg.returning = undefined
         a.frames++
+        if (jointObserved) a.observedFrames = (a.observedFrames ?? 0) + 1
         if (h > a.best.height) {
           a.peak = t
           a.best = f
           a.amplitude = h - leg.base!
+          a.peakObserved = !gapPolicy.requireObservedForValidScore || jointObserved
+          const jointProv = frame.provenance?.[f.joint] ?? raw[f.joint]?.provenance
+          a.peakPredictedOnly = jointProv === 'PREDICTED'
         }
         a.speed = Math.max(a.speed, speed)
-        if (t - a.start > cfg.maxMs) {
+        if (isDurationAbove(safeDurationMs(a.start, t), cfg.maxMs)) {
           const rep = complete(cfg, side, a, t, 'Quá thời gian trở về')
           if (rep) events.push(rep)
           legs[side] = {}
@@ -362,7 +460,7 @@ export function createEngine(config: Config) {
             : active.phase === 'ready'
               ? 'Sẵn sàng'
               : 'Về tư thế chuẩn bị')
-    return (last = { t, points, issue, feedback, ...active, reached, events })
+    return (last = { t, points, issue, feedback, ...active, reached, events, refinedPose })
   }
 
   return { push, finish: () => interrupt(last?.t ?? 0, 'Chưa trở về tư thế ban đầu') }
@@ -411,6 +509,7 @@ const REASON_TO_CODE: Record<string, string> = {
   'Quá thời gian trở về': 'TIMEOUT',
   'Chưa trở về tư thế ban đầu': 'INCOMPLETE_RETURN',
   'Thiếu mẫu quanh đỉnh': 'INSUFFICIENT_PEAK_SAMPLES',
+  'Đỉnh chỉ có dữ liệu dự đoán': 'PREDICTED_ONLY_PEAK',
 }
 
 export function mapStatusToOutcome(status: Status): MotionOutcome {

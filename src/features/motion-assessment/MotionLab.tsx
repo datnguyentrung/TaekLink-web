@@ -15,7 +15,7 @@ import { camera, replay, type Live, type Recording } from './session'
 import { Profiles } from './Profiles'
 import { profile, names, views } from './profile'
 import { Annotations, Benchmark } from './Review'
-import { Chart, Overlay, type Options } from './Visual'
+import { CanvasOverlay, Chart, Overlay, type CanvasOverlayState, type Options } from './Visual'
 import type { Clip, Config, Exercise, Rep, View } from './types'
 import { MotionFeedback } from '../motion-core/MotionFeedback'
 import { playMotionSuccessTone } from '../motion-core/motion-feedback-audio'
@@ -82,13 +82,62 @@ export default function MotionLab() {
   const [cache, save] = useState<Cache>({})
   const [tab, show] = useState(0)
   const [student, preview] = useState(false)
-  const [cam, source] = useState(false)
+  const [cam, source] = useState(true)
   const [front, face] = useState(true)
-  const [mirror, flip] = useState(false)
+  const [simVideo, setSimVideo] = useState(false)
+  const [delegate, setDelegate] = useState<'CPU' | 'GPU'>('CPU')
+  const [scanMaxEdge, setScanMaxEdge] = useState<number>(640)
+  const [scanNumPoses, setScanNumPoses] = useState<1 | 2>(1)
+  const [scanMode, setScanMode] = useState<'sequential' | 'seek'>('sequential')
+  const [actualDelegate, setActualDelegate] = useState<{ mode: 'CPU' | 'GPU'; fallback: boolean } | null>(null)
+  const [mirror, flip] = useState(true)
   const [singlePerson, setSinglePerson] = useState(true)
   const [fastShutter, setFastShutter] = useState(true)
   const [live, stream] = useState<Live>()
+  const liveRef = useRef<CanvasOverlayState | undefined>(undefined)
+  const liveLogRef = useRef<
+    {
+      t: number
+      dt: number
+      latency: number
+      dropped: number
+      fps: number
+      phase: string
+      issue: string
+      height: number
+      angle: number
+      reached: boolean
+      confidence: number
+      side: string
+      eventsCount: number
+    }[]
+  >([])
+  const [liveLogCount, setLiveLogCount] = useState(0)
   const [active, start] = useState(false)
+  const [goalSeconds, setGoalSeconds] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('motion.camera.goalSeconds'))
+      if (Number.isFinite(saved) && saved >= 1) return Math.round(saved)
+    } catch {
+      /* Private browsing */
+    }
+    return 30
+  })
+  const [goalReps, setGoalReps] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('motion.camera.goalReps'))
+      if (Number.isFinite(saved) && saved >= 1) return Math.round(saved)
+    } catch {
+      /* Private browsing */
+    }
+    return 10
+  })
+  const [countOffset, setCountOffset] = useState(0)
+  const [roundStartedAt, setRoundStartedAt] = useState<number | null>(null)
+  const [remainingMs, setRemainingMs] = useState(() => goalSeconds * 1000)
+  const [roundExpired, setRoundExpired] = useState(false)
+  const [frozenCount, setFrozenCount] = useState<number | null>(null)
+  const [resetPulse, setResetPulse] = useState(0)
   const [options, toggle] = useState<Options>(initial)
   const [time, clock] = useState(0)
   const [duration, length] = useState(0)
@@ -223,10 +272,22 @@ export default function MotionLab() {
           (list.length === 1 || (config.exercise === c.exercise && config.view === c.view))
             ? config
             : profile(c.exercise, c.view)
-        const update = (n: number) =>
-          report(i + 1 + '/' + list.length + ' · ' + Math.round(100 * n) + '%')
+        const update = (
+          n: number,
+          stats?: { decodeMs: number; inferMs: number; count: number; total: number },
+        ) => {
+          const base = i + 1 + '/' + list.length + ' · ' + Math.round(100 * n) + '%'
+          if (!stats || stats.count === 0) return report(base)
+          const avgDecode = (stats.decodeMs / stats.count).toFixed(0)
+          const avgInfer = (stats.inferMs / stats.count).toFixed(0)
+          report(`${base} · Seek ${avgDecode}ms · AI ${avgInfer}ms (${stats.count}/${stats.total})`)
+        }
         update(0)
-        const recording = await scan(c, job.signal, update)
+        const recording = await scan(c, job.signal, update, delegate, {
+          maxEdge: scanMaxEdge,
+          numPoses: scanNumPoses,
+          mode: scanMode,
+        })
         save((prev) => ({ ...prev, [c.name]: { config: cfg, recording } }))
       }
       if (list.length === 1 && list[0] === clip && tab !== 3) seek(0)
@@ -240,6 +301,15 @@ export default function MotionLab() {
     const job = (task.current = new AbortController())
     warn('')
     stream(undefined)
+    liveRef.current = undefined
+    liveLogRef.current = []
+    setLiveLogCount(0)
+    setActualDelegate(null)
+    setCountOffset(0)
+    setRoundStartedAt(null)
+    setRemainingMs(goalSeconds * 1000)
+    setRoundExpired(false)
+    setFrozenCount(null)
     start(true)
     try {
       await camera(
@@ -247,9 +317,46 @@ export default function MotionLab() {
         config,
         front,
         job.signal,
-        stream,
+        (next) => {
+          setLiveLogCount(liveLogRef.current.length)
+          stream(next)
+        },
         () => angleRef.current,
-        { singlePerson, fastShutter },
+        simVideo ? clip.url : undefined,
+        delegate,
+        (mode, fallback) => setActualDelegate({ mode, fallback }),
+        {
+          singlePerson,
+          fastShutter,
+          enableDualPipeline: false,
+          enableTelemetry: true,
+          onVisualUpdate: (next) => {
+            const prev = liveLogRef.current.at(-1)
+            liveLogRef.current.push({
+              t: Number(next.frame.t.toFixed(2)),
+              dt: prev ? Number((next.frame.t - prev.t).toFixed(2)) : 0,
+              latency: Number(next.frame.latency.toFixed(2)),
+              dropped: next.dropped,
+              fps: Number(next.fps.toFixed(2)),
+              phase: next.sample.phase,
+              issue: next.sample.issue,
+              height: Number(next.sample.height.toFixed(4)),
+              angle: Number(next.sample.angle.toFixed(2)),
+              reached: next.sample.reached,
+              confidence: Number(next.sample.confidence.toFixed(4)),
+              side: next.sample.side,
+              eventsCount: next.sample.events.length,
+            })
+            liveRef.current =
+              next.startedAt !== undefined
+                ? {
+                    sample: next.sample,
+                    frame: next.frame,
+                    visualFrame: next.visualFrame,
+                  }
+                : undefined
+          },
+        },
       )
     } catch (e) {
       if (!job.signal.aborted) warn('Không thể mở camera. ' + String(e))
@@ -281,6 +388,102 @@ export default function MotionLab() {
   const all = cam ? (live?.reps ?? []) : (analysis?.result.reps ?? [])
   const reps = cam ? all : all.filter((r) => r.end <= time + 0.01)
   const valid = reps.filter((r) => r.status === 'valid').length
+  const validRef = useRef(valid)
+  validRef.current = valid
+  const countOffsetRef = useRef(countOffset)
+  countOffsetRef.current = countOffset
+  const goalSecondsRef = useRef(goalSeconds)
+  goalSecondsRef.current = goalSeconds
+  const liveReady = cam && active && live?.startedAt !== undefined
+  const liveReadyRef = useRef(liveReady)
+  liveReadyRef.current = liveReady
+
+  function updateGoalSeconds(nextRaw: number) {
+    const next = Math.max(1, Math.min(3600, Math.round(Number.isFinite(nextRaw) ? nextRaw : 1)))
+    setGoalSeconds(next)
+    try {
+      localStorage.setItem('motion.camera.goalSeconds', String(next))
+    } catch {
+      /* Session only */
+    }
+    if (roundStartedAt === null || roundExpired) {
+      setRemainingMs(next * 1000)
+    }
+  }
+  function updateGoalReps(nextRaw: number) {
+    const next = Math.max(1, Math.min(999, Math.round(Number.isFinite(nextRaw) ? nextRaw : 1)))
+    setGoalReps(next)
+    try {
+      localStorage.setItem('motion.camera.goalReps', String(next))
+    } catch {
+      /* Session only */
+    }
+  }
+  function resetRound() {
+    setCountOffset(validRef.current)
+    setFrozenCount(null)
+    setRoundExpired(false)
+    setRemainingMs(goalSecondsRef.current * 1000)
+    setRoundStartedAt(liveReadyRef.current ? performance.now() : null)
+    setResetPulse((n) => n + 1)
+  }
+
+  useEffect(() => {
+    if (!cam || !active) {
+      setRoundStartedAt(null)
+      return
+    }
+    if (liveReady && roundStartedAt === null && !roundExpired) {
+      setCountOffset(validRef.current)
+      setFrozenCount(null)
+      setRemainingMs(goalSecondsRef.current * 1000)
+      setRoundStartedAt(performance.now())
+    }
+  }, [cam, active, liveReady, roundStartedAt, roundExpired])
+
+  useEffect(() => {
+    if (!cam || !active || roundStartedAt === null || roundExpired) return
+    const targetMs = goalSeconds * 1000
+    const tick = () => {
+      const left = Math.max(0, targetMs - (performance.now() - roundStartedAt))
+      setRemainingMs(left)
+      if (left <= 0) {
+        setRoundExpired(true)
+        setFrozenCount(Math.max(0, validRef.current - countOffsetRef.current))
+      }
+    }
+    tick()
+    const id = window.setInterval(tick, 100)
+    return () => window.clearInterval(id)
+  }, [cam, active, roundStartedAt, roundExpired, goalSeconds])
+
+  useEffect(() => {
+    if (!cam) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      e.preventDefault()
+      resetRound()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [cam])
+
+  const countedValid = Math.max(0, valid - countOffset)
+  const displayCount = cam ? (frozenCount !== null ? frozenCount : countedValid) : valid
+  const goalMet = cam && displayCount >= goalReps
+  const goalProgress = Math.min(1, displayCount / Math.max(1, goalReps))
+  const remainingLabel =
+    remainingMs < 10_000 ? `${(Math.max(0, remainingMs) / 1000).toFixed(1)}s` : `${Math.ceil(remainingMs / 1000)}s`
   const last = reps.at(-1)
   const now = cam ? (frame?.t ?? 0) : time
   const recent =
@@ -313,6 +516,44 @@ export default function MotionLab() {
     priorConfig.current = config
     prior.current = valid
   }, [valid, sound, cam, active, playing, config])
+  function exportLiveLog() {
+    const samples = liveLogRef.current
+    if (!samples.length) return
+    const latencies = samples.map((s) => s.latency)
+    const avgLatencyMs = latencies.reduce((a, b) => a + b, 0) / latencies.length
+    const maxLatencyMs = Math.max(...latencies)
+    const payload = {
+      source: simVideo ? 'simulated-video' : 'camera',
+      clipName: simVideo ? clip.name : null,
+      requestedDelegate: delegate,
+      actualDelegate: actualDelegate?.mode ?? delegate,
+      delegateFallback: actualDelegate?.fallback ?? false,
+      exercise: config.exercise,
+      view: config.view,
+      config,
+      exportedAt: new Date().toISOString(),
+      userAgent: navigator.userAgent,
+      summary: {
+        processed: live?.processed ?? samples.length,
+        dropped: live?.dropped ?? samples.at(-1)?.dropped ?? 0,
+        finalFps: Number((live?.fps ?? samples.at(-1)?.fps ?? 0).toFixed(2)),
+        avgLatencyMs: Number(avgLatencyMs.toFixed(2)),
+        maxLatencyMs: Number(maxLatencyMs.toFixed(2)),
+        repCount: live?.reps.length ?? 0,
+        validCount: live?.reps.filter((r) => r.status === 'valid').length ?? 0,
+      },
+      reps: live?.reps ?? [],
+      samples,
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const tag = simVideo ? clip.name.replace(/\.[^.]+$/, '') : 'camera'
+    a.href = url
+    a.download = `motion-log-${tag}-${Date.now()}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
   const complete = cam ? live && !active : duration > 0 && time >= duration - 1
   const fps = cam ? live?.fps : analysis ? 1000 / analysis.result.latency : 0
   const step = (n: number) => {
@@ -326,8 +567,13 @@ export default function MotionLab() {
     setSize({ width: 0, height: 0 })
     source(next)
     show(0)
-    flip(next && front)
+    flip(next && !simVideo && front)
     stream(undefined)
+    setCountOffset(0)
+    setRoundStartedAt(null)
+    setRemainingMs(goalSeconds * 1000)
+    setRoundExpired(false)
+    setFrozenCount(null)
     clock(0)
     play(false)
     warn('')
@@ -384,20 +630,97 @@ export default function MotionLab() {
                 </select>
               </label>
             ) : (
-              <label>
-                Camera
-                <select
-                  disabled={locked}
-                  value={front ? 'front' : 'rear'}
-                  onChange={(e) => {
-                    face(e.target.value === 'front')
-                    flip(e.target.value === 'front')
-                  }}
-                >
-                  <option value="front">Trước</option>
-                  <option value="rear">Sau</option>
-                </select>
-              </label>
+              <>
+                <label>
+                  Camera
+                  <select
+                    disabled={locked}
+                    value={simVideo ? 'video' : front ? 'front' : 'rear'}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      if (v === 'video') {
+                        setSimVideo(true)
+                        flip(false)
+                      } else {
+                        setSimVideo(false)
+                        face(v === 'front')
+                        flip(v === 'front')
+                      }
+                      stream(undefined)
+                    }}
+                  >
+                    <option value="front">Trước</option>
+                    <option value="rear">Sau</option>
+                    <option value="video">Video (giả lập)</option>
+                  </select>
+                </label>
+                {simVideo && (
+                  <label>
+                    Video thử nghiệm
+                    <select
+                      disabled={locked}
+                      value={clip.name}
+                      onChange={(e) => select(clips.find((c) => c.name === e.target.value)!)}
+                    >
+                      {clips.map((c) => (
+                        <option key={c.name}>{c.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            <label>
+              Xử lý
+              <select
+                disabled={locked}
+                value={delegate}
+                onChange={(e) => {
+                  setDelegate(e.target.value as 'CPU' | 'GPU')
+                  setActualDelegate(null)
+                }}
+              >
+                <option value="CPU">CPU</option>
+                <option value="GPU">GPU</option>
+              </select>
+            </label>
+            {!cam && (
+              <>
+                <label>
+                  Chế độ quét
+                  <select
+                    disabled={locked}
+                    value={scanMode}
+                    onChange={(e) => setScanMode(e.target.value as 'sequential' | 'seek')}
+                  >
+                    <option value="sequential">Tuần tự (không seek)</option>
+                    <option value="seek">Seek từng PTS</option>
+                  </select>
+                </label>
+                <label>
+                  Độ phân giải AI
+                  <select
+                    disabled={locked}
+                    value={scanMaxEdge}
+                    onChange={(e) => setScanMaxEdge(Number(e.target.value))}
+                  >
+                    <option value={640}>640px (nhanh)</option>
+                    <option value={480}>480px (rất nhanh)</option>
+                    <option value={0}>Gốc</option>
+                  </select>
+                </label>
+                <label>
+                  Số người
+                  <select
+                    disabled={locked}
+                    value={scanNumPoses}
+                    onChange={(e) => setScanNumPoses(Number(e.target.value) as 1 | 2)}
+                  >
+                    <option value={1}>1 người (nhanh)</option>
+                    <option value={2}>2 người (kiểm tra trùng)</option>
+                  </select>
+                </label>
+              </>
             )}
             <label>
               Bài tập
@@ -486,6 +809,32 @@ export default function MotionLab() {
                   />{' '}
                   Ưu tiên 60fps / màn trập nhanh
                 </label>
+                <label className="ml-goal-input">
+                  Giây{' '}
+                  <input
+                    type="number"
+                    min={1}
+                    max={3600}
+                    step={1}
+                    value={goalSeconds}
+                    onChange={(e) => updateGoalSeconds(Number(e.target.value))}
+                  />
+                </label>
+                <label className="ml-goal-input">
+                  Lượt{' '}
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    step={1}
+                    value={goalReps}
+                    onChange={(e) => updateGoalReps(Number(e.target.value))}
+                  />
+                </label>
+                <button type="button" onClick={resetRound} title="Reset số lần đã đếm (phím Space)">
+                  <RotateCcw />
+                  Reset (Space)
+                </button>
                 {active && size.width > 0 && (
                   <small>
                     Camera {size.width} × {size.height}
@@ -557,18 +906,27 @@ export default function MotionLab() {
                       if (!cam) clock(duration)
                     }}
                   />
-                  <Overlay
-                    sample={cam && !active ? undefined : sample}
-                    frame={frame}
-                    options={
-                      preparing
-                        ? { ...options, target: false, skeleton: !student && options.skeleton }
-                        : student
-                          ? { ...initial, skeleton: false }
-                          : options
-                    }
-                    mirror={mirror}
-                  />
+                  {cam ? (
+                    <CanvasOverlay
+                      stateRef={liveRef}
+                      active={active}
+                      options={
+                        preparing
+                          ? { ...options, target: false, skeleton: !student && options.skeleton }
+                          : student
+                            ? { ...initial, skeleton: false }
+                            : options
+                      }
+                      mirror={mirror}
+                    />
+                  ) : (
+                    <Overlay
+                      sample={sample}
+                      frame={frame}
+                      options={student ? { ...initial, skeleton: false } : options}
+                      mirror={mirror}
+                    />
+                  )}
                 </div>
               </div>
               {cam && !active && (
@@ -604,6 +962,36 @@ export default function MotionLab() {
               {expanded && (
                 <div className="ml-tools">
                   {rotateButton}
+                  {cam && (
+                    <>
+                      <label className="ml-goal-input" aria-label="Số giây mục tiêu">
+                        Giây{' '}
+                        <input
+                          type="number"
+                          min={1}
+                          max={3600}
+                          step={1}
+                          value={goalSeconds}
+                          onChange={(e) => updateGoalSeconds(Number(e.target.value))}
+                        />
+                      </label>
+                      <label className="ml-goal-input" aria-label="Số lượt mục tiêu">
+                        Lượt{' '}
+                        <input
+                          type="number"
+                          min={1}
+                          max={999}
+                          step={1}
+                          value={goalReps}
+                          onChange={(e) => updateGoalReps(Number(e.target.value))}
+                        />
+                      </label>
+                      <button type="button" onClick={resetRound} title="Reset số lần đã đếm (phím Space)">
+                        <RotateCcw />
+                        Reset (Space)
+                      </button>
+                    </>
+                  )}
                   <span>{error || progress || feedback}</span>
                   {cam ? (
                     <button onClick={() => (active ? task.current?.abort() : void begin())}>
@@ -619,20 +1007,63 @@ export default function MotionLab() {
                   )}
                 </div>
               )}
-              <div className="ml-count">
-                <b key={valid}>{valid}</b> đạt{' '}
-              </div>
+              {cam ? (
+                <>
+                  <div
+                    className="ml-count ml-count-goal ml-count-left"
+                    data-met={goalMet}
+                    data-expired={roundExpired}
+                    data-pulse={resetPulse}
+                  >
+                    <span className="ml-count-reps">
+                      <b key={`${resetPulse}-${displayCount}`}>{displayCount}</b>
+                      <small>/{goalReps} lượt</small>
+                    </span>
+                    <div className="ml-count-bar" aria-hidden="true">
+                      <span style={{ width: `${goalProgress * 100}%` }} />
+                    </div>
+                    <div className="ml-count-meta">
+                      {roundExpired
+                        ? goalMet
+                          ? 'Đạt mục tiêu!'
+                          : `Thiếu ${Math.max(0, goalReps - displayCount)} lượt`
+                        : goalMet
+                          ? 'Đạt mục tiêu! · Space để reset'
+                          : preparing
+                            ? 'Chờ sẵn sàng…'
+                            : 'Space để reset'}
+                    </div>
+                  </div>
+                  <div
+                    className="ml-count ml-count-timer-box ml-count-right"
+                    data-low={remainingMs <= 5000 && !roundExpired}
+                    data-expired={roundExpired}
+                    data-met={goalMet}
+                  >
+                    <b>{remainingLabel}</b>
+                    <div className="ml-count-meta">
+                      {roundExpired ? 'Hết giờ' : `Mục tiêu ${goalSeconds}s`}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="ml-count">
+                  <b key={valid}>{valid}</b> đạt{' '}
+                </div>
+              )}
             </div>
             <div className="ml-cue" data-lost={!!sample?.issue || (cam && !!error)}>
               {cam && error ? <span role="alert">{error}</span> : feedback}
             </div>
             {student && (
               <>
-                <progress max={10} value={valid} />
+                <progress max={cam ? goalReps : 10} value={displayCount} />
                 <p>
                   {complete
-                    ? 'Kết thúc · ' + valid + ' lần đạt'
-                    : 'Mục tiêu thử · 10 lần trong tầm thoải mái'}
+                    ? 'Kết thúc · ' + displayCount + ' lần đạt'
+                    : cam
+                      ? `Mục tiêu · ${goalReps} lượt trong ${goalSeconds}s (${remainingLabel} còn lại)`
+                      : 'Mục tiêu thử · 10 lần trong tầm thoải mái'}
                 </p>
               </>
             )}
@@ -809,11 +1240,61 @@ export default function MotionLab() {
                     </p>
                   )}
                   {cam && live && (
+                    <div className="ml-row">
+                      <span>
+                        {actualDelegate
+                          ? `Delegate: ${actualDelegate.mode}${actualDelegate.fallback ? ' (fallback từ GPU)' : ''}`
+                          : `Delegate: ${delegate}`}{' '}
+                        · {live.processed} khung đã đo · {live.dropped} bỏ qua
+                      </span>
+                      {liveLogCount > 0 && (
+                        <button onClick={exportLiveLog}>Xuất log ({liveLogCount} khung)</button>
+                      )}
+                    </div>
+                  )}
+                  {!cam && recording && (
+                    <p>
+                      Delegate: {recording.delegate ?? 'CPU'}
+                      {recording.fallback ? ' (fallback từ GPU)' : ''} · {recording.frames.length} khung · Tổng{' '}
+                      {(recording.elapsedMs / 1000).toFixed(2)}s (Seek/Decode{' '}
+                      {(recording.decodeMs / 1000).toFixed(2)}s · AI{' '}
+                      {(recording.inferMs / 1000).toFixed(2)}s · TB{' '}
+                      {(recording.inferMs / Math.max(1, recording.frames.length)).toFixed(1)} ms/khung)
+                    </p>
+                  )}
+                  {cam && live && (
                     <p>
                       {live.processed} khung đã đo · {live.dropped} bỏ qua
                       {live.cameraFps ? ` · Cam ${Math.round(live.cameraFps)} FPS` : ''}
                       {live.delegate ? ` · ${live.delegate}` : ''}
+                      {live.workerMode ? ` · ${live.workerMode}` : ''}
+                      {live.profile ? ` · ${live.profile}` : ''}
+                      {live.telemetry
+                        ? ` · P50 ${live.telemetry.latencyMs.p50.toFixed(1)}ms / P95 ${live.telemetry.latencyMs.p95.toFixed(1)}ms / Max ${live.telemetry.latencyMs.max.toFixed(1)}ms`
+                        : ''}
                     </p>
+                  )}
+                  {cam && live?.telemetry && (
+                    <details>
+                      <summary>Telemetry & Diagnostics</summary>
+                      <pre>{JSON.stringify(live.telemetry, null, 2)}</pre>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(live.telemetry, null, 2)], {
+                            type: 'application/json',
+                          })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.download = `motion-telemetry-${Date.now()}.json`
+                          a.click()
+                          setTimeout(() => URL.revokeObjectURL(url), 1000)
+                        }}
+                      >
+                        Xuất Telemetry JSON
+                      </button>
+                    </details>
                   )}
                   {!cam && analysis && (
                     <Chart
@@ -831,12 +1312,12 @@ export default function MotionLab() {
                 </>
               )}
               {tab === 1 && (
-                <fieldset disabled={locked}>
+                <fieldset disabled={busy}>
                   <Profiles
                     config={config}
                     set={(c) => {
                       set(c)
-                      stream(undefined)
+                      if (!active) stream(undefined)
                     }}
                   />
                 </fieldset>
