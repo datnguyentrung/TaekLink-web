@@ -19,6 +19,7 @@ export const ROUTES = {
   SUPPORT: '/support',
   SUPPORT_SPRITE_SHEET_STUDIO: '/support/sprite-sheet-studio',
   SUPPORT_MOTION_LAB: '/support/motion-lab',
+  SUPPORT_POOMSAE: '/support/poomsae',
   NOT_FOUND: '*',
 } as const;
 

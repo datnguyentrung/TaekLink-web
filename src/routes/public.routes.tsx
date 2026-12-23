@@ -4,6 +4,7 @@ import { AuthLayout } from '@/layouts/AuthLayout';
 import { SupportLayout } from '@/features/support/components/SupportLayout/SupportLayout';
 import SupportHubPage from '@/features/support/pages/SupportHubPage/SupportHubPage';
 import SpriteSheetStudioPage from '@/features/support/tools/sprite-sheet-studio/pages/SpriteSheetStudioPage';
+import PoomsaePage from '@/features/support/tools/poomsae/pages/PoomsaePage';
 import ContextSelectPage from '@/pages/auth/ContextSelectPage';
 import LoginPage from '@/pages/auth/LoginPage';
 import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
@@ -27,6 +28,10 @@ export const publicRoutes: RouteObject[] = [
       {
         path: ROUTES.SUPPORT_SPRITE_SHEET_STUDIO,
         element: <SpriteSheetStudioPage />,
+      },
+      {
+        path: ROUTES.SUPPORT_POOMSAE,
+        element: <PoomsaePage />,
       },
     ],
   },

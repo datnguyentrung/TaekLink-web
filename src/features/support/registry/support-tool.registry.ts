@@ -30,6 +30,17 @@ export const supportToolRegistry: readonly SupportToolDefinition[] = [
         },
       ]
     : []),
+  {
+    id: 'poomsae',
+    title: 'Poomsae',
+    description: 'Không gian công cụ cho Poomsae (đang chuẩn bị).',
+    icon: 'motion',
+    category: 'MEDIA',
+    tags: ['Poomsae', 'Taekwondo'],
+    route: ROUTES.SUPPORT_POOMSAE,
+    status: 'AVAILABLE',
+    sortOrder: 3,
+  },
 ];
 
 export function getRegisteredSupportTools(): SupportToolDefinition[] {
