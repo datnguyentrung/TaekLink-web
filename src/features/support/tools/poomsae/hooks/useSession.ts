@@ -19,6 +19,9 @@ export function useSession(): { session: PoomsaeSession; state: SessionState } {
     });
   });
   const state = useSyncExternalStore(session.subscribe, session.getState);
-  useEffect(() => () => session.dispose(), [session]);
+  useEffect(() => {
+    session.checkGpu();
+    return () => session.dispose();
+  }, [session]);
   return { session, state };
 }

@@ -60,6 +60,8 @@ export interface GpuPrompt {
 export interface SessionState {
   /** Preference for the next run; kept across resets. */
   useGpu: boolean;
+  /** Why the GPU was last found unusable; null = not found so. */
+  gpuMissing: string | null;
   gpuPrompt: GpuPrompt | null;
   /** The form being performed; null = free practice (no choreography faults). Kept across resets. */
   formId: string | null;
@@ -143,6 +145,7 @@ export const DEFAULT_SESSION_CONFIG: SessionConfig = {
 
 const INITIAL: SessionState = {
   useGpu: true,
+  gpuMissing: null,
   gpuPrompt: null,
   formId: null,
   phase: 'idle',
@@ -308,7 +311,14 @@ export class PoomsaeSession {
   setUseGpu(useGpu: boolean): void {
     const probe = useGpu ? probeGpu() : null;
     const gpuPrompt: GpuPrompt | null = probe && !probe.ok ? { stage: 'toggle', reason: probe.reason, detail: probe.detail } : null;
-    this.patch({ useGpu, gpuPrompt });
+    this.patch({ useGpu, gpuPrompt, gpuMissing: gpuPrompt?.reason ?? null });
+  }
+
+  /** Looks for the GPU when the page opens, so the switch never claims one that is not there. Asks nothing yet. */
+  checkGpu(): void {
+    if (!this.state.useGpu) return;
+    const probe = probeGpu();
+    this.patch({ gpuMissing: probe.ok ? null : probe.reason });
   }
 
   private snapshotRules(): void {
@@ -331,7 +341,7 @@ export class PoomsaeSession {
   private askForCpu(stage: GpuPrompt['stage'], reason: string, detail?: string): Promise<boolean> {
     return new Promise((resolve) => {
       this.gpuAnswer = resolve;
-      this.patch({ gpuPrompt: { stage, reason, detail } });
+      this.patch({ gpuPrompt: { stage, reason, detail }, gpuMissing: reason });
     });
   }
 
@@ -393,7 +403,7 @@ export class PoomsaeSession {
     this.picture = [];
     this.startedAt = performance.now();
     this.snapshotRules();
-    this.state = { ...INITIAL, useGpu: this.state.useGpu, formId: this.state.formId, mode, phase: 'loading-model' };
+    this.state = { ...INITIAL, useGpu: this.state.useGpu, gpuMissing: this.state.gpuMissing, formId: this.state.formId, mode, phase: 'loading-model' };
     this.flush();
     return this.generation;
   }
@@ -531,7 +541,7 @@ export class PoomsaeSession {
       return false;
     }
     this.engine = engine;
-    this.patch({ engine: engine.info });
+    this.patch({ engine: engine.info, ...(engine.info.delegate === 'GPU' && { gpuMissing: null }) });
     return true;
   }
 
@@ -775,7 +785,7 @@ export class PoomsaeSession {
     this.teardown();
     this.samples = [];
     this.resultSeqs = [];
-    this.state = { ...INITIAL, useGpu: this.state.useGpu, formId: this.state.formId };
+    this.state = { ...INITIAL, useGpu: this.state.useGpu, gpuMissing: this.state.gpuMissing, formId: this.state.formId };
     this.flush();
   }
 

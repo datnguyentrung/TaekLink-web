@@ -247,6 +247,7 @@ export function PoomsaePage() {
           </Link>
           <GpuSwitch
             checked={state.useGpu}
+            missing={state.gpuMissing}
             disabled={busy || phase === 'ready'}
             onChange={(next) => {
               writeUseGpu(next);
