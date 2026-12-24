@@ -93,11 +93,6 @@
 }
 
 .iconToggleBtn {
-  @include bp.touch {
-    width: 44px;
-    height: 44px;
-  }
-
   width: 36px;
   height: 36px;
   border-radius: 10px;
@@ -112,6 +107,11 @@
     background-color: var(--bg-surface-hover);
     color: var(--text-primary);
   }
+
+  @include bp.touch {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .primaryActions {
@@ -122,10 +122,6 @@
 }
 
 .newChatBtn {
-  @include bp.touch {
-    min-height: 46px;
-  }
-
   display: flex;
   align-items: center;
   justify-content: center;
@@ -148,6 +144,10 @@
   &:active {
     transform: scale(0.985);
   }
+
+  @include bp.touch {
+    min-height: 46px;
+  }
 }
 
 .newChatBtnCollapsed {
@@ -156,10 +156,6 @@
 }
 
 .navShortcutBtn {
-  @include bp.touch {
-    min-height: 44px;
-  }
-
   display: flex;
   align-items: center;
   gap: 10px;
@@ -176,6 +172,10 @@
     background-color: var(--bg-surface-hover);
     color: var(--text-primary);
   }
+
+  @include bp.touch {
+    min-height: 44px;
+  }
 }
 
 .navShortcutActive {
@@ -189,10 +189,6 @@
 }
 
 .searchBox {
-  @include bp.touch {
-    min-height: 44px;
-  }
-
   display: flex;
   align-items: center;
   gap: 8px;
@@ -212,6 +208,10 @@
     &::placeholder {
       color: var(--text-muted);
     }
+  }
+
+  @include bp.touch {
+    min-height: 44px;
   }
 }
 
@@ -379,7 +379,7 @@
   }
 
   // Short screens: keep the history usable.
-  @media (max-height: 640px) {
+  @media (max-width: 1023px) and (max-height: 640px) {
     p {
       display: none;
     }

@@ -429,3 +429,9 @@
 @include bp.touch {
   @include bp.touch-fields;
 }
+
+@include bp.phone {
+  .checkboxLabel {
+    min-height: 44px;
+  }
+}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { ROUTES } from '@/constants/route.constants';
 import { useAuthStore } from '@/features/auth';
 
@@ -19,7 +20,7 @@ export function AuthGuard({
   if (!requireAuth || import.meta.env.VITE_SKIP_AUTH !== 'false') return <>{children}</>;
 
   if (authStatus === 'bootstrapping') {
-    return <div role="status" aria-live="polite">Đang khôi phục phiên đăng nhập...</div>;
+    return <EmptyState tone="loading" title="Đang khôi phục phiên đăng nhập..." />;
   }
 
   if (allowSupabase && provider === 'supabase') {

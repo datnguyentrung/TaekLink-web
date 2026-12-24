@@ -8,6 +8,7 @@ import { sessionStorageService } from '@/services/storage/session-storage.servic
 import { routeAfterGoogleLogin } from '@/features/auth/utils/auth.utils';
 import { authApi, authService, useAuthStore } from '@/features/auth';
 import type { PublicTenantInfo } from '@/features/auth/types/auth.types';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { Button } from '@/components/ui/Button';
 
 export function RootRedirect() {
@@ -16,11 +17,7 @@ export function RootRedirect() {
   const supabaseUser = useAuthStore((state) => state.supabaseUser);
 
   if (authStatus === 'bootstrapping') {
-    return (
-      <div role="status" aria-live="polite" style={{ padding: 24, textAlign: 'center' }}>
-        Đang khôi phục phiên đăng nhập...
-      </div>
-    );
+    return <EmptyState tone="loading" title="Đang khôi phục phiên đăng nhập..." />;
   }
 
   if (activeTenant?.path) {
@@ -105,32 +102,17 @@ export function TenantPathGate() {
   }
 
   if (authStatus === 'bootstrapping' || isLoading || isSwitchingTenant) {
-    return (
-      <div role="status" aria-live="polite" style={{ padding: 24, textAlign: 'center' }}>
-        Đang kiểm tra đường dẫn trung tâm...
-      </div>
-    );
+    return <EmptyState tone="loading" title="Đang kiểm tra đường dẫn trung tâm..." />;
   }
 
   if (!normalizedPath || isError || !publicTenant || publicTenant.status !== 'ACTIVE') {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 16,
-          padding: 24,
-          textAlign: 'center',
-        }}
-      >
-        <p style={{ fontSize: 16, maxWidth: 460 }}>
-          Không tồn tại cơ sở này, vui lòng nhập lại đường dẫn hoặc bổ sung mã trung tâm
-        </p>
-        <Button onClick={() => navigate(ROUTES.LOGIN)}>Đăng nhập</Button>
-      </div>
+      <EmptyState
+        tone="error"
+        title="Không tồn tại cơ sở này"
+        description="Vui lòng nhập lại đường dẫn hoặc bổ sung mã trung tâm."
+        action={<Button onClick={() => navigate(ROUTES.LOGIN)}>Đăng nhập</Button>}
+      />
     );
   }
 

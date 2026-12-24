@@ -146,7 +146,7 @@ export function SparringCompact({
         <h1 className={styles.title}>
           Phòng {roomCode} · Hiệp {snapshot.round}
         </h1>
-        <span className={styles.rounds} data-testid="match-score-badge" aria-label="Số hiệp thắng">
+        <span className={styles.rounds} data-testid="match-score-badge" role="img" aria-label={`Số hiệp thắng: đỏ ${roundsWon.red}, xanh ${roundsWon.blue}`}>
           <b className={styles.redText}>{roundsWon.red}</b>-
           <b className={styles.blueText}>{roundsWon.blue}</b>
         </span>

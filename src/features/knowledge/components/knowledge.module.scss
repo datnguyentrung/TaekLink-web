@@ -658,3 +658,9 @@
     min-height: 40px;
   }
 }
+
+@include bp.phone {
+  input[type='search'] {
+    min-height: 40px;
+  }
+}

@@ -5,7 +5,7 @@ const external = process.env.LAYOUT_BASE_URL;
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: ['mobile-layout.spec.ts', 'probe.spec.ts'],
+  testMatch: ['mobile-layout.spec.ts'],
   fullyParallel: true,
   workers: 4,
   timeout: 45000,

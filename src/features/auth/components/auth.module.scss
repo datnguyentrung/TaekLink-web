@@ -1,3 +1,5 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
 .popoverRoot {
   position: relative;
 }
@@ -952,4 +954,13 @@
   color: var(--text-secondary);
   font-size: 0.875rem;
   text-decoration: underline;
+}
+
+@include bp.phone {
+  .forgotLink,
+  .demoInlineBtn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
 }

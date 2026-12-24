@@ -181,7 +181,10 @@ export function ContextSelector() {
                 variant="secondary"
                 disabled={logoutMutation.isPending}
                 onClick={() =>
-                  void logoutMutation.mutateAsync().then(() => navigate(ROUTES.LOGIN))
+                  logoutMutation.mutate(undefined, {
+                    onSuccess: () => navigate(ROUTES.LOGIN),
+                    onError: (error) => toast.error(normalizeHttpError(error, 'Không thể đăng xuất.')),
+                  })
                 }
               >
                 Đăng xuất

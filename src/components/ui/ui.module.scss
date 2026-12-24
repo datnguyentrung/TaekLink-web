@@ -22,12 +22,6 @@
 }
 
 .input {
-  @include bp.touch {
-    min-height: 44px;
-    /* !important: callers set their own size, and under 16px iOS zooms in. */
-    font-size: 16px !important;
-  }
-
   width: 100%;
   min-height: 40px;
   padding: 0 12px;
@@ -52,6 +46,12 @@
   &:disabled {
     opacity: 0.56;
     cursor: not-allowed;
+  }
+
+  @include bp.touch {
+    min-height: 44px;
+    /* !important: callers set their own size, and under 16px iOS zooms in. */
+    font-size: 16px !important;
   }
 }
 

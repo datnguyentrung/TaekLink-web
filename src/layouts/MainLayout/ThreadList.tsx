@@ -123,6 +123,8 @@ export function ThreadList({
             defaultValue={renaming?.title}
             autoComplete="off"
             required
+            // The dialog would otherwise focus its close button.
+            autoFocus
           />
           <div className={styles.dialogActions}>
             <Button variant="secondary" onClick={() => setRenaming(null)}>

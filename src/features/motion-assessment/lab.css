@@ -456,6 +456,15 @@
   .ml-row {
     gap: 6px;
   }
+  .ml label:has(input[type='checkbox']) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+  }
+  .ml input:not([type='checkbox']):not([type='range']) {
+    min-height: 32px;
+  }
   .ml header {
     padding: 10px;
   }

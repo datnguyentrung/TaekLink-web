@@ -130,3 +130,9 @@
     }
   }
 }
+
+@include bp.phone {
+  .toc {
+    margin-bottom: 16px;
+  }
+}
