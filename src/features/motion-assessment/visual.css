@@ -14,70 +14,72 @@
   stroke-width: 4px;
   stroke-linejoin: round;
 }
+/* The height chart sits under the picture, on the dark arena. */
 .mv-chart {
-  margin: 1rem 0;
-  color: #476078;
-  font-size: 0.8rem;
+  margin: 0;
+  color: var(--pm-arena-dim);
+  font-size: 11px;
   min-width: 0;
 }
 .mv-chart figcaption,
 .mv-key,
 .mv-axis {
   display: flex;
-  gap: 0.25rem 1rem;
+  gap: 2px 12px;
   flex-wrap: wrap;
-  font-weight: 600;
-}
-.mv-chart figcaption span {
-  color: #007970;
-}
-.mv-chart figcaption span:nth-child(2) {
-  color: #a35503;
-}
-.mv-chart figcaption span:nth-child(3) {
-  color: #6555b5;
 }
 .mv-chart figcaption span::before {
   content: '';
   display: inline-block;
-  width: 1rem;
+  width: 14px;
   vertical-align: middle;
-  margin-right: 0.25rem;
-  border-top: 2px solid currentColor;
+  margin-right: 4px;
+  border-top: 2px solid #6b97ff;
 }
 .mv-chart figcaption span:nth-child(2)::before {
-  border-top-style: dashed;
+  border-top: 2px dashed #fbbf24;
+}
+.mv-chart figcaption span:nth-child(3)::before {
+  border-color: #a3abba;
 }
 .mv-plot {
   display: grid;
   grid-template-columns: 3.3em minmax(0, 1fr);
-  margin-top: 0.9rem;
+  margin-top: 4px;
 }
 .mv-plot svg {
   width: 100%;
-  height: 14em;
+  height: clamp(64px, 12vh, 130px);
   cursor: crosshair;
 }
 .mv-plot div {
   position: relative;
-  font-size: 0.9em;
 }
 .mv-plot span {
   position: absolute;
-  right: 0.4em;
+  right: 4px;
   transform: translateY(-50%);
 }
+.mv-plot span:nth-child(1) {
+  top: 8%;
+}
 .mv-plot span:nth-child(2) {
-  top: 68%;
+  top: 66%;
 }
 .mv-plot span:nth-child(3) {
-  top: 79%;
+  display: none;
 }
 .mv-plot span:nth-child(4) {
-  top: 97%;
+  top: 94%;
 }
 .mv-axis {
   justify-content: space-between;
-  margin: 0.25em 0 0.5em 3.3em;
-  font-weight: 400;
+  margin-left: 3.3em;
+}
+@media (max-width: 767px), (max-height: 500px) {
+  .mv-chart figcaption,
+  .mv-key,
+  .mv-axis {
+    display: none;
+  }
 }

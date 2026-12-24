@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Camera, Upload } from 'lucide-react';
 import { FramingFigure } from './FramingFigure';
-import controls from './styles/controls.module.scss';
+import controls from '../../../workbench/styles/controls.module.scss';
 import styles from './styles/prompt.module.scss';
 
 const ACCEPT = 'video/mp4,video/webm,video/quicktime,video/*';

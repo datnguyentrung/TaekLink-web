@@ -1,6 +1,6 @@
 @use '@/styles/mixins/breakpoints' as bp;
 
-@use './theme' as pm;
+@use '../../../../workbench/styles/theme' as pm;
 @use '../../../../../../styles/mixins/mixins' as *;
 
 .page {

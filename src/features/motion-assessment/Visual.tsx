@@ -330,7 +330,7 @@ type ChartProps = {
   seek: (ms: number) => void
   reps: Rep[]
 }
-const colors = { valid: '#097a5a', invalid: '#c54a24', unscorable: '#64748b' }
+const colors = { valid: '#4ade80', invalid: '#fb923c', unscorable: '#94a3b8' }
 
 export function Chart({ samples, config, time, seek, reps }: ChartProps) {
   const start = samples[0]?.t ?? 0
@@ -397,19 +397,19 @@ export function Chart({ samples, config, time, seek, reps }: ChartProps) {
             seek(start + ((event.clientX - box.left) / box.width) * span)
           }}
         >
-          <rect width="600" height="110" fill="#f2f7fa" />
-          <rect y="124" width="600" height="32" fill="#f4f3fc" />
+          <rect width="600" height="110" fill="rgba(255,255,255,0.06)" />
+          <rect y="124" width="600" height="32" fill="rgba(255,255,255,0.04)" />
           <g fill="none" strokeWidth="2">
-            <path d={line} stroke="#007970" />
-            <path d={confidence} stroke="#6555b5" />
+            <path d={line} stroke="#6b97ff" />
+            <path d={confidence} stroke="#a3abba" />
             <line
               x2="600"
               y1={y(config.target)}
               y2={y(config.target)}
-              stroke="#b36207"
+              stroke="#fbbf24"
               strokeDasharray="6 4"
             />
-            <line x1={x(time)} x2={x(time)} y2="156" stroke="#10283f" />
+            <line x1={x(time)} x2={x(time)} y2="156" stroke="#fff" />
           </g>
           {reps.map((r, i) => (
             <circle
@@ -417,7 +417,7 @@ export function Chart({ samples, config, time, seek, reps }: ChartProps) {
               cx={x(r.peak)}
               cy={y(r.metrics.height)}
               r="5"
-              stroke="white"
+              stroke="#080a0f"
               strokeWidth="1.5"
               fill={colors[r.status]}
               onClick={(event) => {

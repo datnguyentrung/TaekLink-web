@@ -6,7 +6,7 @@ import { ROUTES } from '@/constants/route.constants';
 import { DEFAULT_RULES } from '../core/rules';
 import type { RuleLibrary } from '../hooks/useRuleLibrary';
 import { BUILT_IN_ID, activeSet, addSet, allSets, editActive, exportSets, importSets, removeActive, renameActive, selectSet } from '../storage/rule-sets';
-import controls from './styles/controls.module.scss';
+import controls from '../../../workbench/styles/controls.module.scss';
 import gpu from './styles/gpu.module.scss';
 import styles from './styles/rules.module.scss';
 

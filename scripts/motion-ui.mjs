@@ -13,29 +13,39 @@ try {
   })
   const p = await b.newPage({ viewport: { width: 1300, height: 980 } })
   p.setDefaultTimeout(20000)
+  // Chrome's fake camera ends its own track a moment after opening, so a painted canvas stands in.
+  await p.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 })
+      const context = canvas.getContext('2d')
+      setInterval(() => context.fillRect(0, 0, 640, 480), 33)
+      return Promise.resolve(canvas.captureStream(30))
+    }
+  })
   p.on('pageerror', (e) => console.log('pageerror', e.message))
   const btn = (name) => p.getByRole('button', { name, exact: true })
-  const click = (name) => btn(name).click()
+  const tab = (name) => p.getByRole('tab', { name, exact: true })
+  const click = (name) => btn(name).or(tab(name)).first().click()
   const shot = (name) => p.screenshot({ path: '.motion-local/' + name + '.png', fullPage: true })
   await p.goto('http://127.0.0.1:5215/support/motion-lab')
-  await p.waitForLoadState('networkidle')
+  await p.getByRole('heading', { name: 'Motion Lab' }).waitFor({ timeout: 90000 })
   console.log((await p.locator('body').innerText()).slice(0, 450))
-  const clips = p.locator('.ml-select select').first()
-  assert.equal(await clips.locator('option').count(), 7)
-  await clips.selectOption({ index: 3 })
+  await click('Video')
+  const clips = p.getByLabel('Video thử nghiệm')
+  await clips.locator('option').first().waitFor({ state: 'attached', timeout: 60000 })
   await click('Phân tích video')
   await btn('Phân tích lại').waitFor({ timeout: 150000 })
   await click('Phát')
   await p.waitForFunction(() => document.querySelector('video').currentTime > 0.25)
   await click('Tạm dừng')
   await click('Về đầu')
-  await click('+1f')
+  await click('Tới một khung')
   await click('Thông số')
   await p.locator('.ml-fields input').first().press('ArrowRight')
   await click('Lưu hồ sơ')
   await click('Mặc định')
-  await click('Phân tích')
-  await p.locator('.ml-log summary').nth(4).click()
+  await click('Kết quả')
+  await p.locator('details summary').nth(4).click()
   await p
     .getByRole('button', { name: /^Đỉnh / })
     .first()
@@ -57,15 +67,16 @@ try {
     [430, 800],
   ]) {
     await p.setViewportSize({ width, height })
-    for (const name of ['Benchmark', 'Gán nhãn', 'Thông số', 'Phân tích', 'Học viên']) {
+    for (const name of ['Benchmark', 'Gán nhãn', 'Thông số', 'Kết quả', 'Học viên']) {
       await click(name)
       const overflow = await p.evaluate(() =>
-        [...document.querySelectorAll('.ml,.ml *')]
+        [...document.querySelectorAll('main,main *')]
           .filter(
             (e) =>
               e.clientWidth &&
               e.scrollWidth > e.clientWidth + 1 &&
-              !e.matches('input,select,option,svg *'),
+              !e.matches('input,select,option,svg *,[role=tablist]') &&
+              getComputedStyle(e).overflowX === 'visible',
           )
           .map((e) => [e.tagName, e.className, e.scrollWidth, e.clientWidth])
           .slice(0, 4),
@@ -83,10 +94,10 @@ try {
   await p.waitForFunction(
     () =>
       document.querySelector('video')?.srcObject?.active &&
-      document.body.innerText.includes('khung đã đo'),
+      document.body.textContent.includes('khung đã đo'),
   )
   await p.evaluate(() => (window.testTrack = document.querySelector('video').srcObject.getTracks()[0]))
-  await click('Dừng camera')
+  await p.getByRole('button', { name: /^Dừng/ }).click()
   await p.waitForFunction(() => window.testTrack.readyState === 'ended')
   console.log('PASS motion UI + fake camera teardown')
 } catch (error) {

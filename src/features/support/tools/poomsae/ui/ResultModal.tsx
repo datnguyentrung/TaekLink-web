@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import type { ScoreReport } from '../core/scoring';
 import type { SessionSummary } from '../pipeline/session';
 import { ScoreCautions, ScoreHeadline, ScoreParts } from './ScoreSummary';
-import controls from './styles/controls.module.scss';
+import controls from '../../../workbench/styles/controls.module.scss';
 import styles from './styles/result.module.scss';
 
 interface Props {

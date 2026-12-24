@@ -6,7 +6,7 @@ import { Inspector } from './Inspector';
 import type { InspectorTab } from './Inspector';
 import { ReviewPlayer } from './ReviewPlayer';
 import type { PlayerApi } from './ReviewPlayer';
-import { Workspace } from './Workspace';
+import { Workspace } from '../../../workbench/Workspace';
 
 interface Props {
   url: string;
@@ -28,7 +28,7 @@ export function ReviewPanel({ url, report, track, summary, tab, onTabChange, foo
     document.getElementById('poomsae-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   return (
-    <Workspace
+    <Workspace id="poomsae-workspace"
       flush
       stickyArena
       arena={<ReviewPlayer ref={player} url={url} report={report} track={track} onTime={setTime} />}

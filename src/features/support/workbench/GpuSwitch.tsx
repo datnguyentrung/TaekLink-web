@@ -1,5 +1,5 @@
 import { Zap } from 'lucide-react';
-import styles from './styles/gpu.module.scss';
+import styles from './styles/gpuSwitch.module.scss';
 
 interface Props {
   checked: boolean;

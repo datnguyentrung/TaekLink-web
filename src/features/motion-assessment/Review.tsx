@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { Clip, Mark, Rep, Result, Side, Status } from './types'
 import { compare, toleranceMs } from './metrics'
-import './review.css'
 
 type Label = Mark & { note: string; confirmed: boolean; source: 'manual' | 'suggestion' }
 type Review = { labels: Label[]; complete: boolean }

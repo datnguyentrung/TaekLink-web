@@ -1,5 +1,5 @@
 @use './theme' as pm;
-@use '../../../../../../styles/mixins/mixins' as *;
+@use '../../../../styles/mixins/mixins' as *;
 
 .page {
   @include pm.tokens;
@@ -70,6 +70,14 @@
     gap: 0;
     padding: 0;
     overflow: hidden;
+  }
+}
+
+.workspace[data-solo] {
+  grid-template-columns: minmax(0, 1fr);
+
+  > .panel {
+    display: none;
   }
 }
 

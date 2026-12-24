@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { History, Play, X } from 'lucide-react';
 import type { HistoryEntry } from '../storage/history';
 import { fmt1, formatDate } from './format';
-import controls from './styles/controls.module.scss';
+import controls from '../../../workbench/styles/controls.module.scss';
 import styles from './styles/history.module.scss';
 
 interface Props {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { PoomsaeSession, SessionState } from '../pipeline/session';
-import { usePageFullscreen } from '../hooks/usePageFullscreen';
+import { usePageFullscreen } from '../../../workbench/usePageFullscreen';
 import { clearCanvas, drawSkeleton, fitOverlay } from './draw';
 import { ScoreOverlay } from './ScoreOverlay';
 import { accuracyAt } from '../core/deductions';
@@ -11,7 +11,7 @@ import type { Mode } from './overlay-renderer';
 import { PHASE_LABEL } from './format';
 import { ViewModes } from './ViewModes';
 import { Maximize, Minimize, SwitchCamera } from 'lucide-react';
-import controls from './styles/controls.module.scss';
+import controls from '../../../workbench/styles/controls.module.scss';
 import styles from './styles/stage.module.scss';
 
 interface Props {

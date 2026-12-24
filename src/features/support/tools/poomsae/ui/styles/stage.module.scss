@@ -1,4 +1,4 @@
-@use './theme' as pm;
+@use '../../../../workbench/styles/theme' as pm;
 
 /* The actions sit on the picture like a camera app: main action centred, close on the left, tools on the right. */
 @mixin overPicture {

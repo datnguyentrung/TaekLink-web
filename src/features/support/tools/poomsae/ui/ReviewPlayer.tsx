@@ -11,8 +11,8 @@ import type { Mode } from './overlay-renderer';
 import { ScoreOverlay } from './ScoreOverlay';
 import { ViewModes } from './ViewModes';
 import { fitOverlay } from './draw';
-import { usePageFullscreen } from '../hooks/usePageFullscreen';
-import controls from './styles/controls.module.scss';
+import { usePageFullscreen } from '../../../workbench/usePageFullscreen';
+import controls from '../../../workbench/styles/controls.module.scss';
 import { formatClock } from './format';
 import styles from './styles/review.module.scss';
 

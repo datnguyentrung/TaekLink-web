@@ -4,5 +4,5 @@
  * page nor its login link (Vercel auto-deploys the main branch).
  * Keep these as plain literals: the bundler has to fold them to drop the page.
  */
-export const PRIVACY_POLICY_PUBLISHED: boolean = false;
+export const PRIVACY_POLICY_PUBLISHED: boolean = true;
 export const PRIVACY_POLICY_EFFECTIVE_DATE = '';

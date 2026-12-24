@@ -11,10 +11,6 @@ import { lazyPage } from './lazyPage';
 
 export const publicRoutes: RouteObject[] = [
   {
-    path: ROUTES.SUPPORT_MOTION_LAB,
-    lazy: lazyPage(() => import('@/features/motion-assessment/MotionLab').then((m) => m.default)),
-  },
-  {
     path: ROUTES.ROOT,
     element: <Navigate to={ROUTES.SUPPORT} replace />,
   },
@@ -33,6 +29,10 @@ export const publicRoutes: RouteObject[] = [
       {
         path: ROUTES.SUPPORT,
         element: <SupportHubPage />,
+      },
+      {
+        path: ROUTES.SUPPORT_MOTION_LAB,
+        lazy: lazyPage(() => import('@/features/motion-assessment/MotionLab').then((m) => m.default)),
       },
       {
         path: ROUTES.SUPPORT_SPRITE_SHEET_STUDIO,

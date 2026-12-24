@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { EyeOff, Gauge, PersonStanding } from 'lucide-react';
 import type { Mode } from './overlay-renderer';
-import controls from './styles/controls.module.scss';
+import controls from '../../../workbench/styles/controls.module.scss';
 
 const MODES = [
   { key: 'off', label: 'Tắt', Icon: EyeOff },
