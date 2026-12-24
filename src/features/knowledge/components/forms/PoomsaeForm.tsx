@@ -3,10 +3,9 @@ import type { PoomsaeFormPayload } from '../../types/knowledge.types';
 import {
   FormField,
   KnowledgeSectionCard,
-  useFloatingFormDraftSync,
-  useFloatingFormSubmit,
   type FloatingFormProps,
 } from '../KnowledgeFormControls';
+import { useFloatingFormDraftSync, useFloatingFormSubmit } from '../knowledgeFormHooks';
 import styles from '../knowledge.module.scss';
 
 export function PoomsaeForm({

@@ -22,9 +22,6 @@ export function KnowledgeCatalogView() {
 
   useEffect(() => {
     let isCurrent = true;
-    setIsLoadingForms(true);
-    setFormLoadFailed(false);
-
     void knowledgeApi
       .listItems()
       .then((items) => {

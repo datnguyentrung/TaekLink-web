@@ -1,3 +1,5 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
 .page {
   display: flex;
   flex-direction: column;
@@ -7,6 +9,14 @@
   width: 100%;
   margin: 0 auto;
   min-width: 0;
+  // The layout stage hides overflow, so this page scrolls itself.
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+
+  > * {
+    flex-shrink: 0;
+  }
 }
 
 .header {
@@ -363,4 +373,59 @@
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+/* Phones: each request is a block of labelled rows instead of a sideways-scrolling table. */
+@include bp.phone {
+  .table {
+    display: block;
+
+    thead {
+      display: none;
+    }
+
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+
+    tr {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    tr:last-child {
+      border-bottom: none;
+    }
+
+    td {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 4px 0;
+      border: none;
+      text-align: right;
+      overflow-wrap: anywhere;
+
+      &[data-label]::before {
+        content: attr(data-label);
+        flex: none;
+        color: var(--text-secondary);
+        font-size: 12px;
+        text-align: left;
+      }
+
+      &:last-child > button {
+        width: 100%;
+        min-height: 44px;
+        margin-top: 6px;
+      }
+    }
+  }
+}
+
+@include bp.touch {
+  @include bp.touch-fields;
 }

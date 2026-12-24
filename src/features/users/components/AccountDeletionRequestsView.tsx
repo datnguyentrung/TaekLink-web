@@ -300,15 +300,15 @@ export function AccountDeletionRequestsView() {
                     const overdue = isDeletionRequestOverdue(item);
                     return (
                       <tr key={item.requestId}>
-                        <td>
+                        <td data-label="Mã yêu cầu">
                           <div className={styles.codeCell}>
                             <span className={styles.requestCode}>{item.requestCode}</span>
                             <span className={styles.requestId}>{item.requestId}</span>
                           </div>
                         </td>
-                        <td>{formatDeletionTimestamp(item.requestedAt)}</td>
-                        <td>{formatDeletionTimestamp(item.deadlineAt)}</td>
-                        <td>
+                        <td data-label="Tiếp nhận">{formatDeletionTimestamp(item.requestedAt)}</td>
+                        <td data-label="Hạn xử lý">{formatDeletionTimestamp(item.deadlineAt)}</td>
+                        <td data-label="Trạng thái">
                           <div className={styles.statusCell}>
                             <Badge tone={getDeletionStatusTone(item.status)}>
                               {getDeletionStatusLabel(item.status)}
@@ -321,7 +321,7 @@ export function AccountDeletionRequestsView() {
                             ) : null}
                           </div>
                         </td>
-                        <td>
+                        <td data-label="Ngoại lệ">
                           {item.exceptionCode ? (
                             <div className={styles.exceptionCell}>
                               <span className={styles.exceptionCode}>{item.exceptionCode}</span>
@@ -333,7 +333,7 @@ export function AccountDeletionRequestsView() {
                             '—'
                           )}
                         </td>
-                        <td>{item.affectedTenantCount}</td>
+                        <td data-label="Số trung tâm">{item.affectedTenantCount}</td>
                         <td>
                           <Button
                             variant="secondary"

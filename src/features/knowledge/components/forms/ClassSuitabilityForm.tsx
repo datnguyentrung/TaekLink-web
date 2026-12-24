@@ -10,10 +10,9 @@ import {
   KnowledgeChipMultiSelect,
   KnowledgeSectionCard,
   KnowledgeTagListInput,
-  useFloatingFormDraftSync,
-  useFloatingFormSubmit,
   type FloatingFormProps,
 } from '../KnowledgeFormControls';
+import { useFloatingFormDraftSync, useFloatingFormSubmit } from '../knowledgeFormHooks';
 import styles from '../knowledge.module.scss';
 
 const PRESET_GOAL_VALUES = new Set<string>(TARGET_GOAL_OPTIONS.map((o) => o.value));

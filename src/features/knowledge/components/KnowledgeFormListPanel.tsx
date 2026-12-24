@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -104,30 +105,22 @@ export function KnowledgeFormListPanel({
       />
 
       {!loading && !error ? (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-            gap: 12,
-            marginTop: 16,
-            marginBottom: 20,
-          }}
-        >
-          <div className={styles.sectionCard} style={{ padding: '14px 16px' }}>
+        <div className={styles.statGrid}>
+          <div className={clsx(styles.sectionCard, styles.statCard)}>
             <div className={styles.fieldHint}>Tổng số mục</div>
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{stats.total}</div>
           </div>
-          <div className={styles.sectionCard} style={{ padding: '14px 16px' }}>
+          <div className={clsx(styles.sectionCard, styles.statCard)}>
             <div className={styles.fieldHint}>Đã công bố</div>
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: 'var(--success, #16a34a)' }}>
               {stats.published}
             </div>
           </div>
-          <div className={styles.sectionCard} style={{ padding: '14px 16px' }}>
+          <div className={clsx(styles.sectionCard, styles.statCard)}>
             <div className={styles.fieldHint}>Chờ duyệt / Xử lý</div>
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{stats.pending}</div>
           </div>
-          <div className={styles.sectionCard} style={{ padding: '14px 16px' }}>
+          <div className={clsx(styles.sectionCard, styles.statCard)}>
             <div className={styles.fieldHint}>Nháp / Từ chối</div>
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{stats.draftOrRejected}</div>
           </div>

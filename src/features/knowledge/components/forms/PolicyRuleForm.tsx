@@ -13,10 +13,9 @@ import {
   KnowledgeDropdownField,
   KnowledgeSectionCard,
   KnowledgeTagListInput,
-  useFloatingFormDraftSync,
-  useFloatingFormSubmit,
   type FloatingFormProps,
 } from '../KnowledgeFormControls';
+import { useFloatingFormDraftSync, useFloatingFormSubmit } from '../knowledgeFormHooks';
 import styles from '../knowledge.module.scss';
 
 export function PolicyRuleForm({

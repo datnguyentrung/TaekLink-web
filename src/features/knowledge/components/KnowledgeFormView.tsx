@@ -360,12 +360,12 @@ export function KnowledgeFormView({ formType }: { formType: string }) {
         {meta.id === 'discount-rule' ? <DiscountRuleForm key={formKey} {...formProps} /> : null}
 
         <div className={styles.floatingActionBar}>
-          <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+          <div className={styles.formBarText}>
             {canSubmit
               ? 'Biểu mẫu đã hợp lệ, sẵn sàng gửi kiểm tra ngữ nghĩa.'
               : 'Vui lòng điền đầy đủ các trường bắt buộc có dấu (*).'}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className={styles.formBarActions}>
             <Button
               variant="secondary"
               leftIcon={<Trash2 size={15} />}

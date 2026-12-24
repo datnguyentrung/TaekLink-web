@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useState, type ReactNode, type RefObject } from 'react';
 import { Button } from '@/components/ui/Button';
 import type { SelectOption } from '../types/knowledge.types';
 import styles from './knowledge.module.scss';
@@ -13,42 +13,6 @@ export type FloatingFormProps<TPayload> = {
   submitRef?: RefObject<(() => void) | null>;
   onValidChange?: (valid: boolean) => void;
 };
-
-export function useFloatingFormSubmit(
-  submitRef: RefObject<(() => void) | null> | undefined,
-  onSave: () => void,
-  isValid: boolean,
-  onValidChange: ((valid: boolean) => void) | undefined,
-) {
-  if (submitRef) {
-    submitRef.current = onSave;
-  }
-  useEffect(() => {
-    onValidChange?.(isValid);
-  }, [isValid, onValidChange]);
-}
-
-export function useFloatingFormDraftSync<TPayload>(
-  payload: TPayload,
-  onValuesChange: ((payload: TPayload) => void) | undefined,
-) {
-  const serialized = JSON.stringify(payload);
-  const initialSerializedRef = useRef<string | null>(null);
-  const onValuesChangeRef = useRef(onValuesChange);
-  onValuesChangeRef.current = onValuesChange;
-
-  useEffect(() => {
-    if (initialSerializedRef.current === null) {
-      initialSerializedRef.current = serialized;
-      return;
-    }
-    if (serialized === initialSerializedRef.current) {
-      return;
-    }
-    onValuesChangeRef.current?.(payload);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serialized]);
-}
 
 export function KnowledgeSectionCard({
   title,

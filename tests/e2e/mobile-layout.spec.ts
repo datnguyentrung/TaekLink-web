@@ -75,6 +75,8 @@ async function mockBackend(page: Page, baseURL: string) {
     if (url.pathname.includes('deletion-requests')) {
       return json(route, { items: deletionRequests, page: 0, size: 20, totalElements: 3, totalPages: 1 });
     }
+    // These two knowledge endpoints answer with a bare array.
+    if (/\/knowledge\/items(\/search)?$/.test(url.pathname)) return json(route, []);
     return json(route, { items: [], content: [], data: [], hasMore: false, nextOffset: null });
   });
 }
