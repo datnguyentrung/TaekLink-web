@@ -34,3 +34,5 @@ playwright-report/
 /public/video_test_task/
 /.motion-local/
 logs/
+# Layout audit screenshots
+test-results-layout/

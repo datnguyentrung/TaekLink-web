@@ -1,0 +1,147 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
+.chatHeader {
+  height: 64px;
+  padding: 0 24px;
+  background-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.tenantHeaderTitle {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headerIconBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+
+  &:hover {
+    background-color: var(--bg-surface-hover);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+}
+
+.sidebarOpenBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+}
+
+.menuBtn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--text-primary);
+}
+
+.loginBtn,
+.registerBtn,
+.trialBtn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  white-space: nowrap;
+
+  @include bp.touch {
+    height: 44px;
+  }
+}
+
+.loginBtn {
+  background-color: #0f172a;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.registerBtn,
+.trialBtn {
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.trialBtn {
+  color: var(--brand-primary);
+  border-color: var(--border-brand);
+  font-weight: 600;
+}
+
+@include bp.phone {
+  .chatHeader {
+    height: calc(52px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 6px 0;
+    gap: 6px;
+    border-bottom: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+  }
+
+  .headerLeft {
+    gap: 4px;
+    flex: 1;
+  }
+
+  .headerRight {
+    gap: 4px;
+  }
+
+  .tenantHeaderTitle {
+    font-size: 15px;
+  }
+
+  .loginBtn,
+  .trialBtn {
+    padding: 0 12px;
+  }
+}
+
+@include bp.touch {
+  .headerIconBtn,
+  .sidebarOpenBtn {
+    width: 44px;
+    height: 44px;
+  }
+}

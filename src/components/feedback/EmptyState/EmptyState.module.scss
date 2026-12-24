@@ -1,0 +1,38 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 24px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-strong);
+  background-color: var(--bg-surface);
+  text-align: center;
+
+  @include bp.phone {
+    padding: 28px 16px;
+    border: none;
+  }
+}
+
+.error {
+  border-color: var(--border-brand);
+}
+
+.title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.description {
+  max-width: 440px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.action {
+  margin-top: 6px;
+}

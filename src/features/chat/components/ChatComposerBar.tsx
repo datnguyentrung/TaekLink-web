@@ -84,6 +84,7 @@ export function ChatComposerBar({
             type="button"
             onClick={onCancelReply}
             aria-label="Hủy trả lời"
+            className={styles.composerDismiss}
             style={{ color: 'var(--text-secondary)' }}
           >
             <X size={16} />
@@ -146,6 +147,7 @@ export function ChatComposerBar({
                 type="button"
                 onClick={onClearPendingAttachment}
                 aria-label="Xóa tệp đính kèm"
+                className={styles.composerDismiss}
               >
                 <X size={14} />
               </button>

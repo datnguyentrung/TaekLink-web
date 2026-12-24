@@ -48,7 +48,7 @@ export function GlobalSettingsAndProfileModals() {
             <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 8 }}>
               Chế độ giao diện (Theme)
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               <Button
                 variant={theme === 'dark' ? 'primary' : 'secondary'}
                 size="sm"

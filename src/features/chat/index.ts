@@ -1,5 +1,4 @@
 export * from './components/ChatComposerBar';
-export * from './components/ChatHeroBanner';
 export * from './components/ChatMessageActionsModal';
 export * from './components/ChatMessageBubble';
 export * from './components/ChatQuickActionChips';

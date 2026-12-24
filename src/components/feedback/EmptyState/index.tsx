@@ -1,35 +1,28 @@
+import clsx from 'clsx';
 import type { ReactNode } from 'react';
+import { Spinner } from '@/components/ui/Spinner';
+import styles from './EmptyState.module.scss';
 
 export function EmptyState({
   title,
   description,
   action,
+  tone = 'default',
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
+  tone?: 'default' | 'error' | 'loading';
 }) {
   return (
     <div
-      style={{
-        padding: '36px 24px',
-        borderRadius: 'var(--radius-lg)',
-        border: '1px dashed var(--border-strong)',
-        backgroundColor: 'var(--bg-surface)',
-        textAlign: 'center',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 10,
-      }}
+      className={clsx(styles.root, tone === 'error' && styles.error)}
+      role={tone === 'error' ? 'alert' : tone === 'loading' ? 'status' : undefined}
     >
-      <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{title}</h3>
-      {description ? (
-        <p style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 440 }}>
-          {description}
-        </p>
-      ) : null}
-      {action ? <div style={{ marginTop: 6 }}>{action}</div> : null}
+      {tone === 'loading' ? <Spinner size={24} /> : null}
+      <h2 className={styles.title}>{title}</h2>
+      {description ? <p className={styles.description}>{description}</p> : null}
+      {action ? <div className={styles.action}>{action}</div> : null}
     </div>
   );
 }

@@ -1,0 +1,30 @@
+/* Shared breakpoints: phone < 768 <= tablet < 1024 <= desktop. */
+@mixin phone {
+  @media (max-width: 767.98px) {
+    @content;
+  }
+}
+
+/* Phones and tablets: where desktop side-by-side layouts stop fitting. */
+@mixin below-desktop {
+  @media (max-width: 1023.98px) {
+    @content;
+  }
+}
+
+@mixin touch {
+  @media (pointer: coarse) {
+    @content;
+  }
+}
+
+/* iOS Safari zooms the page when a focused field's text is under 16px. */
+@mixin touch-fields {
+  @include touch {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
