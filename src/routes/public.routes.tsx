@@ -10,10 +10,10 @@ import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
 import { lazyPage } from './lazyPage';
 
 export const publicRoutes: RouteObject[] = [
-  ...(import.meta.env.DEV ? [{
+  {
     path: ROUTES.SUPPORT_MOTION_LAB,
-    lazy: async () => ({ Component: (await import('@/features/motion-assessment/MotionLab')).default }),
-  }] : []),
+    lazy: lazyPage(() => import('@/features/motion-assessment/MotionLab').then((m) => m.default)),
+  },
   {
     path: ROUTES.ROOT,
     element: <Navigate to={ROUTES.SUPPORT} replace />,

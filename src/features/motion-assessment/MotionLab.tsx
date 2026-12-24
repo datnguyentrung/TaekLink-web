@@ -33,6 +33,8 @@ const optionsText = {
   angle: 'Góc gối',
   raw: 'Điểm thô',
 }
+// The sample clips are private recordings that only the dev server lists, so builds are camera-only.
+const localClips = import.meta.env.DEV
 const tabs = ['Phân tích', 'Thông số', 'Gán nhãn', 'Benchmark']
 const initial = { skeleton: true, target: true, labels: false, angle: false, raw: false }
 type Cache = Record<string, { recording: Recording; config: Config }>
@@ -240,7 +242,7 @@ export default function MotionLab() {
   }
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/__motion/clips', { signal: controller.signal })
+    if (localClips) fetch('/__motion/clips', { signal: controller.signal })
       .then((r) => r.json())
       .then((list: Clip[]) => {
         setClips(list)
@@ -602,7 +604,7 @@ export default function MotionLab() {
       <div className="ml-body">
         {!student && (
           <nav className="ml-row">
-            {['Video', 'Camera'].map((v, i) => (
+            {localClips && ['Video', 'Camera'].map((v, i) => (
               <button
                 key={v}
                 disabled={locked}
@@ -653,7 +655,7 @@ export default function MotionLab() {
                   >
                     <option value="front">Trước</option>
                     <option value="rear">Sau</option>
-                    <option value="video">Video (giả lập)</option>
+                    {localClips && <option value="video">Video (giả lập)</option>}
                   </select>
                 </label>
                 {simVideo && (
