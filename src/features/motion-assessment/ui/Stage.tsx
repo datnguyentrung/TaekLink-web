@@ -9,6 +9,9 @@ import { CanvasOverlay, Chart, Overlay } from '../Visual'
 import { initial, type MotionLabState } from '../useMotionLab'
 import { Choices, Goals } from './Fields'
 import { Reps, TimeLeft, Timer } from './RoundHud'
+import { RoundOverlay } from './RoundOverlay'
+import { useAutoHide } from './useAutoHide'
+import immersive from './immersive.module.scss'
 import styles from './lab.module.scss'
 
 const seconds = (ms: number) => (ms / 1000).toFixed(2)
@@ -16,6 +19,7 @@ const phone = () => window.matchMedia('(max-width: 767px), (max-height: 500px)')
 
 interface Props {
   lab: MotionLabState
+  settingsOpen: boolean
   onSettings: () => void
   onResults: () => void
 }
@@ -24,7 +28,7 @@ interface Props {
  * The picture and everything needed while moving. It keeps one place in the tree: layout changes are CSS only, so
  * the video element, the camera and the inference session are never remounted.
  */
-export function Stage({ lab, onSettings, onResults }: Props) {
+export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
   const { cam, active, student, video, round, config, sample, options, mirror, aspect, display, angle, sideways } = lab
   const { full, toggle } = usePageFullscreen()
 
@@ -50,6 +54,9 @@ export function Stage({ lab, onSettings, onResults }: Props) {
   const hud = cam && (active || round.count > 0 || round.state.expired)
   const needsClip = (!cam || lab.simVideo) && !lab.clip.url
   const message = lab.error || (!cam || lab.simVideo ? lab.clipsError : '')
+  // Watched from across the room: the picture fills the screen and everything else lies over it.
+  const over = cam && active && full
+  const { visible, ref: controlsRef, toggle: toggleControls, touch } = useAutoHide(over, settingsOpen || !!message || round.state.expired)
   const fullButton = (
     <button type="button" className={styles.iconButton} aria-label={full ? 'Thu nhỏ' : 'Toàn màn hình'} onClick={toggle}>
       {full ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
@@ -62,10 +69,11 @@ export function Stage({ lab, onSettings, onResults }: Props) {
   )
 
   return (
-    <div className={styles.stage} data-full={full || undefined} data-active={active || undefined}>
-      <div className={styles.view}>
-        <div className={styles.board} data-hud={hud || undefined} data-wide={display > 1 || undefined} style={{ '--ratio': display } as CSSProperties}>
-        {hud && <Reps round={round} preparing={!!lab.preparing} />}
+    <div className={clsx(styles.stage, over && immersive.stage)} data-full={full || undefined} data-active={active || undefined}>
+      {/* A tap on the picture is a shortcut; Tab brings the buttons back from the keyboard. */}
+      <div className={styles.view} onClick={over ? toggleControls : undefined}>
+        <div className={styles.board} data-hud={(hud && !over) || undefined} data-wide={display > 1 || undefined} style={{ '--ratio': display } as CSSProperties}>
+        {hud && !over && <Reps round={round} preparing={!!lab.preparing} />}
         <div className={styles.cell}>
           <div className={styles.frame} style={{ '--ratio': display } as CSSProperties}>
             <div className={styles.crop} style={{ width: Math.max(1, aspect / display) * 100 + '%', height: Math.max(1, display / aspect) * 100 + '%' }}>
@@ -140,18 +148,20 @@ export function Stage({ lab, onSettings, onResults }: Props) {
             swing={config.exercise === 'swing'}
           />
         </div>
-        {hud && <Timer round={round} />}
+        {hud && !over && <Timer round={round} />}
         </div>
       </div>
 
-      <div className={styles.controls}>
-        {student && <h2 className={styles.exercise}>{names[config.exercise]}</h2>}
+      {over && <RoundOverlay round={round} preparing={!!lab.preparing} lost={!!sample?.issue} cue={lab.recent?.reason === lab.feedback && lab.recent.status !== 'valid' ? '' : lab.feedback} />}
+
+      <div ref={controlsRef} className={styles.controls} inert={!visible} data-hidden={!visible || undefined} onPointerDown={touch} onKeyDown={touch}>
+        {student && !over && <h2 className={styles.exercise}>{names[config.exercise]}</h2>}
         {message ? (
           <p className={styles.cue} data-lost="true" role="alert">
             {message}
           </p>
         ) : (
-          (active || !cam) && (
+          (active || !cam) && !over && (
             <p className={styles.cue} data-lost={!!sample?.issue}>
               {lab.feedback}
             </p>
@@ -162,7 +172,7 @@ export function Stage({ lab, onSettings, onResults }: Props) {
             Camera chỉ mở được qua HTTPS hoặc localhost.
           </p>
         )}
-        {student && (
+        {student && !over && (
           <p className={styles.note}>
             {lab.complete ? (
               `Kết thúc · ${round.count} lần đạt`

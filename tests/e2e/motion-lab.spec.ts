@@ -97,27 +97,46 @@ test('a phone shows the setup and the camera button without scrolling', async ({
   await context.close();
 });
 
-test('the running phone view keeps the numbers off the picture and Space restarts the round', async ({ browser, baseURL }) => {
+test('the running phone view fills the screen, and its buttons come and go', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, baseURL });
   const page = await context.newPage();
   await fakeCamera(page);
   await page.goto('/support/motion-lab');
   await page.getByRole('button', { name: 'Mở camera', exact: true }).click();
   await page.waitForFunction(() => document.body.textContent?.includes('khung đã đo'), null, { timeout: 45000 });
-  await expect(page.getByRole('button', { name: 'Thu nhỏ' })).toBeVisible();
 
-  const picture = (await page.locator('video').boundingBox())!;
-  for (const text of ['lượt đạt', 'còn lại']) {
-    const box = (await page.getByText(text).first().boundingBox())!;
-    expect(box.y + box.height, text).toBeLessThanOrEqual(picture.y + 1);
-  }
+  const picture = (await page.locator('video').evaluate((v) => v.parentElement!.parentElement!.getBoundingClientRect().toJSON())) as DOMRect;
+  expect(picture.width, 'no side bars').toBeGreaterThanOrEqual(375);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect(page.getByRole('img', { name: /lượt đạt/ })).toBeVisible();
 
-  // Space on a focused button presses it; anywhere else it restarts the count.
-  await page.getByRole('button', { name: 'Âm thanh' }).focus();
+  const stop = page.getByRole('button', { name: /^Dừng/ });
+  const sound = page.getByRole('button', { name: 'Âm thanh' });
+  // The model took a while to load, so the buttons have already left; Tab calls them back.
+  await expect(stop).toBeHidden({ timeout: 6000 });
+  await page.keyboard.press('Tab');
+  // Space on a focused button presses it.
+  await sound.focus();
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: 'Âm thanh' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sound).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('button', { name: /^Dừng/ }).click();
+  // They leave by themselves; the first tap only brings them back, even on the spot where a button was.
+  await page.mouse.click(180, 300);
+  await expect(stop).toBeHidden();
+  await page.mouse.click(180, 300);
+  await expect(stop).toBeVisible();
+  const box = (await stop.boundingBox())!;
+  await expect(stop).toBeHidden({ timeout: 6000 });
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(stop).toBeVisible();
+  expect(await page.evaluate(() => window.probe.gum)).toBe(1);
+
+  // Tab brings them back for a keyboard.
+  await expect(stop).toBeHidden({ timeout: 6000 });
+  await page.keyboard.press('Tab');
+  await expect(stop).toBeVisible();
+
+  await stop.click();
   await expect(page.getByRole('button', { name: 'Mở camera', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Toàn màn hình' })).toBeVisible();
   await context.close();

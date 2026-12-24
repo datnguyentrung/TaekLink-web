@@ -1,0 +1,423 @@
+@use '../../support/workbench/styles/theme' as pm;
+
+/* The picture fills the screen; the round and the buttons lie over it. Sizes follow the short side of the screen. */
+
+$ok: #4ade80;
+$soon: #ffc83d;
+$final: #ff5252;
+$glass: rgba(10, 12, 18, 0.72);
+
+.stage[data-full] {
+  --edge: 8px;
+  --bar: clamp(14px, 4vmin, 24px);
+  --top: max(var(--edge), var(--safe-top));
+  --bottom: max(var(--edge), var(--safe-bottom));
+  --left: max(var(--edge), env(safe-area-inset-left, 0px));
+  --right: max(var(--edge), env(safe-area-inset-right, 0px));
+  --dock: 68px;
+  display: block;
+  padding: 0;
+
+  > :first-child {
+    height: 100%;
+
+    /* board */
+    > div {
+      padding: 0;
+    }
+
+    /* cell */
+    > div > div {
+      overflow: hidden;
+    }
+
+    /* frame: runs past the left and right edges to fill the height, by a quarter at most. Head and feet stay in. */
+    > div > div > div:first-child {
+      flex-shrink: 0;
+      width: min(calc(100cqh * var(--ratio)), 125cqw);
+      justify-self: center;
+      border-radius: 0;
+    }
+  }
+
+  video {
+    transition: filter 0.4s linear;
+  }
+
+  /* Only what people see turns grey: the pose model reads the camera frames themselves. */
+  &:has([data-final]) video {
+    filter: grayscale(0.85) brightness(0.62);
+  }
+
+  /* Prompts and "Đạt +1", kept clear of the seconds in the corner and of the bars. */
+  :global(.ml-flash) {
+    padding: 0 calc(var(--left) + var(--bar) + 12px);
+  }
+
+  :global(.ml-ready span) {
+    font-size: clamp(22px, 6.4vmin, 44px);
+  }
+
+  :global(.ml-ready strong) {
+    font-size: clamp(110px, 34vmin, 300px);
+  }
+
+  :global(.ml-result) {
+    align-self: start;
+    margin: calc(var(--top) + var(--bar) + clamp(72px, 27vmin, 200px)) 0 0;
+    font-size: clamp(18px, 5vmin, 34px);
+  }
+
+  :global(.ml-result strong) {
+    font-size: clamp(32px, 9.5vmin, 76px);
+  }
+
+  /* The final score has the screen to itself. */
+  &:has([data-expired]) :global(.ml-flash) {
+    display: none;
+  }
+
+  /* controls */
+  > :last-child {
+    position: absolute;
+    right: var(--right);
+    bottom: var(--bottom);
+    left: calc(var(--left) + var(--bar) + 8px);
+    width: auto;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 4px 0;
+    overflow: visible;
+    pointer-events: none;
+    transition: opacity 0.2s ease, visibility 0s;
+
+    > * {
+      pointer-events: auto;
+    }
+
+    &[data-hidden] {
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.2s ease, visibility 0s 0.2s;
+
+      > * {
+        pointer-events: none;
+      }
+    }
+
+    button[aria-label]:not([aria-pressed='true']) {
+      background: $glass;
+      color: #fff;
+    }
+
+    button:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+    }
+  }
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fff;
+
+  b {
+    @include pm.number;
+    display: block;
+    font-weight: 700;
+    line-height: 0.8;
+    /* Readable on a white ceiling as well as on a dark mat. */
+    text-shadow: 0 0 3px rgba(0, 0, 0, 0.9), 0 2px 14px rgba(0, 0, 0, 0.65);
+  }
+}
+
+/* ---- The two bars ---- */
+
+.time,
+.reps {
+  position: absolute;
+  overflow: hidden;
+  border-radius: calc(var(--bar) / 2);
+  background: rgba(10, 12, 18, 0.62);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.4);
+}
+
+.time {
+  top: var(--top);
+  right: var(--right);
+  left: var(--left);
+  height: var(--bar);
+
+  i {
+    display: block;
+    height: 100%;
+    background: #fff;
+    transform-origin: left;
+    transition: transform 0.1s linear, background-color 0.3s ease;
+  }
+}
+
+.reps {
+  top: calc(var(--top) + var(--bar) + 8px);
+  bottom: var(--bottom);
+  left: var(--left);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 3px;
+  width: var(--bar);
+  transition: box-shadow 0.3s ease;
+
+  i {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.16);
+    transition: background-color 0.3s ease;
+
+    &[data-on] {
+      background: $ok;
+    }
+  }
+
+  .level {
+    background: $ok;
+    transform-origin: bottom;
+    transition: transform 0.3s var(--pm-ease), background-color 0.3s ease;
+  }
+}
+
+.shimmer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.time .shimmer {
+  background: linear-gradient(90deg, transparent 30%, rgba(10, 12, 18, 0.45), transparent 70%);
+}
+
+.reps .shimmer {
+  background: linear-gradient(0deg, transparent 30%, rgba(255, 255, 255, 0.85), transparent 70%);
+}
+
+@keyframes across {
+  from {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes up {
+  from {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(-100%);
+  }
+}
+
+/* ---- The numbers ---- */
+
+.seconds {
+  position: absolute;
+  top: calc(var(--top) + var(--bar) + 16px);
+  right: calc(var(--right) + 6px);
+  font-size: clamp(72px, 25vmin, 190px);
+  transition: color 0.3s ease;
+}
+
+.foot {
+  position: absolute;
+  right: calc(var(--right) + 4px);
+  bottom: calc(var(--bottom) + var(--dock));
+  left: calc(var(--left) + var(--bar) + 12px);
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.count {
+  flex-shrink: 0;
+  font-size: clamp(96px, 34vmin, 260px);
+  transform-origin: left bottom;
+}
+
+.cue {
+  min-width: 0;
+  margin: 0 0 0 auto;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: $glass;
+  font-size: clamp(19px, 5.2vmin, 36px);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.final {
+  position: absolute;
+  inset: 0;
+  display: grid !important;
+  place-items: center;
+  font-size: min(92vw, 62dvh);
+}
+
+.result {
+  position: absolute;
+  inset: 0 var(--right) var(--dock) calc(var(--left) + var(--bar));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 6vmin, 48px);
+
+  b {
+    font-size: clamp(120px, 44vmin, 400px);
+
+    span {
+      font-size: 0.45em;
+    }
+  }
+
+  strong {
+    padding: 8px 18px;
+    border-radius: 14px;
+    background: $glass;
+    font-size: clamp(26px, 7.5vmin, 60px);
+    line-height: 1.2;
+  }
+}
+
+/* ---- States ---- */
+
+.overlay[data-pace='soon'] {
+  .time i {
+    background: $soon;
+  }
+
+  .seconds {
+    color: $soon;
+  }
+}
+
+.overlay[data-pace='final'] {
+  .time i {
+    background: $final;
+  }
+
+  /* The large 3, 2, 1 says it. */
+  .seconds {
+    visibility: hidden;
+  }
+}
+
+.overlay[data-lost] {
+  .reps {
+    box-shadow: 0 0 0 2.5px $soon;
+  }
+
+  .reps :is([data-on], .level) {
+    background: $soon;
+  }
+
+  .cue {
+    color: $soon;
+  }
+}
+
+.overlay[data-met] {
+  .reps {
+    box-shadow: 0 0 0 2.5px $ok;
+  }
+
+  :is(.count, .result) {
+    color: $ok;
+  }
+}
+
+/* A phone on its side: one row of buttons in the right corner, the count in the left one, the prompt above the buttons. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .stage[data-full][data-active] {
+    > :last-child {
+      right: var(--right);
+      left: auto;
+      width: 340px;
+      margin: 0;
+
+      div {
+        flex-wrap: nowrap;
+      }
+
+      div > button {
+        order: 0;
+        flex-basis: auto;
+      }
+    }
+  }
+
+  .foot {
+    bottom: var(--bottom);
+  }
+
+  .cue {
+    margin-bottom: var(--dock);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overlay[data-waiting] .time .shimmer {
+    animation: across 1.8s ease-in-out infinite;
+  }
+
+  .overlay[data-waiting] .reps .shimmer {
+    animation: up 1.8s ease-in-out infinite;
+  }
+
+  .overlay:not([data-waiting]) .reps .shimmer {
+    animation: up 0.7s ease-out;
+  }
+
+  .overlay[data-met] .reps .shimmer {
+    animation: up 1.4s ease-in-out infinite;
+  }
+
+  .count {
+    animation: pop 0.4s var(--pm-ease);
+  }
+
+  .final {
+    animation: land 0.45s var(--pm-ease);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-full] video,
+  .stage[data-full] > :last-child,
+  .time i,
+  .reps i {
+    transition: none;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.3);
+  }
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}

@@ -42,4 +42,14 @@ export const clampGoal = (value: number, max: number) =>
 export const remaining = (state: Round, goalMs: number, now: number) =>
   state.expired ? 0 : state.startedAt === null ? goalMs : Math.max(0, goalMs - (now - state.startedAt))
 
+/** How pressing the time left is. A short round turns 'soon' in its last third instead of at ten seconds. */
+export type Urgency = 'calm' | 'soon' | 'final'
+const FINAL_MS = 3000
+export const urgency = (left: number, goalMs: number): Urgency =>
+  left <= FINAL_MS && goalMs > FINAL_MS ? 'final' : left <= Math.min(10_000, goalMs / 3) ? 'soon' : 'calm'
+
+/** 3, 2, 1 for the last three seconds; null before, after, and in a round too short to need it. */
+export const finalCount = (left: number, goalMs: number) =>
+  left > 0 && urgency(left, goalMs) === 'final' ? Math.ceil(left / 1000) : null
+
 export const clock = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.ceil(ms / 1000)}s`)

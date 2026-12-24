@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampGoal, clock, counted, idle, remaining, round } from './round'
+import { clampGoal, clock, counted, finalCount, idle, remaining, round, urgency } from './round'
 
 const running = round(idle, { type: 'begin', valid: 3, now: 1000 })
 
@@ -25,6 +25,16 @@ describe('camera round', () => {
   it('takes a new time limit into account mid round', () => {
     expect(remaining(running, 30_000, 11_000)).toBe(20_000)
     expect(remaining(running, 60_000, 11_000)).toBe(50_000)
+  })
+
+  it('grows more pressing as time runs out', () => {
+    expect([10_001, 10_000, 3001, 3000, 0].map((left) => urgency(left, 30_000))).toEqual(['calm', 'soon', 'soon', 'final', 'final'])
+    expect([urgency(5001, 15_000), urgency(5000, 15_000)]).toEqual(['calm', 'soon'])
+  })
+
+  it('counts down only the last three seconds', () => {
+    expect([3001, 3000, 2000, 1, 0].map((left) => finalCount(left, 30_000))).toEqual([null, 3, 2, 1, null])
+    expect(finalCount(2500, 3000)).toBeNull()
   })
 
   it('keeps goals in range and prints tenths near the end', () => {

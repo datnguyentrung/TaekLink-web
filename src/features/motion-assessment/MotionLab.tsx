@@ -109,7 +109,7 @@ export default function MotionLab() {
           )}
         </div>
       </div>
-      <Workspace solo={student} arena={<Stage lab={lab} onSettings={() => setSheet(true)} onResults={showResults} />} panel={student ? null : panel} />
+      <Workspace solo={student} arena={<Stage lab={lab} settingsOpen={sheet} onSettings={() => setSheet(true)} onResults={showResults} />} panel={student ? null : panel} />
       <Dialog.Root open={sheet} onOpenChange={setSheet}>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.backdrop} />

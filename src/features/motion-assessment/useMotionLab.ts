@@ -34,7 +34,7 @@ export function useMotionLab() {
   const [cam, source] = useState(true)
   const [front, face] = useState(true)
   const [simVideo, setSimVideo] = useState(false)
-  const [delegate, setDelegate] = useState<'CPU' | 'GPU'>('CPU')
+  const [delegate, setDelegate] = useState<'CPU' | 'GPU'>('GPU')
   const [scanMaxEdge, setScanMaxEdge] = useState<number>(640)
   const [scanNumPoses, setScanNumPoses] = useState<1 | 2>(1)
   const [scanMode, setScanMode] = useState<'sequential' | 'seek'>('sequential')
