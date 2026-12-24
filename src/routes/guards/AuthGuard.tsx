@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { EmptyState } from '@/components/feedback/EmptyState';
+import { SKIP_AUTH } from '@/config/auth.config';
 import { ROUTES } from '@/constants/route.constants';
 import { useAuthStore } from '@/features/auth';
 
@@ -16,8 +17,7 @@ export function AuthGuard({
   const authStatus = useAuthStore((state) => state.status);
   const provider = useAuthStore((state) => state.provider);
 
-  // Cho phép vào thẳng giao diện không cần xác thực backend (tắt bằng VITE_SKIP_AUTH=false)
-  if (!requireAuth || import.meta.env.VITE_SKIP_AUTH !== 'false') return <>{children}</>;
+  if (!requireAuth || SKIP_AUTH) return <>{children}</>;
 
   if (authStatus === 'bootstrapping') {
     return <EmptyState tone="loading" title="Đang khôi phục phiên đăng nhập..." />;

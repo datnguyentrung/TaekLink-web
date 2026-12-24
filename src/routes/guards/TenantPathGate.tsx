@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { SKIP_AUTH } from '@/config/auth.config';
 import { ROUTES, tenantRoutes } from '@/constants/route.constants';
 import { STORAGE_KEYS } from '@/constants/storage.constants';
 import { localStorageService } from '@/services/storage/local-storage.service';
@@ -41,7 +42,6 @@ export function TenantPathGate() {
 
   const normalizedPath = (tenantPath ?? '').trim().toLowerCase();
 
-  const skipAuth = import.meta.env.VITE_SKIP_AUTH !== 'false';
 
   const {
     data: publicTenant,
@@ -50,7 +50,7 @@ export function TenantPathGate() {
   } = useQuery<PublicTenantInfo>({
     queryKey: ['publicTenantByPath', normalizedPath],
     queryFn: () => authApi.getPublicTenantByPath(normalizedPath),
-    enabled: Boolean(normalizedPath) && !skipAuth,
+    enabled: Boolean(normalizedPath) && !SKIP_AUTH,
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
@@ -91,7 +91,7 @@ export function TenantPathGate() {
       });
   }, [activeTenant?.tenantId, authStatus, availableTenants, publicTenant]);
 
-  if (skipAuth) {
+  if (SKIP_AUTH) {
     const fallbackTenant: PublicTenantInfo = {
       tenantId: normalizedPath || 'default-tenant',
       name: normalizedPath || 'TaekLink Workspace',

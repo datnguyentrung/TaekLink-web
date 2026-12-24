@@ -4,6 +4,8 @@ import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
 const folder = 'video_test_task'
+// Private recordings and scratch images that must not be published.
+const unpublished = [folder, '.temp']
 function inventory(root: string) {
   if (!existsSync(root)) return []
   return readdirSync(root)
@@ -67,7 +69,7 @@ export function motionLab(): Plugin {
     writeBundle({ dir }) {
       if (!dir) return
       for (const entry of readdirSync('public')) {
-        if (entry.toLowerCase() !== folder)
+        if (!unpublished.includes(entry.toLowerCase()))
           cpSync(resolve('public', entry), resolve(dir, entry), { recursive: true })
       }
     },
