@@ -490,6 +490,7 @@ export function ViewActionsTab() {
                       type="button"
                       disabled={idx === 0}
                       onClick={() => moveTimelineItem(activeSequence.id, item.id, -1)}
+                      aria-label="Dịch trái"
                       style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 1 }}
                       title="Dịch trái"
                     >
@@ -521,6 +522,7 @@ export function ViewActionsTab() {
                       type="button"
                       disabled={idx === activeSequence.items.length - 1}
                       onClick={() => moveTimelineItem(activeSequence.id, item.id, 1)}
+                      aria-label="Dịch phải"
                       style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 1 }}
                       title="Dịch phải"
                     >

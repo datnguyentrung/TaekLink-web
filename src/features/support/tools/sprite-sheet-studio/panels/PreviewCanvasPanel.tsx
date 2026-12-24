@@ -300,8 +300,24 @@ export function PreviewCanvasPanel() {
     canvasMode,
   ]);
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  // Touch points on the canvas; two of them pinch to zoom.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const pointerDistance = () => {
+    const [a, b] = [...pointers.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!sourceImage) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      pinch.current = { distance: pointerDistance(), zoom: previewSettings.zoom };
+      setDragState(null);
+      return;
+    }
+    if (pointers.current.size > 2) return;
     const pt = screenToImage(e.clientX, e.clientY);
     if (!pt) return;
 
@@ -318,7 +334,8 @@ export function PreviewCanvasPanel() {
     }
 
     if (sliceMode === 'GRID') {
-      const hitThreshold = 6 / previewSettings.zoom;
+      // A fingertip is far less precise than a cursor.
+      const hitThreshold = (e.pointerType === 'touch' ? 16 : 6) / previewSettings.zoom;
       for (let i = 1; i < verticalLines.length - 1; i++) {
         if (Math.abs(pt.x - verticalLines[i]) <= hitThreshold) {
           setDragState({ type: 'CUT_LINE', axis: 'VERTICAL', index: i });
@@ -362,7 +379,15 @@ export function PreviewCanvasPanel() {
     });
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointers.current.has(e.pointerId)) {
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinch.current && pointers.current.size === 2) {
+      const scale = pointerDistance() / pinch.current.distance;
+      updatePreviewSettings({ zoom: Math.max(0.05, Math.min(10, pinch.current.zoom * scale)) });
+      return;
+    }
     if (!dragState) return;
     if (dragState.type === 'PAN') {
       updatePreviewSettings({
@@ -386,7 +411,9 @@ export function PreviewCanvasPanel() {
     }
   };
 
-  const handleMouseUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
     if (dragState?.type === 'DRAW_MANUAL' && sourceImage) {
       const x = Math.max(0, Math.round(Math.min(dragState.startImgX, dragState.currImgX)));
       const y = Math.max(0, Math.round(Math.min(dragState.startImgY, dragState.currImgY)));
@@ -421,7 +448,7 @@ export function PreviewCanvasPanel() {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div className={styles.previewToolbar}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        <div className={styles.toolbarCluster}>
           <div className={styles.modeToggleGroup} role="tablist" aria-label="Chế độ Canvas">
             <button
               type="button"
@@ -483,7 +510,7 @@ export function PreviewCanvasPanel() {
           ) : null}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+        <div className={styles.toolbarCluster}>
           {canvasMode === 'SLICING' ? (
             <>
               <select
@@ -576,18 +603,19 @@ export function PreviewCanvasPanel() {
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
               Nhập ảnh spritesheet để bắt đầu
             </div>
-            <div style={{ fontSize: 12.5, marginTop: 6 }}>
+            <div className={styles.emptyHintDesktop}>
               Kéo thả file PNG, WebP hoặc JPG vào bảng bên trái hoặc nhấn Ctrl/Cmd + V.
             </div>
+            <div className={styles.emptyHintMobile}>Mở tab Cấu hình để chọn ảnh PNG, WebP hoặc JPG.</div>
           </div>
         ) : (
           <canvas
             ref={canvasRef}
-            style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseUp}
+            style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair', touchAction: 'none' }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
           />
         )}
       </div>

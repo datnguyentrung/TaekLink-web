@@ -1,3 +1,5 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
 .workspaceRoot {
   flex: 1;
   min-height: 0;
@@ -701,4 +703,194 @@
   border: 1px solid var(--border-subtle);
   font-size: 11px;
   font-family: var(--font-mono);
+}
+
+.studioTitle {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.toolbarCluster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.emptyHintDesktop {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.emptyHintMobile {
+  display: none;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+/* ===== Phones and tablets: one pane at a time, pane switcher at thumb height ===== */
+@include bp.below-desktop {
+  .toolbar {
+    height: auto;
+    min-height: 48px;
+    padding: 2px 8px;
+    gap: 6px;
+  }
+
+  .toolbarGroup {
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .ramBadge,
+  .desktopOnly {
+    display: none;
+  }
+
+  .studioTitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobileTabs {
+    order: 3;
+    border-bottom: none;
+    border-top: 1px solid var(--border-subtle);
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+  }
+
+  .mobileTabBtn {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .statusBar {
+    display: none;
+  }
+
+  .centerPanel {
+    min-width: 0;
+  }
+
+  .rightPanel {
+    min-width: 0;
+  }
+
+  .leftPanel {
+    min-width: 0;
+    overflow-y: auto;
+
+    > * {
+      flex-shrink: 0;
+    }
+  }
+
+  .generateSection {
+    position: sticky;
+    bottom: -8px;
+    z-index: 2;
+    margin: auto -8px -8px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    padding: 8px 12px;
+  }
+
+  .previewToolbar {
+    height: auto;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding: 4px 8px;
+    row-gap: 2px;
+  }
+
+  // Two compact rows that scroll sideways keep the canvas tall.
+  .toolbarCluster {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    > * {
+      flex-shrink: 0;
+    }
+  }
+
+  .tabBar {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabBtn {
+    flex: 0 0 auto;
+    padding: 0 12px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .emptyHintDesktop {
+    display: none;
+  }
+
+  .emptyHintMobile {
+    display: block;
+  }
+}
+
+@include bp.phone {
+  .studioTitle {
+    // The breadcrumb above already names the tool.
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@include bp.touch {
+  .inputSm,
+  .selectSm {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .chipBtn,
+  .modeToggleBtn,
+  .viewActionBtn {
+    min-height: 40px;
+    height: auto;
+    font-size: 12.5px;
+  }
+
+  .previewToolbar label,
+  .viewHudToggle {
+    min-height: 40px;
+    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .previewToolbar input[type='checkbox'],
+  .viewHudToggle input {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+// The small icon buttons on frame and timeline cards need finger-sized targets.
+@include bp.touch {
+  .frameCard button,
+  .timelineCard button,
+  .viewTimelineSlot button {
+    min-width: 32px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .timelineCard,
+  .viewTimelineSlot {
+    width: 140px;
+  }
 }

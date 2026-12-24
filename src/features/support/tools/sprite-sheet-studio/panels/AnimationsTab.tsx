@@ -707,6 +707,7 @@ export function AnimationsTab() {
                   <button
                     type="button"
                     onClick={() => moveTimelineItem(activeSequence.id, item.id, -1)}
+                    aria-label="Dịch trái"
                     disabled={idx === 0}
                     style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 1 }}
                   >
@@ -731,6 +732,7 @@ export function AnimationsTab() {
                   <button
                     type="button"
                     onClick={() => moveTimelineItem(activeSequence.id, item.id, 1)}
+                    aria-label="Dịch phải"
                     disabled={idx === activeSequence.items.length - 1}
                     style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 1 }}
                   >

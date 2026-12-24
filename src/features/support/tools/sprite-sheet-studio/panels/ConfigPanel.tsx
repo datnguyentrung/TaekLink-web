@@ -775,7 +775,7 @@ export function ConfigPanel() {
       ) : null}
 
       {/* 4. Generate Frames */}
-      <section className={styles.sectionCard} style={{ marginTop: 'auto' }}>
+      <section className={`${styles.sectionCard} ${styles.generateSection}`}>
         <h3 className={styles.sectionTitle}>
           <span>4. Tạo Frame</span>
           {isStale ? <Badge tone="brand">Cũ</Badge> : null}

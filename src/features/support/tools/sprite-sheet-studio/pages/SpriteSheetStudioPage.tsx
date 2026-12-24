@@ -94,8 +94,8 @@ export default function SpriteSheetStudioPage() {
       {/* Top Studio Toolbar */}
       <div className={styles.toolbar}>
         <div className={styles.toolbarGroup}>
-          <strong style={{ fontSize: 13.5 }}>Sprite Sheet Studio</strong>
-          <Badge tone="neutral">Chỉ lưu RAM</Badge>
+          <h1 className={styles.studioTitle}>Sprite Sheet Studio</h1>
+          <Badge tone="neutral" className={styles.ramBadge}>Chỉ lưu RAM</Badge>
           {isStale ? <Badge tone="brand">Lưới đã đổi — Cần tạo lại</Badge> : null}
         </div>
 
@@ -106,6 +106,7 @@ export default function SpriteSheetStudioPage() {
             disabled={undoCount === 0}
             onClick={undo}
             title="Hoàn tác (Ctrl/Cmd + Z)"
+            aria-label="Hoàn tác"
           >
             <Undo2 size={14} />
           </Button>
@@ -115,6 +116,7 @@ export default function SpriteSheetStudioPage() {
             disabled={redoCount === 0}
             onClick={redo}
             title="Làm lại (Ctrl/Cmd + Shift + Z)"
+            aria-label="Làm lại"
           >
             <Redo2 size={14} />
           </Button>
@@ -133,6 +135,7 @@ export default function SpriteSheetStudioPage() {
             onClick={() => setRightPanelOpen(!rightPanelOpen)}
             leftIcon={rightPanelOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
             data-testid="toggle-right-panel-btn"
+            className={styles.desktopOnly}
           >
             {rightPanelOpen ? 'Ẩn kết quả' : `Kết quả (${frames.length})`}
           </Button>
@@ -146,7 +149,11 @@ export default function SpriteSheetStudioPage() {
             key={pane}
             type="button"
             className={`${styles.mobileTabBtn} ${mobilePane === pane ? styles.active : ''}`}
-            onClick={() => setMobilePane(pane)}
+            aria-pressed={mobilePane === pane}
+            onClick={() => {
+              setMobilePane(pane);
+              if (pane === 'OUTPUT') setRightPanelOpen(true);
+            }}
           >
             {pane === 'CONFIG' ? 'Cấu hình' : pane === 'PREVIEW' ? 'Xem trước' : `Frame (${frames.length})`}
           </button>
