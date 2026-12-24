@@ -40,32 +40,21 @@
   }
 }
 
-.video {
+/* Only feeds the preview canvas. Not display:none, which lets Safari stop decoding frames. */
+.source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.preview {
   object-fit: contain;
 
   &[data-mirror='true'] {
     transform: scaleX(-1);
   }
-}
-
-.switchCamera {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(8, 10, 15, 0.78);
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .canvas {
@@ -78,6 +67,34 @@
 
 .overlayCanvas {
   pointer-events: none;
+}
+
+/* Kept bottom-right, clear of the view-mode switch at the top and the score chip on the left. */
+.tools {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(8, 10, 15, 0.78);
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
 }
 
 .viewModes {
@@ -107,7 +124,7 @@
   span {
     position: absolute;
     left: 50%;
-    bottom: 12px;
+    top: 12px;
     transform: translateX(-50%);
     padding: 6px 12px;
     border-radius: 6px;
@@ -239,6 +256,31 @@
     bottom: 0;
     z-index: 4;
     background: var(--pm-arena);
+  }
+}
+
+/* Normally invisible to layout: the frame and dock stay direct children of the arena. */
+.stage {
+  display: contents;
+
+  &[data-full] {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--pm-arena);
+
+    .frame {
+      flex: 1;
+      height: auto;
+    }
+
+    .dock {
+      position: static;
+    }
   }
 }
 

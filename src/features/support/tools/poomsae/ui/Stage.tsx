@@ -9,7 +9,7 @@ import { createRenderer } from './overlay-renderer';
 import type { Mode } from './overlay-renderer';
 import { PHASE_LABEL } from './format';
 import { ViewModes } from './ViewModes';
-import { SwitchCamera } from 'lucide-react';
+import { Maximize, Minimize, SwitchCamera } from 'lucide-react';
 import styles from './styles/stage.module.scss';
 
 interface Props {
@@ -24,6 +24,7 @@ interface Props {
 /** The single large viewing area. What it shows depends only on mode + phase. */
 export function Stage({ session, state, emptySlot, actions }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const previewRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -35,13 +36,9 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
   const [videoAspect, setVideoAspect] = useState<number | null>(null);
   const [frameAspect, setFrameAspect] = useState<number | null>(null);
   const { mode, phase } = state;
-  // The <video> knows the true orientation, including after the phone is turned.
+  // The painted frames give the true orientation, including after the phone is turned.
   const aspect = state.camera ? (videoAspect ?? state.camera.width / state.camera.height) : (frameAspect ?? 16 / 9);
   const mirrored = state.camera?.mirrored ?? false;
-  const readVideoAspect = () => {
-    const v = videoRef.current;
-    if (v?.videoWidth && v.videoHeight) setVideoAspect(v.videoWidth / v.videoHeight);
-  };
 
   // Rebuilt whenever a fresh provisional analysis arrives; the picture array is shared and keeps growing.
   // Before the first one there are no scored stances or techniques yet, but angles and lengths are drawn from the start.
@@ -133,22 +130,69 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
     }
   }, [phase, mode]);
 
+  // Safari on iPhone can lay a camera <video> out with the sensor's sides swapped, leaving a small picture in a
+  // black box. Painting each frame ourselves shows exactly what is analysed, at the size it really has.
+  useEffect(() => {
+    if (!showLive) return;
+    let id = 0;
+    const paint = () => {
+      const video = videoRef.current;
+      const preview = previewRef.current;
+      if (video && preview && video.videoWidth && video.videoHeight) {
+        const { videoWidth: w, videoHeight: h } = video;
+        if (preview.width !== w || preview.height !== h) {
+          preview.width = w;
+          preview.height = h;
+          setVideoAspect(w / h);
+        }
+        preview.getContext('2d')?.drawImage(video, 0, 0, w, h);
+      }
+      id = requestAnimationFrame(paint);
+    };
+    id = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(id);
+  }, [showLive]);
+
   const empty = phase === 'idle' || phase === 'error';
+  // iPhone Safari has no element fullscreen, so the stage is stretched over the page instead.
+  const [expanded, setExpanded] = useState(false);
+  const canExpand = showLive || showUploadFrame || (mode === 'live' && phase === 'preparing-camera');
+  const full = expanded && canExpand;
+  if (expanded && (empty || phase === 'done')) setExpanded(false);
+  useEffect(() => {
+    if (!full) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [full]);
 
   return (
-    <>
+    <div className={styles.stage} data-full={full || undefined}>
       <div className={styles.frame} data-empty={empty || undefined} style={{ ['--ratio' as string]: aspect }}>
         <div ref={boxRef} className={styles.box} data-empty={empty || undefined}>
           {mode === 'live' && <video
               ref={videoRef}
-              className={`${styles.media} ${styles.video}`}
-              data-mirror={mirrored}
+              className={styles.source}
               muted
               playsInline
-              hidden={!showLive}
-              onLoadedMetadata={readVideoAspect}
-              onResize={readVideoAspect}
+              aria-hidden="true"
             />}
+          {mode === 'live' && (
+            <canvas
+              ref={previewRef}
+              className={`${styles.media} ${styles.preview}`}
+              data-mirror={mirrored}
+              hidden={!showLive}
+              aria-label="Hình từ camera"
+            />
+          )}
           <canvas
             ref={canvasRef}
             className={`${styles.media} ${styles.canvas}`}
@@ -173,16 +217,25 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
             />
           )}
 
-          {phase === 'ready' && state.camera?.canSwitch && (
-            <button type="button" className={styles.switchCamera} onClick={() => void session.switchCamera()}>
-              <SwitchCamera size={18} aria-hidden="true" />
-              Đổi camera
-            </button>
-          )}
 
           {phase === 'ready' && (
             <div className={styles.guide}>
               <span>Đứng trọn trong khung</span>
+            </div>
+          )}
+
+          {(showLive || showUploadFrame) && (
+            <div className={styles.tools}>
+              {phase === 'ready' && state.camera?.canSwitch && (
+                <button type="button" onClick={() => void session.switchCamera()}>
+                  <SwitchCamera size={18} aria-hidden="true" />
+                  Đổi camera
+                </button>
+              )}
+              <button type="button" aria-pressed={full} onClick={() => setExpanded((v) => !v)}>
+                {full ? <Minimize size={18} aria-hidden="true" /> : <Maximize size={18} aria-hidden="true" />}
+                {full ? 'Thu nhỏ' : 'Toàn màn hình'}
+              </button>
             </div>
           )}
 
@@ -206,6 +259,6 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
         </div>
       )}
       {actions && <div className={styles.dock}>{actions}</div>}
-    </>
+    </div>
   );
 }
