@@ -1,5 +1,84 @@
 @use './theme' as pm;
 
+/* The actions sit on the picture like a camera app: main action centred, close on the left, tools on the right. */
+@mixin overPicture {
+  --chip-top: calc(var(--safe-top, 0px) + 58px);
+  --chip-bottom: auto;
+  --flash-top: calc(var(--chip-top) + 44px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+
+  .dock {
+    display: contents;
+
+    > * {
+      position: absolute;
+      z-index: 4;
+    }
+
+    > [data-role='main'] {
+      bottom: calc(var(--safe-bottom, 0px) + 12px);
+      left: calc(50% - 32px);
+      width: 64px;
+      height: 64px;
+      padding: 0;
+      border-radius: 50%;
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
+
+      i {
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+      }
+    }
+
+    > [data-role='close'] {
+      bottom: calc(var(--safe-bottom, 0px) + 22px);
+      left: 12px;
+      width: 44px;
+      min-height: 44px;
+      padding: 0;
+      border-radius: 50%;
+      background: rgba(8, 10, 15, 0.78);
+    }
+  }
+
+  .timer {
+    top: calc(var(--safe-top, 0px) + 10px);
+    left: 12px;
+    padding: 4px 12px;
+    border-radius: 8px;
+    background: rgba(8, 10, 15, 0.78);
+    font-size: 22px;
+  }
+
+  .viewModes {
+    top: calc(var(--safe-top, 0px) + 10px);
+  }
+
+  .tools {
+    right: 12px;
+    bottom: calc(var(--safe-bottom, 0px) + 22px);
+
+    button {
+      justify-content: center;
+      width: 44px;
+      padding: 0;
+      border-radius: 50%;
+    }
+  }
+
+  .guide {
+    top: calc(var(--safe-top, 0px) + 5%);
+    bottom: calc(var(--safe-bottom, 0px) + 92px);
+  }
+}
+
+.stage {
+  display: contents;
+}
+
 /* The frame fills the arena; the picture box inside keeps the video's own aspect ratio. */
 .frame {
   position: relative;
@@ -9,11 +88,17 @@
   align-items: center;
   justify-content: center;
   container-type: size;
+  --box-width: min(100cqw, calc(100cqh * var(--ratio, 1.7778)));
+}
+
+.hud {
+  @include pm.hud;
 }
 
 .box {
+  flex-shrink: 0;
   position: relative;
-  width: min(100cqw, calc(100cqh * var(--ratio, 1.7778)));
+  width: var(--box-width);
   aspect-ratio: var(--ratio, 16 / 9);
   overflow: hidden;
   background: #000;
@@ -28,13 +113,15 @@
   }
 }
 
-.media,
-.overlayCanvas {
+.media {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
 
+.media,
+.overlayCanvas {
   &[hidden] {
     display: none;
   }
@@ -65,7 +152,12 @@
   }
 }
 
+/* Sized in script to the visible part of the picture. */
 .overlayCanvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
@@ -76,8 +168,6 @@
   bottom: 8px;
   z-index: 2;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
   gap: 8px;
 
   button {
@@ -250,37 +340,17 @@
     }
   }
 
-  /* The primary action stays reachable while the panel below is scrolled. */
-  .dock {
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
-    background: var(--pm-arena);
+  .stage {
+    @include overPicture;
   }
 }
 
-/* Normally invisible to layout: the frame and dock stay direct children of the arena. */
-.stage {
-  display: contents;
+.stage[data-full] {
+  @include overPicture;
+  @include pm.fullscreen;
 
-  &[data-full] {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    background: var(--pm-arena);
-
-    .frame {
-      flex: 1;
-      height: auto;
-    }
-
-    .dock {
-      position: static;
-    }
+  .frame {
+    @include pm.fillFrame;
   }
 }
 

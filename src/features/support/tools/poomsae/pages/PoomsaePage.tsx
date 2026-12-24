@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, RotateCcw, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { Camera, Play, RotateCcw, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
 import { useRuleLibrary } from '../hooks/useRuleLibrary';
@@ -166,16 +166,19 @@ export function PoomsaePage() {
 
   const stageActions =
     phase === 'analyzing' ? (
-      <button type="button" className={controls.quiet} onClick={retry}>
-        Hủy phân tích
+      <button type="button" className={controls.quiet} data-role="close" onClick={retry} aria-label="Hủy phân tích" title="Hủy phân tích">
+        <X size={20} className={controls.compactIcon} aria-hidden="true" />
+        <span className={controls.label}>Hủy phân tích</span>
       </button>
     ) : phase === 'ready' ? (
       <>
-        <button type="button" className={controls.primary} onClick={() => session.startLive()}>
-          Bắt đầu chấm điểm
+        <button type="button" className={controls.primary} data-role="main" onClick={() => session.startLive()} aria-label="Bắt đầu chấm điểm" title="Bắt đầu chấm điểm">
+          <Play size={26} className={controls.compactIcon} fill="currentColor" aria-hidden="true" />
+          <span className={controls.label}>Bắt đầu chấm điểm</span>
         </button>
-        <button type="button" className={controls.quiet} onClick={retry}>
-          Đóng camera
+        <button type="button" className={controls.quiet} data-role="close" onClick={retry} aria-label="Đóng camera" title="Đóng camera">
+          <X size={20} className={controls.compactIcon} aria-hidden="true" />
+          <span className={controls.label}>Đóng camera</span>
         </button>
       </>
     ) : phase === 'recording' ? (
@@ -184,9 +187,9 @@ export function PoomsaePage() {
           <i aria-hidden="true" />
           {formatClock(state.elapsedSec)}
         </span>
-        <button type="button" className={controls.stop} onClick={() => void session.finishLive()}>
+        <button type="button" className={controls.stop} data-role="main" onClick={() => void session.finishLive()} aria-label="Kết thúc và chấm điểm" title="Kết thúc và chấm điểm">
           <i aria-hidden="true" />
-          Kết thúc và chấm điểm
+          <span className={controls.label}>Kết thúc và chấm điểm</span>
         </button>
       </>
     ) : null;

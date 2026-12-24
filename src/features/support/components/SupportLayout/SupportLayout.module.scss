@@ -24,6 +24,11 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* A tool is showing its picture full screen (usePageFullscreen). */
+:global([data-stage-full]) .header {
+  display: none;
+}
+
 .breadcrumbs {
   display: flex;
   align-items: center;

@@ -291,7 +291,7 @@ function measures(c: CanvasRenderingContext2D, p: Float32Array, P: Place, t: num
     if (!L.kicking) rows.push(!wide ? ['Dài', `${L.length.toFixed(1)} ${d.unit}`] : ['Rộng', `${L.width.toFixed(1)} ${d.unit}`], ['Hạ thấp', `${L.drop} cm`], ['Gối trước/sau', `${L.frontKnee}° / ${L.backKnee}°`], ['Trọng tâm trước', `${L.weight}%`]);
     rows.push(['Gối T/P', `${L.kneeL}° / ${L.kneeR}°`], ['Nghiêng thân', `${L.lean}°`]);
     rows.push(['Khuỷu T/P', `${L.elbowL}° / ${L.elbowR}°`], ['Chân cao T/P', `${Math.round(L.ankleL)} / ${Math.round(L.ankleR)} cm`]);
-    const fs = Math.max(10, Math.min(15, o.W * 0.016)), lh = fs * 1.45, w = fs * 15, h = rows.length * lh + fs, x0 = P.ox + fs * 0.7, y0 = P.oy + P.h - h - fs * 4.2;
+    const fs = Math.max(10, Math.min(15, o.W * 0.016)), lh = fs * 1.45, w = fs * 15, h = rows.length * lh + fs, x0 = Math.max(0, P.ox) + fs * 0.7, y0 = Math.min(o.H, P.oy + P.h) - h - fs * 4.2;
     c.globalAlpha = 0.78; c.fillStyle = 'rgba(8,10,16,0.82)'; c.beginPath(); c.roundRect(x0, y0, w, h, fs * 0.5); c.fill();
     c.globalAlpha = 1; c.font = `600 ${fs}px system-ui, sans-serif`; c.textBaseline = 'middle';
     rows.forEach(([k, v], i) => { const y = y0 + fs * 0.5 + lh * (i + 0.5); c.textAlign = 'left'; c.fillStyle = '#9fb0c8'; c.fillText(k, x0 + fs * 0.6, y); c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText(v, x0 + w - fs * 0.6, y); });

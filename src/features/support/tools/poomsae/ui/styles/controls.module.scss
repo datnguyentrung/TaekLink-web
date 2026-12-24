@@ -186,3 +186,32 @@
     }
   }
 }
+
+/* Buttons over the picture: names on a desktop, icons on phones and in full screen (aria-label keeps the name). */
+.compactIcon {
+  display: none;
+}
+
+@mixin iconsOnly {
+  .label {
+    display: none;
+  }
+
+  .compactIcon {
+    display: block;
+  }
+
+  .onArena button {
+    min-width: 44px;
+    min-height: 40px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  @include iconsOnly;
+}
+
+:global([data-stage-full]) {
+  @include iconsOnly;
+}

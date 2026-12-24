@@ -7,10 +7,11 @@
   font-size: 13px;
 }
 
+/* A caller with buttons along the bottom moves the chip up with --chip-top, --chip-bottom and --flash-top. */
 .flashes {
   position: absolute;
   left: 12px;
-  top: 54px;
+  top: var(--flash-top, 54px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -50,7 +51,8 @@
 .accuracyChip {
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  top: var(--chip-top, auto);
+  bottom: var(--chip-bottom, 12px);
   padding: 6px 12px;
   border-radius: 6px;
   background: rgba(8, 10, 15, 0.86);
@@ -69,7 +71,7 @@
 @container (max-width: 480px) {
   .flashes {
     left: 8px;
-    top: 50px;
+    top: var(--flash-top, 50px);
     max-width: 72%;
   }
 
@@ -88,7 +90,7 @@
 
   .accuracyChip {
     left: 8px;
-    bottom: 8px;
+    bottom: var(--chip-bottom, 8px);
     font-size: 11.5px;
   }
 }

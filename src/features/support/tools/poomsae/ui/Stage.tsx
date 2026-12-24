@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { PoomsaeSession, SessionState } from '../pipeline/session';
-import { clearCanvas, drawSkeleton } from './draw';
+import { usePageFullscreen } from '../hooks/usePageFullscreen';
+import { clearCanvas, drawSkeleton, fitOverlay } from './draw';
 import { ScoreOverlay } from './ScoreOverlay';
 import { accuracyAt } from '../core/deductions';
 import { buildOverlayData, OVERLAY_TEXT, OVERLAY_UNIT } from './overlay-data';
@@ -10,6 +11,7 @@ import type { Mode } from './overlay-renderer';
 import { PHASE_LABEL } from './format';
 import { ViewModes } from './ViewModes';
 import { Maximize, Minimize, SwitchCamera } from 'lucide-react';
+import controls from './styles/controls.module.scss';
 import styles from './styles/stage.module.scss';
 
 interface Props {
@@ -68,17 +70,9 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
       const box = boxRef.current;
       const render = rendererRef.current;
       if (oc && box) {
-        const dpr = window.devicePixelRatio || 1;
-        const cw = Math.round(box.clientWidth * dpr);
-        const ch = Math.round(box.clientHeight * dpr);
-        if (oc.width !== cw || oc.height !== ch) {
-          oc.width = cw;
-          oc.height = ch;
-        }
-        const ctx = oc.getContext('2d');
+        const { ctx, W, H, place } = fitOverlay(oc, box);
         if (ctx && render) {
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          render(ctx, box.clientWidth, box.clientHeight, { w: box.clientWidth, h: box.clientHeight, ox: 0, oy: 0 }, tSec, performance.now() / 1000, viewRef.current, true, session.latestMeasure());
+          render(ctx, W, H, place, tSec, performance.now() / 1000, viewRef.current, true, session.latestMeasure());
           return;
         }
         ctx?.clearRect(0, 0, oc.width, oc.height);
@@ -154,36 +148,17 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
   }, [showLive]);
 
   const empty = phase === 'idle' || phase === 'error';
-  // iPhone Safari has no element fullscreen, so the stage is stretched over the page instead.
-  const [expanded, setExpanded] = useState(false);
-  const canExpand = showLive || showUploadFrame || (mode === 'live' && phase === 'preparing-camera');
-  const full = expanded && canExpand;
-  if (expanded && (empty || phase === 'done')) setExpanded(false);
-  useEffect(() => {
-    if (!full) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [full]);
+  const { full, toggle: toggleFull } = usePageFullscreen(
+    phase !== 'done' && (showLive || showUploadFrame || (mode === 'live' && phase === 'preparing-camera')),
+  );
+
+  const fullLabel = full ? 'Thu nhỏ' : 'Toàn màn hình';
 
   return (
     <div className={styles.stage} data-full={full || undefined}>
       <div className={styles.frame} data-empty={empty || undefined} style={{ ['--ratio' as string]: aspect }}>
         <div ref={boxRef} className={styles.box} data-empty={empty || undefined}>
-          {mode === 'live' && <video
-              ref={videoRef}
-              className={styles.source}
-              muted
-              playsInline
-              aria-hidden="true"
-            />}
+          {mode === 'live' && <video ref={videoRef} className={styles.source} muted playsInline aria-hidden="true" />}
           {mode === 'live' && (
             <canvas
               ref={previewRef}
@@ -201,57 +176,60 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
             aria-label="Khung xương nhận diện"
           />
 
-          <canvas ref={overlayRef} className={styles.overlayCanvas} aria-hidden="true" hidden={!(showLive || showUploadFrame)} />
-
-          {(phase === 'analyzing' || phase === 'recording') && (
-            <div className={styles.viewModes}>
-              <ViewModes value={view} onChange={setView} />
-            </div>
-          )}
-
-          {(phase === 'analyzing' || phase === 'recording') && state.estimate?.detail && (
-            <ScoreOverlay
-              flashes={state.estimate.detail.deductions.filter((d) => d.t >= state.estimateAtSec - 3).slice(-2)}
-              accuracy={accuracyAt(state.estimate.detail.deductions, state.estimateAtSec)}
-              caption="Kỹ thuật (tạm tính)"
-            />
-          )}
-
-
-          {phase === 'ready' && (
-            <div className={styles.guide}>
-              <span>Đứng trọn trong khung</span>
-            </div>
-          )}
-
-          {(showLive || showUploadFrame) && (
-            <div className={styles.tools}>
-              {phase === 'ready' && state.camera?.canSwitch && (
-                <button type="button" onClick={() => void session.switchCamera()}>
-                  <SwitchCamera size={18} aria-hidden="true" />
-                  Đổi camera
-                </button>
-              )}
-              <button type="button" aria-pressed={full} onClick={() => setExpanded((v) => !v)}>
-                {full ? <Minimize size={18} aria-hidden="true" /> : <Maximize size={18} aria-hidden="true" />}
-                {full ? 'Thu nhỏ' : 'Toàn màn hình'}
-              </button>
-            </div>
-          )}
-
           {empty && emptySlot}
-
-          {busyOverlay && (
-            <div className={styles.busy} role="status">
-              <span className={styles.loader} aria-hidden="true">
-                <i />
-                <i />
-              </span>
-              <strong>{PHASE_LABEL[phase]}</strong>
-              {phase === 'draining' && state.metrics && <small>Còn {state.metrics.backlog} khung hình</small>}
-            </div>
-          )}
         </div>
+
+        <canvas ref={overlayRef} className={styles.overlayCanvas} aria-hidden="true" hidden={!(showLive || showUploadFrame)} />
+
+        {!empty && (
+          <div className={styles.hud}>
+            {(phase === 'analyzing' || phase === 'recording') && (
+              <div className={styles.viewModes}>
+                <ViewModes value={view} onChange={setView} />
+              </div>
+            )}
+
+            {(phase === 'analyzing' || phase === 'recording') && state.estimate?.detail && (
+              <ScoreOverlay
+                flashes={state.estimate.detail.deductions.filter((d) => d.t >= state.estimateAtSec - 3).slice(-2)}
+                accuracy={accuracyAt(state.estimate.detail.deductions, state.estimateAtSec)}
+                caption="Kỹ thuật (tạm tính)"
+              />
+            )}
+
+            {phase === 'ready' && (
+              <div className={styles.guide}>
+                <span>Đứng trọn trong khung</span>
+              </div>
+            )}
+
+            {(showLive || showUploadFrame) && (
+              <div className={styles.tools}>
+                {phase === 'ready' && state.camera?.canSwitch && (
+                  <button type="button" onClick={() => void session.switchCamera()} aria-label="Đổi camera" title="Đổi camera">
+                    <SwitchCamera size={18} aria-hidden="true" />
+                    <span className={controls.label}>Đổi camera</span>
+                  </button>
+                )}
+                <button type="button" onClick={toggleFull} aria-label={fullLabel} title={fullLabel}>
+                  {full ? <Minimize size={18} aria-hidden="true" /> : <Maximize size={18} aria-hidden="true" />}
+                  <span className={controls.label}>{fullLabel}</span>
+                </button>
+              </div>
+            )}
+
+            {busyOverlay && (
+              <div className={styles.busy} role="status">
+                <span className={styles.loader} aria-hidden="true">
+                  <i />
+                  <i />
+                </span>
+                <strong>{PHASE_LABEL[phase]}</strong>
+                {phase === 'draining' && state.metrics && <small>Còn {state.metrics.backlog} khung hình</small>}
+              </div>
+            )}
+          </div>
+        )}
       </div>
       {mode === 'upload' && phase === 'analyzing' && state.progress !== null && (
         <div className={styles.progress} aria-hidden="true">

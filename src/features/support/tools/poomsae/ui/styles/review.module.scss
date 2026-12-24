@@ -17,31 +17,38 @@
   align-items: center;
   justify-content: center;
   container-type: size;
+  --box-width: min(100cqw, calc(100cqh * var(--ratio, 1.7778)));
+}
+
+.hud {
+  @include pm.hud;
 }
 
 .box {
+  flex-shrink: 0;
   position: relative;
-  width: min(100cqw, calc(100cqh * var(--ratio, 1.7778)));
+  width: var(--box-width);
   aspect-ratio: var(--ratio, 16 / 9);
   overflow: hidden;
   background: #000;
   container-type: inline-size;
 }
 
-.video,
-.canvas {
+.video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.video {
   object-fit: fill;
   cursor: pointer;
 }
 
+/* Sized in script to the visible part of the picture. */
 .canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
@@ -270,15 +277,10 @@
 
 }
 
-.player:fullscreen .frame {
-  flex: 1;
-  height: auto;
-}
-
 @media (max-width: 1023px) {
   .frame {
     flex: none;
-    height: min(38dvh, max(220px, calc(100vw / var(--ratio, 1.7778))));
+    height: min(48dvh, max(220px, calc(100vw / var(--ratio, 1.7778))));
   }
 
   .legend {
@@ -298,3 +300,35 @@
 
 }
 
+@media (max-width: 1023px) {
+  .toggle {
+    justify-content: center;
+    width: 44px;
+    height: 46px;
+    padding: 0;
+  }
+
+  .iconButton {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.player[data-full] {
+  --chip-top: calc(var(--safe-top) + 10px);
+  --chip-bottom: auto;
+  --flash-top: calc(var(--chip-top) + 44px);
+  @include pm.fullscreen;
+
+  .frame {
+    @include pm.fillFrame;
+  }
+
+  .tools {
+    top: calc(var(--safe-top) + 10px);
+  }
+
+  .transport {
+    padding-bottom: calc(var(--safe-bottom) + 10px);
+  }
+}

@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Maximize2, Pause, Play, Waves } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Play, Waves } from 'lucide-react';
 import type { ScoreReport } from '../core/scoring';
 import { accuracyAt, deductionColor, KIND_LABEL, subjectLabel, visibleAt } from '../core/deductions';
 import { flowCount } from '../core/handflow';
@@ -10,6 +10,9 @@ import { createRenderer } from './overlay-renderer';
 import type { Mode } from './overlay-renderer';
 import { ScoreOverlay } from './ScoreOverlay';
 import { ViewModes } from './ViewModes';
+import { fitOverlay } from './draw';
+import { usePageFullscreen } from '../hooks/usePageFullscreen';
+import controls from './styles/controls.module.scss';
 import { formatClock } from './format';
 import styles from './styles/review.module.scss';
 
@@ -36,7 +39,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const playerRef = useRef<HTMLDivElement>(null);
+  const { full, toggle: toggleFull } = usePageFullscreen();
   const [mode, setMode] = useState<Mode>('subtle');
   const [ratio, setRatio] = useState(16 / 9);
   const [t, setT] = useState(0);
@@ -111,17 +114,9 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
       const c = canvasRef.current;
       const b = boxRef.current;
       if (v && c && b) {
-        const dpr = window.devicePixelRatio || 1;
-        const w = Math.round(b.clientWidth * dpr);
-        const h = Math.round(b.clientHeight * dpr);
-        if (c.width !== w || c.height !== h) {
-          c.width = w;
-          c.height = h;
-        }
-        const ctx = c.getContext('2d');
+        const { ctx, W, H, place } = fitOverlay(c, b);
         if (ctx) {
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          render(ctx, b.clientWidth, b.clientHeight, { w: b.clientWidth, h: b.clientHeight, ox: 0, oy: 0 }, v.currentTime, performance.now() / 1000, live.current.mode, live.current.flowOn);
+          render(ctx, W, H, place, v.currentTime, performance.now() / 1000, live.current.mode, live.current.flowOn);
         }
         if (Math.abs(v.currentTime - last) > 0.03) {
           last = v.currentTime;
@@ -158,19 +153,20 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const at = (time: number) => `${Math.min(100, (time / length) * 100)}%`;
 
   return (
-    <div ref={playerRef} className={styles.player}>
+    <div className={styles.player} data-full={full || undefined}>
       <div className={styles.frame} style={{ ['--ratio' as string]: ratio }}>
         <div ref={boxRef} className={styles.box}>
           <video title="Khung xương: xanh là bên trái VĐV, cam là bên phải" ref={videoRef} src={url} muted playsInline preload="auto" className={styles.video} onClick={toggle} />
-          <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
-
+        </div>
+        <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
+        <div className={styles.hud}>
           <ScoreOverlay flashes={visibleAt(deductions, t)} accuracy={accuracyAt(deductions, t)} />
         </div>
 
         <div className={styles.tools}>
           <ViewModes value={mode} onChange={setMode} />
-          <button type="button" className={styles.toggle} aria-pressed={flowOn} onClick={() => setFlowOn((x) => !x)}>
-            <Waves size={14} aria-hidden="true" /> Luồng tay
+          <button type="button" className={styles.toggle} aria-label="Luồng tay" title="Luồng tay" aria-pressed={flowOn} onClick={() => setFlowOn((x) => !x)}>
+            <Waves size={16} aria-hidden="true" /> <span className={controls.label}>Luồng tay</span>
           </button>
         </div>
       </div>
@@ -234,10 +230,11 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
           <button
             type="button"
             className={styles.iconButton}
-            aria-label="Toàn màn hình"
-            onClick={() => (document.fullscreenElement ? void document.exitFullscreen() : void playerRef.current?.requestFullscreen())}
+            aria-label={full ? 'Thu nhỏ' : 'Toàn màn hình'}
+            title={full ? 'Thu nhỏ' : 'Toàn màn hình'}
+            onClick={toggleFull}
           >
-            <Maximize2 size={16} aria-hidden="true" />
+            {full ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
           </button>
         </div>
 

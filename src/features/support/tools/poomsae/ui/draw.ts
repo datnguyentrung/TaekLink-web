@@ -62,3 +62,27 @@ export function frameIndexAt(times: readonly number[], t: number): number {
   }
   return best;
 }
+
+/**
+ * Sizes the overlay canvas to the part of the picture that is visible (a full-screen picture may run past the frame's
+ * edges) and says where the whole picture sits on it, so labels stay on screen and the skeleton stays on the body.
+ */
+export function fitOverlay(canvas: HTMLCanvasElement, box: HTMLElement) {
+  const frame = box.parentElement ?? box;
+  const w = box.clientWidth;
+  const h = box.clientHeight;
+  const W = Math.min(w, frame.clientWidth);
+  const H = Math.min(h, frame.clientHeight);
+  const dpr = window.devicePixelRatio || 1;
+  const cw = Math.round(W * dpr);
+  const ch = Math.round(H * dpr);
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+    canvas.style.width = `${W}px`;
+    canvas.style.height = `${H}px`;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, W, H, place: { w, h, ox: (W - w) / 2, oy: (H - h) / 2 } };
+}
