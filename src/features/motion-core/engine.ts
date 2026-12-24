@@ -48,13 +48,13 @@ export function defaults(exercise: Exercise, view: View): Config {
     case 'raise':
       return {
         ...common,
-        smoothing: 0.38,
-        start: -0.45,
+        smoothing: 0.14,
+        start: -0.48,
         target: 0,
-        reset: -0.63,
-        minMs: 200,
-        maxMs: 5000,
-        amplitude: 0.36,
+        reset: -0.6,
+        minMs: 90,
+        maxMs: 950,
+        amplitude: 0.28,
       }
     case 'run':
       return {
@@ -122,7 +122,7 @@ function inspect(frame: Frame, cfg: Config) {
 }
 
 function selectMotionProfile(exercise: Exercise): MotionProfileName {
-  return exercise === 'run' || exercise === 'flick' ? 'RESPONSIVE' : 'BALANCED'
+  return exercise === 'swing' ? 'BALANCED' : 'RESPONSIVE'
 }
 
 function features(p: Point[], aspect: number, cfg: Config, side: Side) {
@@ -222,7 +222,7 @@ function complete(cfg: Config, side: Side, a: Attempt, end: number, interrupted 
 export function createEngine(config: Config) {
   const cfg = { ...config }
   const profile = selectMotionProfile(cfg.exercise)
-  const allowEstimatedRecovery = cfg.exercise !== 'raise'
+  const allowEstimatedRecovery = true
   const refiner = createPoseRefinementEngine({
     profile,
     observedVisibilityThreshold: Math.min(0.5, cfg.confidence),
@@ -378,7 +378,7 @@ export function createEngine(config: Config) {
           const rep = complete(cfg, side, leg.attempt, t)
           if (rep) {
             // Same-side peaks may indicate a missed step. Don't infer an unseen leg.
-            if (cfg.exercise === 'run') {
+            if (cfg.exercise === 'run' || cfg.exercise === 'raise') {
               const delta = previousRun && rep.peak - previousRun.peak
               if (delta && delta > 0 && delta <= cfg.maxMs) {
                 rep.metrics.cadence = 60000 / delta

@@ -53,6 +53,7 @@ describe('motion', () => {
       if (loss) {
         const bad = frame(240)
         bad.people[0][25].visibility = 0.01
+        bad.people[0][25].presence = 0.01
         expect(s.push(bad).issue).toBeTruthy()
       }
       expect(loss ? s.push(frame(300)).events : s.finish()).toMatchObject([{ status: 'unscorable' }])

@@ -27,7 +27,9 @@ export function Profiles({ config: c, set }: { config: Config; set: (c: Config) 
         </div>
       )}
       <div className="ml-fields">
-        {keys.map((k) => (
+        {keys
+          .filter((k) => k !== 'smoothing')
+          .map((k) => (
           <label key={k} title={descriptions[k]} className="ml-field">
             <span className="ml-field-head">
               <span>
