@@ -319,8 +319,8 @@ export function ViewCanvasStage({
             const camX = cameraRef.current.x;
             const camY = cameraRef.current.y;
 
-            let charSx = cw / 2;
-            let charSy = ch / 2;
+            let charSx: number;
+            let charSy: number;
 
             if (cfg.viewType === 'PLATFORMER') {
               const groundScreenY = ch * 0.76;

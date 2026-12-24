@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { ROUTES } from '@/constants/route.constants';
 import source from '../../content/privacy-policy.vi.md?raw';
 import { parsePolicy, type Inline } from '../../parsePolicy';
@@ -24,6 +25,9 @@ function RichText({ content }: { content: Inline[] }) {
 }
 
 export default function PrivacyPolicyPage() {
+  // The table of contents would fill a whole phone screen, so it starts closed there.
+  const phone = useMediaQuery('(max-width: 767px)');
+
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'Chính sách quyền riêng tư | TaekLink';
@@ -56,13 +60,16 @@ export default function PrivacyPolicyPage() {
                     </p>
                   )}
                   <nav aria-label="Mục lục" className={styles.toc}>
-                    <ul>
-                      {headings.map((heading) => (
+                    <details open={!phone}>
+                      <summary>Mục lục</summary>
+                      <ul>
+                        {headings.map((heading) => (
                         <li key={heading.id}>
                           <a href={`#${heading.id}`}>{heading.text}</a>
                         </li>
                       ))}
-                    </ul>
+                      </ul>
+                    </details>
                   </nav>
                 </div>
               );

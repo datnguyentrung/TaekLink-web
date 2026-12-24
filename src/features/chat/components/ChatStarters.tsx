@@ -77,7 +77,7 @@ export function ChatStarters({
       <div className={styles.emptyCenterInner}>
         <div className={styles.emptyScroll}>
           <div className={styles.heroRow}>
-            <img src="/images/chibi/chibi-2.png" alt="TBot Mascot" className={styles.heroMascot} />
+            <img src="/images/chibi/chibi-2.webp" alt="TBot Mascot" className={styles.heroMascot} />
             <div className={styles.heroCopy}>
               <div className={styles.heroHello}>Xin chào!</div>
               <h1 className={styles.heroHeading}>

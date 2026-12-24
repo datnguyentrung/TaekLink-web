@@ -1,3 +1,5 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
 @use './theme' as pm;
 @use '../../../../../../styles/mixins/mixins' as *;
 
@@ -308,6 +310,14 @@
     @include custom-scrollbar;
   }
 
+  /* single column: the page is the only scroll area */
+  @media (max-width: 700px) {
+    &:not([data-level='0']) ul {
+      max-height: none;
+      overflow: visible;
+    }
+  }
+
   &[data-over] {
     outline: 2px dashed var(--brand-primary);
     outline-offset: -4px;
@@ -371,4 +381,22 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* One scrolling toolbar row instead of three wrapped ones. */
+@include bp.phone {
+  .setActions {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+
+    button {
+      flex: none;
+      min-height: 40px;
+    }
+  }
+}
+
+@include bp.touch {
+  @include bp.touch-fields;
 }

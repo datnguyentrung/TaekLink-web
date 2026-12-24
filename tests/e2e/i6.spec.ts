@@ -120,7 +120,7 @@ for (const [width, height] of [
       if(width===320){
         await page.evaluate(()=>{
           const getStream=navigator.mediaDevices.getUserMedia;
-          navigator.mediaDevices.getUserMedia=async options=>{
+          navigator.mediaDevices.getUserMedia=async ()=>{
             navigator.mediaDevices.getUserMedia=getStream;
             throw new DOMException('Camera denied','NotAllowedError');
           };

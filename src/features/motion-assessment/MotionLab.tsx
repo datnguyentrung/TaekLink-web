@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Camera,
@@ -389,14 +389,16 @@ export default function MotionLab() {
   const reps = cam ? all : all.filter((r) => r.end <= time + 0.01)
   const valid = reps.filter((r) => r.status === 'valid').length
   const validRef = useRef(valid)
-  validRef.current = valid
   const countOffsetRef = useRef(countOffset)
-  countOffsetRef.current = countOffset
   const goalSecondsRef = useRef(goalSeconds)
-  goalSecondsRef.current = goalSeconds
   const liveReady = cam && active && live?.startedAt !== undefined
   const liveReadyRef = useRef(liveReady)
-  liveReadyRef.current = liveReady
+  useLayoutEffect(() => {
+    validRef.current = valid
+    countOffsetRef.current = countOffset
+    goalSecondsRef.current = goalSeconds
+    liveReadyRef.current = liveReady
+  })
 
   function updateGoalSeconds(nextRaw: number) {
     const next = Math.max(1, Math.min(3600, Math.round(Number.isFinite(nextRaw) ? nextRaw : 1)))
@@ -428,11 +430,11 @@ export default function MotionLab() {
     setResetPulse((n) => n + 1)
   }
 
+  // Leaving the live camera ends the running round.
+  if ((!cam || !active) && roundStartedAt !== null) setRoundStartedAt(null)
+
   useEffect(() => {
-    if (!cam || !active) {
-      setRoundStartedAt(null)
-      return
-    }
+    if (!cam || !active) return
     if (liveReady && roundStartedAt === null && !roundExpired) {
       setCountOffset(validRef.current)
       setFrozenCount(null)

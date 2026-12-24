@@ -28,7 +28,7 @@ export async function openPoseWithDelegate(
       return { detector, delegate: 'GPU' as const, fallback: false }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`Không thể khởi tạo GPU (${message}).`)
+      throw new Error(`Không thể khởi tạo GPU (${message}).`, { cause: error })
     }
   }
   const detector = await openPose('CPU', numPoses)

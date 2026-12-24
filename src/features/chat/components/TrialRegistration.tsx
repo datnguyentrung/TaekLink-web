@@ -1,6 +1,6 @@
 import { CalendarDays, FilePenLine, Phone, UserRound, X } from 'lucide-react';
 import type { FormEvent } from 'react';
-import chibiRegistration from '@/assets/images/chibi/chibi-4.png';
+import chibiRegistration from '@/assets/images/chibi/chibi-4.webp';
 import { Modal } from '@/components/ui/Modal';
 import styles from './TrialRegistration.module.scss';
 

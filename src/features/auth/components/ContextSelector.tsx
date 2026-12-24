@@ -18,6 +18,7 @@ import { normalizeHttpError } from '@/services/http/http.error';
 import {
   useSelectTenantMutation,
   useSwitchContextMutation,
+  useLogoutMutation,
 } from '../queries/auth.mutations';
 import { useAuthStore } from '../stores/auth.store';
 import type { TenantInfo, UserContext } from '../types/auth.types';
@@ -54,6 +55,8 @@ export function ContextSelector() {
   const activeContext = useAuthStore((state) => state.activeContext);
 
   const selectTenantMutation = useSelectTenantMutation();
+
+  const logoutMutation = useLogoutMutation();
   const switchContextMutation = useSwitchContextMutation();
 
   const showTenantList = requiresTenantSelection || !activeTenant || forceTenantList;
@@ -173,6 +176,17 @@ export function ContextSelector() {
         {availableContexts.length === 0 ? (
           <div className={styles.alertBanner}>
             Chưa có ngữ cảnh khả dụng cho tài khoản này. Vui lòng liên hệ quản trị viên CLB.
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="secondary"
+                disabled={logoutMutation.isPending}
+                onClick={() =>
+                  void logoutMutation.mutateAsync().then(() => navigate(ROUTES.LOGIN))
+                }
+              >
+                Đăng xuất
+              </Button>
+            </div>
           </div>
         ) : (
           availableContexts.map((ctx) => {

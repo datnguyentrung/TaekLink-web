@@ -3,14 +3,11 @@ import { ROUTES } from '@/constants/route.constants';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { SupportLayout } from '@/features/support/components/SupportLayout/SupportLayout';
 import SupportHubPage from '@/features/support/pages/SupportHubPage/SupportHubPage';
-import SpriteSheetStudioPage from '@/features/support/tools/sprite-sheet-studio/pages/SpriteSheetStudioPage';
-import PoomsaePage from '@/features/support/tools/poomsae/pages/PoomsaePage';
-import PoomsaeRulesPage from '@/features/support/tools/poomsae/pages/PoomsaeRulesPage';
-import PoomsaeLevelsPage from '@/features/support/tools/poomsae/pages/PoomsaeLevelsPage';
 import ContextSelectPage from '@/pages/auth/ContextSelectPage';
 import LoginPage from '@/pages/auth/LoginPage';
 import NotFoundPage from '@/pages/errors/NotFoundPage';
 import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
+import { lazyPage } from './lazyPage';
 
 export const publicRoutes: RouteObject[] = [
   ...(import.meta.env.DEV ? [{
@@ -39,19 +36,19 @@ export const publicRoutes: RouteObject[] = [
       },
       {
         path: ROUTES.SUPPORT_SPRITE_SHEET_STUDIO,
-        element: <SpriteSheetStudioPage />,
+        lazy: lazyPage(() => import('@/features/support/tools/sprite-sheet-studio/pages/SpriteSheetStudioPage').then((m) => m.default)),
       },
       {
         path: ROUTES.SUPPORT_POOMSAE,
-        element: <PoomsaePage />,
+        lazy: lazyPage(() => import('@/features/support/tools/poomsae/pages/PoomsaePage').then((m) => m.default)),
       },
       {
         path: ROUTES.SUPPORT_POOMSAE_LIMITS,
-        element: <PoomsaeRulesPage />,
+        lazy: lazyPage(() => import('@/features/support/tools/poomsae/pages/PoomsaeRulesPage').then((m) => m.default)),
       },
       {
         path: ROUTES.SUPPORT_POOMSAE_LEVELS,
-        element: <PoomsaeLevelsPage />,
+        lazy: lazyPage(() => import('@/features/support/tools/poomsae/pages/PoomsaeLevelsPage').then((m) => m.default)),
       },
     ],
   },

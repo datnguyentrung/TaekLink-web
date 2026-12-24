@@ -10,7 +10,7 @@ export function ChatTypingIndicator({
   return (
     <div className={styles.typingRow}>
       <img
-        src="/images/chibi/avatar-chatbot.png"
+        src="/images/chibi/avatar-chatbot.webp"
         alt={peerName}
         className={styles.peerAvatar}
         style={{ marginTop: 0 }}

@@ -58,7 +58,7 @@ export function ChatMessageBubble({
         {!isUser ? (
           isClusterStart ? (
             <img
-              src="/images/chibi/avatar-chatbot.png"
+              src="/images/chibi/avatar-chatbot.webp"
               alt={peerName}
               className={styles.peerAvatar}
             />

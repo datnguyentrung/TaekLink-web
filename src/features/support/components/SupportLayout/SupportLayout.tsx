@@ -16,11 +16,11 @@ export function SupportLayout() {
     <div className={styles.shell}>
       <header className={styles.header}>
         <nav className={styles.breadcrumbs} aria-label="Breadcrumb">
-          <Link to={ROUTES.SUPPORT} className={styles.brandLink}>
+          <Link to={ROUTES.SUPPORT} className={styles.brandLink} aria-label="TaekLink">
             <span className={styles.brandMark} aria-hidden="true">
               TL
             </span>
-            <span>TaekLink</span>
+            <span className={styles.brandName}>TaekLink</span>
           </Link>
           <ChevronRight size={14} className={styles.sep} aria-hidden="true" />
           {activeTool ? (

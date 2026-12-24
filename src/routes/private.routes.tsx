@@ -1,20 +1,25 @@
+import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
 import { MainLayout } from '@/layouts/MainLayout';
 import ChatPage from '@/pages/chat/ChatPage';
 import GamePage from '@/pages/game/GamePage';
-import GenerativeUiPlaygroundPage from '@/pages/chat/GenerativeUiPlaygroundPage';
 import NotFoundPage from '@/pages/errors/NotFoundPage';
-import KnowledgeCatalogPage from '@/pages/knowledge/KnowledgeCatalogPage';
-import KnowledgeFormPage from '@/pages/knowledge/KnowledgeFormPage';
-import KnowledgeWorkbenchPage from '@/pages/knowledge/KnowledgeWorkbenchPage';
-import UserManagementPage from '@/pages/users/UserManagementPage';
-import { SparringLobby } from '@/features/sparring/components/SparringLobby';
-import { SparringRoom } from '@/features/sparring/components/SparringRoom';
-import { PracticeLobby } from '@/features/sparring-practice/components/PracticeLobby';
-import { PracticeRoom } from '@/features/sparring-practice/components/PracticeRoom';
 import { AuthGuard } from './guards/AuthGuard';
 import { TenantPathGate } from './guards/TenantPathGate';
+import { lazyPage } from './lazyPage';
+
+const loadGenerativeUiPlaygroundPage = () => import('@/pages/chat/GenerativeUiPlaygroundPage').then((m) => m.default);
+const loadKnowledgeCatalogPage = () => import('@/pages/knowledge/KnowledgeCatalogPage').then((m) => m.default);
+const loadKnowledgeFormPage = () => import('@/pages/knowledge/KnowledgeFormPage').then((m) => m.default);
+const loadKnowledgeWorkbenchPage = () => import('@/pages/knowledge/KnowledgeWorkbenchPage').then((m) => m.default);
+const loadUserManagementPage = () => import('@/pages/users/UserManagementPage').then((m) => m.default);
+const loadSparringLobby = () => import('@/features/sparring/components/SparringLobby').then((m) => m.SparringLobby);
+const loadSparringRoom = () => import('@/features/sparring/components/SparringRoom').then((m) => m.SparringRoom);
+const loadPracticeLobby = () => import('@/features/sparring-practice/components/PracticeLobby').then((m) => m.PracticeLobby);
+const loadPracticeRoom = () => import('@/features/sparring-practice/components/PracticeRoom').then((m) => m.PracticeRoom);
+
+const requireAuth = (page: ReactNode) => <AuthGuard requireAuth>{page}</AuthGuard>;
 
 export const privateRoutes: RouteObject[] = [
   {
@@ -27,51 +32,27 @@ export const privateRoutes: RouteObject[] = [
   },
   {
     path: '/tkd',
-    element: (
-      <AuthGuard requireAuth>
-        <SparringLobby />
-      </AuthGuard>
-    ),
+    lazy: lazyPage(loadSparringLobby, requireAuth),
   },
   {
     path: '/tkd/practice',
-    element: (
-      <AuthGuard requireAuth>
-        <PracticeLobby />
-      </AuthGuard>
-    ),
+    lazy: lazyPage(loadPracticeLobby, requireAuth),
   },
   {
     path: '/tkd/practice/:roomCode',
-    element: (
-      <AuthGuard requireAuth>
-        <PracticeRoom />
-      </AuthGuard>
-    ),
+    lazy: lazyPage(loadPracticeRoom, requireAuth),
   },
   {
     path: '/tkd/:roomCode',
-    element: (
-      <AuthGuard requireAuth>
-        <SparringRoom />
-      </AuthGuard>
-    ),
+    lazy: lazyPage(loadSparringRoom, requireAuth),
   },
   {
     path: '/practice',
-    element: (
-      <AuthGuard requireAuth>
-        <PracticeLobby />
-      </AuthGuard>
-    ),
+    lazy: lazyPage(loadPracticeLobby, requireAuth),
   },
   {
     path: '/practice/:roomCode',
-    element: (
-      <AuthGuard requireAuth>
-        <PracticeRoom />
-      </AuthGuard>
-    ),
+    lazy: lazyPage(loadPracticeRoom, requireAuth),
   },
   {
     path: ROUTES.TENANT_ROOT,
@@ -90,51 +71,27 @@ export const privateRoutes: RouteObject[] = [
           },
           {
             path: 'developer/generative-ui',
-            element: (
-              <AuthGuard requireAuth>
-                <GenerativeUiPlaygroundPage />
-              </AuthGuard>
-            ),
+            lazy: lazyPage(loadGenerativeUiPlaygroundPage, requireAuth),
           },
           {
             path: 'knowledge',
-            element: (
-              <AuthGuard requireAuth>
-                <KnowledgeCatalogPage />
-              </AuthGuard>
-            ),
+            lazy: lazyPage(loadKnowledgeCatalogPage, requireAuth),
           },
           {
             path: 'knowledge/forms/:formType',
-            element: (
-              <AuthGuard requireAuth>
-                <KnowledgeFormPage />
-              </AuthGuard>
-            ),
+            lazy: lazyPage(loadKnowledgeFormPage, requireAuth),
           },
           {
             path: 'knowledge/workbench',
-            element: (
-              <AuthGuard requireAuth>
-                <KnowledgeWorkbenchPage />
-              </AuthGuard>
-            ),
+            lazy: lazyPage(loadKnowledgeWorkbenchPage, requireAuth),
           },
           {
             path: 'users',
-            element: (
-              <AuthGuard requireAuth>
-                <UserManagementPage />
-              </AuthGuard>
-            ),
+            lazy: lazyPage(loadUserManagementPage, requireAuth),
           },
           {
             path: 'users/deletion-requests',
-            element: (
-              <AuthGuard requireAuth>
-                <UserManagementPage />
-              </AuthGuard>
-            ),
+            lazy: lazyPage(loadUserManagementPage, requireAuth),
           },
         ],
       },

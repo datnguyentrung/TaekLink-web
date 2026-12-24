@@ -429,6 +429,11 @@
   }
   .ml-grid {
     grid-template-columns: minmax(0, 1fr);
+    /* camera first on phones; the setup controls follow it */
+    order: -1;
+  }
+  .ml-body > nav {
+    order: -2;
   }
   .ml-stage {
     position: static;

@@ -1,7 +1,9 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
 .shell {
   height: 100vh;
   height: 100dvh;
-  width: 100vw;
+  width: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -90,4 +92,28 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+@include bp.phone {
+  .header {
+    height: calc(48px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 12px 0;
+  }
+
+  .brandName {
+    display: none;
+  }
+
+  .crumbLink {
+    white-space: nowrap;
+  }
+}
+
+@include bp.touch {
+  .brandLink,
+  .crumbLink {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
 }
