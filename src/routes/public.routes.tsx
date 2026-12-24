@@ -9,6 +9,7 @@ import PoomsaeRulesPage from '@/features/support/tools/poomsae/pages/PoomsaeRule
 import PoomsaeLevelsPage from '@/features/support/tools/poomsae/pages/PoomsaeLevelsPage';
 import ContextSelectPage from '@/pages/auth/ContextSelectPage';
 import LoginPage from '@/pages/auth/LoginPage';
+import NotFoundPage from '@/pages/errors/NotFoundPage';
 import AuthCallbackPage from '@/pages/auth/AuthCallbackPage';
 
 export const publicRoutes: RouteObject[] = [
@@ -18,8 +19,17 @@ export const publicRoutes: RouteObject[] = [
   }] : []),
   {
     path: ROUTES.ROOT,
-    element: <Navigate to={ROUTES.GAME} replace />,
+    element: <Navigate to={ROUTES.SUPPORT} replace />,
   },
+  // Always registered so '/privacy' is never read as a tenant path.
+  __PRIVACY_VISIBLE__
+    ? {
+        path: ROUTES.PRIVACY,
+        lazy: async () => ({
+          Component: (await import('@/features/legal/pages/PrivacyPolicyPage/PrivacyPolicyPage')).default,
+        }),
+      }
+    : { path: ROUTES.PRIVACY, element: <NotFoundPage /> },
   {
     element: <SupportLayout />,
     children: [

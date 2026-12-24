@@ -2,7 +2,7 @@ import type { ScoreReport } from '../core/scoring';
 import type { SkeletonTrack } from '../pipeline/session';
 import { STORE_RECORDINGS, runTx } from './db';
 
-/** A scored live performance kept on this device so it can be replayed with its skeleton. */
+/** A scored performance (camera or uploaded video) kept on this device so it can be replayed with its skeleton. */
 export interface StoredRecording {
   id: string;
   createdAt: number;

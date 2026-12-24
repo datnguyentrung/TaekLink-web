@@ -10,18 +10,20 @@ import { techName, stanceName } from './names';
 import type { FormResult } from './choreography';
 
 /** Deduction kinds observed on the reference site. The choreography ones need the form to be chosen. */
-export type DeductionKind = 'technique' | 'stance' | 'wobble' | 'footShift' | 'endAway' | 'balance' | 'gaze' | 'wrongStance' | 'wrongMove' | 'skipped' | 'swapped' | 'offLine';
+export type DeductionKind = 'technique' | 'stance' | 'wobble' | 'footShift' | 'endAway' | 'balance' | 'gaze' | 'heelTurn' | 'wrongStance' | 'wrongMove' | 'skipped' | 'swapped' | 'offLine';
 export interface FaultIssue { key: string; value: number; ideal: [number, number]; unit: string; /** What this fault costs, once the rule set has priced it. */ points?: number }
 export interface Deduction { t: number; t1: number; kind: DeductionKind; points: number; issues: FaultIssue[]; subject?: string; holdIndex?: number; techniqueIndex?: number }
 
 export const MINOR = 0.1, MAJOR = 0.3;
 const cm = (x: number) => Math.round(x * 10) / 10;
 
-/** Price every fault from the rule set: faults priced 0 are dropped, and a deduction costs the sum of its faults. */
+/** Price every fault from the rule set: faults priced 0 are dropped. Each fault is its own deduction, as judges mark them: 0.1 or 0.3, never a sum. */
 export function applyLevels(deductions: Deduction[], rules: ScoringRules): Deduction[] {
   return deductions.flatMap((d) => {
-    const issues = d.issues.filter((i) => levelOf(rules, i.key) > 0).map((i) => ({ ...i, points: levelOf(rules, i.key) / 10 }));
-    return issues.length ? [{ ...d, issues, points: issues.reduce((s, i) => s + levelOf(rules, i.key), 0) / 10 }] : [];
+    return d.issues.filter((i) => levelOf(rules, i.key) > 0).map((i) => {
+      const points = levelOf(rules, i.key) / 10;
+      return { ...d, issues: [{ ...i, points }], points };
+    });
   });
 }
 
@@ -42,23 +44,25 @@ export function faultText(i: FaultIssue): string {
     lean: `Thân nghiêng ${v}° (giữ trong ${b}°)`, otherStance: 'Sai tấn so với bài', wrongMove: 'Thực hiện sai động tác của nhịp', skipped: 'Thiếu một nhịp', swapped: 'Đổi thứ tự hai nhịp', offLine: `Hướng tấn lệch ${v}° so với trục bài (tối đa ${b}°)`,
     wobble: `Chao đảo trong tấn: ${v} cm (vững ≤ ${b} cm)`, wobbleStrong: `Chao đảo mạnh: ${v} cm (vững ≤ ${b} cm)`, rockStrong: `Thân trên lắc mạnh: ${v} cm (vững ≤ ${b} cm)`, rock: `Thân trên lắc: ${v} cm (vững ≤ ${b} cm)`, footShift: `Chân xê dịch ${v} cm khi giữ tấn (≤ ${b} cm)`,
     punchBent: `Khuỷu tay chưa thẳng khi đấm: ${v}° (chuẩn ${a}–${b}°)`, punchHigh: `Đấm quá cao: ${v} cm`, punchLow: `Đấm quá thấp: dưới vai ${v} cm (≤ ${b} cm)`,
-    offCentre: `Đấm lệch đường giữa: ${v} cm (≤ ${b} cm)`, armBent: `Tay đỡ bị gập: ${v}° (chuẩn ${a}–${b}°)`, blockLow: `Đỡ quá thấp: thấp hơn vị trí ${v} cm`,
+    offCentre: `Đấm lệch đường giữa: ${v} cm (≤ ${b} cm)`, armBent: `Tay đỡ bị gập: ${v}° (chuẩn ${a}–${b}°)`, armStraight: `Tay đỡ duỗi quá thẳng: ${v}° (chuẩn ${a}–${b}°)`, handLow: `Tay đòn quá thấp: dưới vai ${v} cm (≤ ${b} cm)`, handLoose: `Tay còn lại không ở hông cũng không che trước ngực: cách hông ${v} cm`,
+    blockLow: `Đỡ quá thấp: thấp hơn vị trí ${v} cm`,
     noHikite: `Nắm tay còn lại chưa kéo về hông: cách ${v} cm (≤ ${b} cm)`, hikiteHeight: `Nắm tay còn lại chưa ở độ cao hông: lệch ${v} cm so với hông (chuẩn từ ${a} đến ${b} cm)`, kickLow: `Đá thấp hơn đai: dưới hông ${v} cm`, kickBent: `Gối chưa duỗi khi đá: ${v}° (chuẩn ${a}–${b}°)`,
-    gazeOff: `Ánh mắt lệch khỏi hướng chuyển động: ${v}° (tối đa ${b}°)`, gazeLate: `Quay đầu chậm hơn thân khi xoay: chậm ${v} giây (đầu phải đi trước)`, endAway: `Kết thúc cách điểm xuất phát ${v} cm (≤ ${b} cm)`, balance: 'Mất thăng bằng (hông hạ quá thấp)',
+    gazeOff: `Ánh mắt lệch khỏi hướng chuyển động: ${v}° (tối đa ${b}°)`, heelTurn: `Xoay ${v}° bằng gót (phải xoay bằng ức bàn chân)`, gazeLate: `Quay đầu chậm hơn thân khi xoay: chậm ${v} giây (đầu phải đi trước)`, endAway: `Kết thúc cách điểm xuất phát ${v} cm (≤ ${b} cm)`, balance: 'Mất thăng bằng (hông hạ quá thấp)',
   };
   return T[i.key] ?? i.key;
 }
-export const KIND_LABEL: Record<DeductionKind, string> = { technique: 'Kỹ thuật', stance: 'Thế tấn', wobble: 'Tấn không vững', footShift: 'Chân bị xê dịch', endAway: 'Điểm kết thúc', gaze: 'Ánh mắt (sigseon)', balance: 'Mất thăng bằng', wrongStance: 'Sai tấn so với bài', wrongMove: 'Sai động tác', skipped: 'Thiếu nhịp', swapped: 'Đổi thứ tự', offLine: 'Lệch trục' };
+export const KIND_LABEL: Record<DeductionKind, string> = { technique: 'Kỹ thuật', stance: 'Thế tấn', wobble: 'Tấn không vững', footShift: 'Chân bị xê dịch', endAway: 'Điểm kết thúc', gaze: 'Ánh mắt (sigseon)', heelTurn: 'Xoay bàn chân', balance: 'Mất thăng bằng', wrongStance: 'Sai tấn so với bài', wrongMove: 'Sai động tác', skipped: 'Thiếu nhịp', swapped: 'Đổi thứ tự', offLine: 'Lệch trục' };
 
 const asFault = (i: Issue | StanceIssue): FaultIssue => ({ key: i.key, value: i.value, ideal: [i.ideal[0], i.ideal[1]], unit: i.unit });
 
 /** Generate free-practice deductions from the analysed run (rules from the site's non-form branch; see doc §A). */
 export function buildDeductions(r: Run, standing: number, techniques: (Technique & { t1?: number })[], holds: HoldReport[], rules: ScoringRules = DEFAULT_RULES): Deduction[] {
   const out: Deduction[] = [];
-  techniques.forEach((t, i) => { if (t.issues.length) out.push({ t: t.t, t1: t.t1 ?? t.t, kind: 'technique', points: MINOR, issues: t.issues.map(asFault), subject: techName(t), techniqueIndex: i }); });
+  techniques.forEach((t, i) => { if (t.issues.length) out.push({ t: t.tJudge ?? t.t, t1: t.t1 ?? t.tHold ?? t.t, kind: 'technique', points: MINOR, issues: t.issues.map(asFault), subject: techName(t), techniqueIndex: i }); });
   holds.forEach((h, i) => {
     if (!h.judged) return; // ready/bow postures before and after the performance are not scored
-    if (h.stance.issues.length) out.push({ t: h.t0, t1: h.t1, kind: 'stance', points: MINOR, issues: h.stance.issues.map(asFault), subject: stanceName(h.stance), holdIndex: i });
+    const t = h.tJudge ?? h.t0;
+    if (h.stance.issues.length) out.push({ t, t1: h.t1, kind: 'stance', points: MINOR, issues: h.stance.issues.map(asFault), subject: stanceName(h.stance), holdIndex: i });
     // stability and foot shift: strict holds only, and not the ready and bow postures where slow arm movements happen
     if (h.soft || h.stance.name === 'moa' || h.stance.name === 'naranhi') return;
     const w: FaultIssue[] = [];
@@ -69,14 +73,14 @@ export function buildDeductions(r: Run, standing: number, techniques: (Technique
       if (strong && value > strong.max) w.push({ key: `${fault}Strong`, value: cm(value), ideal: [0, light?.max ?? strong.max], unit: 'cm' });
       else if (light && value > light.max) w.push({ key: fault, value: cm(value), ideal: [0, light.max], unit: 'cm' });
     }
-    if (w.length) out.push({ t: h.t0, t1: h.t1, kind: 'wobble', points: MINOR, issues: w, subject: stanceName(h.stance), holdIndex: i });
+    if (w.length) out.push({ t, t1: h.t1, kind: 'wobble', points: MINOR, issues: w, subject: stanceName(h.stance), holdIndex: i });
     // foot shift (INFERRED proxy): spread of the distance between ankles over the hold interior
-    const k0 = Math.round((h.t0 - r.t0) * r.rate), k1 = Math.round((h.t1 - r.t0) * r.rate), pad = Math.round(r.rate * 0.1);
+    const k0 = Math.round(((h.tStable ?? h.t0) - r.t0) * r.rate), k1 = Math.round((h.t1 - r.t0) * r.rate), pad = Math.round(r.rate * 0.1);
     const still = activeParam(rules, 'stability.footShift');
-    if (still && k1 - k0 > 2 * pad + 3) {
+    if (still && h.stance.sure && k1 - k0 > 2 * pad + 3) {
       const d = r.joints.slice(k0 + pad, k1 - pad + 1).map((j) => len(sub(j.ankleL, j.ankleR)) * 100);
       const shift = Math.max(...d) - Math.min(...d);
-      if (shift > still.max) out.push({ t: h.t0, t1: h.t1, kind: 'footShift', points: MINOR, issues: [{ key: 'footShift', value: cm(shift), ideal: [0, still.max], unit: 'cm' }], subject: stanceName(h.stance), holdIndex: i });
+      if (shift > still.max) out.push({ t, t1: h.t1, kind: 'footShift', points: MINOR, issues: [{ key: 'footShift', value: cm(shift), ideal: [0, still.max], unit: 'cm' }], subject: stanceName(h.stance), holdIndex: i });
     }
   });
   const home = activeParam(rules, 'run.endAway');
@@ -96,6 +100,8 @@ export function buildDeductions(r: Run, standing: number, techniques: (Technique
 }
 /** Alignment quality the choreography faults need. */
 const MIN_SHARE = 0.5, WELL_READ_SHARE = 0.8, WELL_READ_COUNTS = 6;
+/** Stances told apart by their depth: seen from the front or back they cannot be. */
+const NEEDS_DEPTH = ['apSeogi', 'apKubi', 'dwitKubi', 'beom'];
 
 /** Faults against the chosen form. Nothing when the run does not look like that form at all. */
 export function formDeductions(form: FormResult): Deduction[] {
@@ -107,7 +113,7 @@ export function formDeductions(form: FormResult): Deduction[] {
   const wellRead = seen.length >= WELL_READ_COUNTS && form.share >= WELL_READ_SHARE;
   for (const x of form.counts) {
     if (x.status === 'unseen') continue;
-    if (x.expected && x.sure && x.found !== x.expected) add('wrongStance', 'otherStance', x.c, x.t0, x.t1, MINOR, `nhịp ${x.c}, đúng phải là ${stanceName({ name: x.expected, lead: null })}`);
+    if (x.expected && x.sure && x.found !== x.expected && (x.readable !== false || !NEEDS_DEPTH.includes(x.expected))) add('wrongStance', 'otherStance', x.c, x.t0, x.t1, MINOR, `nhịp ${x.c}, đúng phải là ${stanceName({ name: x.expected, lead: null })}`);
     if (wellRead && x.wrongMove) add('wrongMove', 'wrongMove', x.c, x.t1, x.t1, MAJOR, `nhịp ${x.c}`);
     if (wellRead && x.swappedWith !== undefined && x.swappedWith < x.c) add('swapped', 'swapped', x.c, x.t1, x.t1, MAJOR, `nhịp ${x.swappedWith} và ${x.c}`);
   }
@@ -144,7 +150,7 @@ export function gazeDeductions(r: Run, holds: HoldReport[], rules: ScoringRules 
     if (off.length < Math.max(5, 0.7 * (b - a + 1))) return;
     off.sort((x, y) => x - y);
     const deg = Math.round(Math.abs(off[Math.floor(off.length / 2)]) * 180 / Math.PI);
-    if (deg > limit.max) out.push({ t: h.t0, t1: h.t1, kind: 'gaze', points: MINOR, issues: [{ key: 'gazeOff', value: deg, ideal: [0, limit.max], unit: 'deg' }], subject: stanceName(h.stance), holdIndex: i });
+    if (deg > limit.max) out.push({ t: h.tJudge ?? h.t0, t1: h.t1, kind: 'gaze', points: MINOR, issues: [{ key: 'gazeOff', value: deg, ideal: [0, limit.max], unit: 'deg' }], subject: stanceName(h.stance), holdIndex: i });
   });
   return out;
 }
@@ -161,7 +167,7 @@ export function offLineDeductions(holds: HoldReport[], rules: ScoringRules = DEF
     const turn = wrap(h.heading - first), off = Math.abs(turn - Math.round(turn / (Math.PI / 2)) * (Math.PI / 2));
     if (off <= (limit.max * Math.PI) / 180) { last = null; return; }
     const sector = Math.round(turn / (Math.PI / 12));
-    if (sector !== last && out.length < OFF_LINE_MAX) out.push({ t: h.t0, t1: h.t1, kind: 'offLine', points: MINOR, issues: [{ key: 'offLine', value: Math.round((off * 180) / Math.PI), ideal: [0, limit.max], unit: 'deg' }], subject: stanceName(h.stance), holdIndex: i });
+    if (sector !== last && out.length < OFF_LINE_MAX) out.push({ t: h.tJudge ?? h.t0, t1: h.t1, kind: 'offLine', points: MINOR, issues: [{ key: 'offLine', value: Math.round((off * 180) / Math.PI), ideal: [0, limit.max], unit: 'deg' }], subject: stanceName(h.stance), holdIndex: i });
     last = sector;
   });
   return out;
@@ -170,8 +176,10 @@ export function offLineDeductions(holds: HoldReport[], rules: ScoringRules = DEF
 export const totalPoints = (d: Deduction[]) => d.reduce((s, x) => s + x.points, 0);
 /** Subject name for display. */
 export const subjectLabel = (d: Deduction) => d.subject ?? '';
-/** Deductions visible at video time `t` (observed: from 0.15 s before to 2 s after, last 2 shown). */
-export const visibleAt = (d: Deduction[], t: number) => d.filter((x) => t >= x.t - 0.15 && t - x.t < 2).slice(-2);
+/** Order on screen for one technique: its name card this long before the stop, the settled pose at the stop, faults at the judged frame. */
+export const NAME_LEAD_S = 0.08;
+/** Deductions visible at video time `t`: never before the judged frame (0.02 s is seek error), for 2 s, last 2 shown. */
+export const visibleAt = (d: Deduction[], t: number) => d.filter((x) => t >= x.t - 0.02 && t - x.t < 2).slice(-2);
 /** Technique callout visible for 1.6 s after its end (observed). */
 export const techniqueAt = (ts: Technique[], t: number): Technique | null => { let s: Technique | null = null; for (const x of ts) if (t >= x.t && t - x.t < 1.6) s = x; return s; };
 /** Running accuracy at time t. */

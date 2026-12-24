@@ -1,4 +1,4 @@
-import { adaptiveSmooth, medianDt, segmentTrack } from './smoothing';
+import { adaptiveSmooth, medianDt, segmentTrack, smoothPicture } from './smoothing';
 import type { TimedFrame } from './smoothing';
 import { retarget } from './skeleton';
 import { analyzeRun } from './analyze';
@@ -18,6 +18,11 @@ export interface PoseSample {
   seq: number;
   t: number;
   world: number[];
+  /** Picture landmarks of the same frame ([x,y,vis]*33, normalised) and width / height. Without them angles are read in 3D only. */
+  image?: number[];
+  aspect?: number;
+  /** Where the picture has moved to because the camera did: [x, y, part], fractions of width and height; see camera-motion.ts. */
+  camera?: [number, number, number];
 }
 
 export interface FaultSummary {
@@ -90,6 +95,13 @@ export function summariseFaults(deductions: Deduction[]): FaultSummary[] {
     .map((f) => ({ ...f, points: r1(f.points) }));
 }
 
+/** World and picture landmarks of one segment, smoothed alike and kept frame for frame. */
+function smoothedRun(s: TimedFrame[], fs: number) {
+  const image = s.some((f) => f.q) ? smoothPicture(s.map((f) => f.q), fs) : undefined;
+  const run = retarget(adaptiveSmooth(s.map((f) => f.p), fs), fs, s[0].t, image);
+  return s.some((f) => f.c) ? { ...run, camera: s.map((f) => f.c ?? null) } : run;
+}
+
 /**
  * Only the longest segment is scored, but the stance must be shown for the whole video: read the other segments too and
  * put everything on one time grid. While the athlete is not tracked the last stance is carried over.
@@ -97,7 +109,7 @@ export function summariseFaults(deductions: Deduction[]): FaultSummary[] {
 function liveOverAll(segments: TimedFrame[][], scored: TimedFrame[], detail: PoomsaeReport, fs: number): { live: LiveFrame[] } & Partial<PoomsaeReport> {
   const parts = segments.map((s) => {
     if (s === scored) return { t0: detail.t0, rate: detail.rate, live: detail.live };
-    const run = retarget(adaptiveSmooth(s.map((f) => f.p), fs), fs, s[0].t), view = stanceView(run);
+    const run = smoothedRun(s, fs), view = stanceView(run);
     return { t0: run.t0, rate: run.rate, live: liveFrames(run, view, standingPelvisY(view.joints.map((j) => j.pelvis.y))) };
   });
   const live: LiveFrame[] = [];
@@ -114,10 +126,17 @@ function liveOverAll(segments: TimedFrame[][], scored: TimedFrame[], detail: Poo
  * The single scoring engine shared by upload and live modes. Pure: same samples in, same report out.
  * Pipeline: order/validate -> segment (visibility, gaps) -> adaptive smoothing -> retarget -> analyse -> score.
  */
-export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string } = {}): ScoreReport {
+/**
+ * `running` keeps faults from being shown and then taken back: the form is left out, since half a performance lines up with
+ * the wrong counts, and a movement is faulted only once it is over.
+ */
+export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; /** The video is still being read: `samples` is only its beginning. */ running?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string } = {}): ScoreReport {
   const frames: TimedFrame[] = [];
   for (const s of samples) {
-    if (s.world.length === NUM_LANDMARKS * STRIDE) frames.push({ t: s.t, p: s.world });
+    if (s.world.length !== NUM_LANDMARKS * STRIDE) continue;
+    const a = s.aspect ?? 0;
+    const q = s.image?.length === NUM_LANDMARKS * 3 && a > 0 ? s.image.map((v, i) => (i % 3 === 0 ? v * a : v)) : undefined;
+    frames.push({ t: s.t, p: s.world, ...(q ? { q } : {}), ...(q && s.camera ? { c: [s.camera[0] * a, s.camera[1], s.camera[2]] } : {}) });
   }
   if (frames.length < 10) return emptyReport(samples.length, 'Chưa đủ dữ liệu khung xương để chấm điểm.');
 
@@ -127,11 +146,7 @@ export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: bool
   }
   const seg = segments.reduce((best, cur) => (cur.length > best.length ? cur : best));
   const fs = 1 / medianDt(seg.map((f) => f.t));
-  const smoothed = adaptiveSmooth(
-    seg.map((f) => f.p),
-    fs,
-  );
-  const detail = analyzeRun(retarget(smoothed, fs, seg[0].t), opts.live === true, findForm(opts.form), opts.rules);
+  const detail = analyzeRun(smoothedRun(seg, fs), opts.live === true, opts.running ? null : findForm(opts.form), opts.rules, opts.running);
   if (opts.ruleSet) detail.ruleSet = opts.ruleSet;
 
   if (opts.live === true && segments.length > 1) Object.assign(detail, liveOverAll(segments, seg, detail, fs));

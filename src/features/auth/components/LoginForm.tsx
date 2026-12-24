@@ -12,7 +12,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/Spinner';
 import { ROUTES } from '@/constants/route.constants';
@@ -326,6 +326,12 @@ export function LoginForm() {
               <UserRound size={20} color="var(--brand-primary)" />
               <span>Tiếp tục với tư cách khách</span>
             </button>
+
+            {__PRIVACY_VISIBLE__ ? (
+              <Link to={ROUTES.PRIVACY} className={styles.privacyLink}>
+                Chính sách quyền riêng tư
+              </Link>
+            ) : null}
 
             {import.meta.env.DEV ? (
               <div className={styles.demoLoginWrap}>

@@ -3,13 +3,17 @@
 // on the floor, which does not depend on the camera angle.
 import type { Vec3 } from './types';
 import { clamp01, jointAngle, median, sub, trunkLean } from './geometry';
-import { DEFAULT_RULES, activeParam } from './rules';
+import { DEFAULT_RULES, activeParam, noiseCm, noiseDeg } from './rules';
 import type { ScoringRules } from './rules';
 
 export interface PoseJoints { pelvis: Vec3; neck: Vec3; hipL: Vec3; hipR: Vec3; kneeL: Vec3; kneeR: Vec3; ankleL: Vec3; ankleR: Vec3 }
 export type StanceName = 'moa' | 'naranhi' | 'juchum' | 'beom' | 'dwitKubi' | 'apKubi' | 'apSeogi' | 'hakdari';
 export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm' }
 export interface StanceResult { name: StanceName; sure: boolean; length: number; width: number; frontKnee: number; backKnee: number; weight: number; drop: number; lean: number; lead: 'L' | 'R' | null; issues: StanceIssue[]; unseen: string[] }
+
+/** One knee over the settled part of a stance: how straight and how bent it got, and the angle to print. null = never seen. */
+export interface KneeRead { straight: number; bent: number; shown: number }
+export type KneeReads = Record<'L' | 'R', KneeRead | null>;
 
 export const FOOT = 0.25; // metres per "foot" unit
 const mean = (f: PoseJoints[], pick: (j: PoseJoints) => Vec3): Vec3 => {
@@ -28,13 +32,15 @@ function pickStance({ dist, along, across, wide, front, back, weight, depthOK, w
     const uneven = Math.abs(front - back) >= 25;
     // horse stance: sideways, both knees bent about equally, hips in the middle
     const horse = wide && !uneven && Math.min(front, back) < 155 && Math.max(front, back) < 165 && weight >= 0.3 && weight <= 0.7;
+    // feet side by side, wider apart than a walking stance is long, are a horse stance even with straight legs: that is its fault
+    if (wide && widthOK && !uneven && across >= 0.7 && weight >= 0.3 && weight <= 0.7) return { name: 'juchum', sure: true };
     if (horse && (widthOK || !rearSitting)) return { name: 'juchum', sure: widthOK };
     if (rearSitting) return { name: 'dwitKubi', sure: depthOK };
     if (dist >= 0.75 || (dist >= 0.65 && front < 150)) return { name: 'apKubi', sure: depthOK };
     return { name: 'apSeogi', sure: depthOK };
   }
-  if (front < 145 && back < 145 && weight < 0.35) return { name: 'beom', sure: depthOK };
-  if (dist >= 0.35 && back < 145 && weight < 0.42) return { name: 'dwitKubi', sure: depthOK && dist >= 0.45 };
+  if (front < 145 && back < 145 && weight < 0.35 && !(widthOK && across > along)) return { name: 'beom', sure: depthOK };
+  if (dist >= 0.35 && back < 145 && weight < 0.42 && !(widthOK && across > along)) return { name: 'dwitKubi', sure: depthOK && dist >= 0.45 };
   // feet one behind the other is a walking stance even when it is short; too short is reported as a fault, not renamed
   if (dist >= 0.2 && along >= across) return { name: 'apSeogi', sure: depthOK };
   return { name: 'naranhi', sure: widthOK && across >= along };
@@ -44,7 +50,7 @@ function pickStance({ dist, along, across, wide, front, back, weight, depthOK, w
  * Classify a stance hold. frames: joints (metres, y up, depth axis = z) for the hold; heading: trunk yaw (rad, median over hold);
  * standingPelvisY: standing pelvis height (e.g. 95th percentile over the clip); crane: explicit crane flag ('L'|'R') for hakdari.
  */
-export function classifyStance(frames: PoseJoints[], heading: number, standingPelvisY: number, crane?: 'L' | 'R', rules: ScoringRules = DEFAULT_RULES): StanceResult {
+export function classifyStance(frames: PoseJoints[], heading: number, standingPelvisY: number, crane?: 'L' | 'R', rules: ScoringRules = DEFAULT_RULES, knees?: KneeReads, depthSeen = true): StanceResult {
   const mid = frames.slice(Math.floor(frames.length / 4), Math.max(Math.floor(frames.length / 4) + 1, Math.ceil((frames.length * 3) / 4)));
   const p = { pelvis: mean(mid, (j) => j.pelvis), neck: mean(mid, (j) => j.neck), hipL: mean(mid, (j) => j.hipL), hipR: mean(mid, (j) => j.hipR),
     kneeL: mean(mid, (j) => j.kneeL), kneeR: mean(mid, (j) => j.kneeR), ankleL: mean(mid, (j) => j.ankleL), ankleR: mean(mid, (j) => j.ankleR) };
@@ -57,7 +63,7 @@ export function classifyStance(frames: PoseJoints[], heading: number, standingPe
   const weight = clamp01(((p.pelvis.x - ra.x) * (fa.x - ra.x) + (p.pelvis.z - ra.z) * (fa.z - ra.z)) / Math.max(0.0025, dist * dist));
   const drop = Math.max(0, (standingPelvisY - p.pelvis.y) * 100);
   const lean = trunkLean(p.neck, p.pelvis);
-  const depthOK = Math.abs(Math.sin(heading)) >= 0.75, widthOK = Math.abs(Math.cos(heading)) >= 0.75;
+  const depthOK = depthSeen && Math.abs(Math.sin(heading)) >= 0.75, widthOK = Math.abs(Math.cos(heading)) >= 0.75;
   const wide = across > along * 1.2;
   const { name, sure } = crane ? { name: 'hakdari' as const, sure: true } : pickStance({ dist, along, across, wide, front, back, weight, depthOK, widthOK });
 
@@ -68,59 +74,67 @@ export function classifyStance(frames: PoseJoints[], heading: number, standingPe
   const depth = (k: string) => { if (!depthOK) unseen.add(k); return depthOK; };
   const width = (k: string) => { if (!widthOK) unseen.add(k); return widthOK; };
   const rule = (param: string) => activeParam(rules, `${name}.${param}`);
+  // what the camera cannot tell from the limit itself is not a fault
+  const slackOf = (unit: StanceIssue['unit']) => (!knees ? 0 : unit === 'foot' ? noiseCm(rules) / (FOOT * 100) : unit === 'cm' ? noiseCm(rules) : unit === 'deg' ? noiseDeg(rules) : 0);
   /** Both ends of a range, each with its own fault. */
   const range = (param: string, value: number, unit: StanceIssue['unit'], below: string, above: string) => {
     const x = rule(param);
     if (!x) return;
-    add(below, value, [x.min, x.max], unit, value < x.min);
-    add(above, value, [x.min, x.max], unit, value > x.max);
+    add(below, value, [x.min, x.max], unit, value < x.min - slackOf(unit));
+    add(above, value, [x.min, x.max], unit, value > x.max + slackOf(unit));
   };
   const atMost = (param: string, key: string, value: number, unit: StanceIssue['unit']) => {
     const x = rule(param);
-    if (x) add(key, value, [Math.min(x.min, x.max), x.max], unit, value > x.max);
+    if (x) add(key, value, [Math.min(x.min, x.max), x.max], unit, value > x.max + slackOf(unit));
   };
+  // Without measured reads (live view, choreography) a knee is its 3D angle. With them it is judged by its best frame.
+  const read = (side: 'L' | 'R', angle: number): KneeRead | null => (knees ? knees[side] : { straight: angle, bent: angle, shown: angle });
+  const frontRead = read(lead, front), backRead = read(rear, back);
   // `seen`: whether the camera shows this knee well enough for the exact limit; a clearly wrong knee counts anyway
-  const knee = (param: string, value: number, below: string, above: string, seen = depthOK) => {
+  const knee = (param: string, k: KneeRead | null, below: string, above: string, seen = depthOK) => {
     const x = rule(param);
-    if (!x) return;
+    if (!x || !k) return;
     const margin = seen ? 0 : (activeParam(rules, 'camera.clearDeg')?.max ?? 0);
     if (!seen) unseen.add('knees');
-    add(below, value, [x.min, x.max], 'deg', value < x.min - margin);
-    add(above, value, [x.min, x.max], 'deg', value > x.max + margin);
+    const slack = margin + (knees ? noiseDeg(rules) : 0);
+    add(below, k.straight, [x.min, x.max], 'deg', k.straight < x.min - slack);
+    add(above, k.bent, [x.min, x.max], 'deg', k.bent > x.max + slack);
   };
-  const bentMost = Math.min(front, back), share = weight * 100;
+  /** Both knees must be straight: report the one that stayed most bent. */
+  const bothKnees = () => knee('knee', [frontRead, backRead].filter((k) => k !== null).sort((a, b) => a.straight - b.straight)[0] ?? null, 'kneesBent', 'kneesStraight');
+  const share = weight * 100;
   if (name === 'moa') {
     if (width('width')) atMost('width', 'apart', T, 'foot');
-    knee('knee', bentMost, 'kneesBent', 'kneesStraight');
+    bothKnees();
   } else if (name === 'naranhi') {
     if (width('width')) range('width', T, 'foot', 'narrow', 'wide');
-    knee('knee', bentMost, 'kneesBent', 'kneesStraight');
+    bothKnees();
   } else if (name === 'apSeogi') {
     if (depth('length')) range('length', S, 'foot', 'short', 'long');
-    knee('knee', bentMost, 'kneesBent', 'kneesStraight');
+    bothKnees();
   } else if (name === 'apKubi') {
     if (depth('length')) range('length', S, 'foot', 'short', 'long');
-    knee('frontKnee', front, 'frontKneeDeep', 'frontKneeStraight');
-    knee('backKnee', back, 'backKneeBent', 'backKneeStraight');
+    knee('frontKnee', frontRead, 'frontKneeDeep', 'frontKneeStraight');
+    knee('backKnee', backRead, 'backKneeBent', 'backKneeStraight');
     if (depth('weight')) range('weight', share, 'pct', 'weightBack', 'weightForward');
   } else if (name === 'dwitKubi') {
     if (depth('length')) range('length', S, 'foot', 'short', 'long');
-    knee('frontKnee', front, 'frontKneeDeep', 'frontKneeStraight');
-    knee('backKnee', back, 'backKneeDeep', 'backKneeStraight');
+    knee('frontKnee', frontRead, 'frontKneeDeep', 'frontKneeStraight');
+    knee('backKnee', backRead, 'backKneeDeep', 'backKneeStraight');
     if (depth('weight')) atMost('weight', 'weightForward', share, 'pct');
   } else if (name === 'juchum') {
     if (width('width')) range('width', T, 'foot', 'narrow', 'wide');
     // the horse stance is judged from the front, where its outward knee bend is visible
-    knee('knee', front, 'kneesDeep', 'kneesStraight', widthOK);
-    if (!issues.some((i) => i.key === 'kneesStraight' || i.key === 'kneesDeep')) knee('knee', back, 'kneesDeep', 'kneesStraight', widthOK);
+    knee('knee', frontRead, 'kneesDeep', 'kneesStraight', widthOK);
+    if (!issues.some((i) => i.key === 'kneesStraight' || i.key === 'kneesDeep')) knee('knee', backRead, 'kneesDeep', 'kneesStraight', widthOK);
     const low = rule('drop');
-    if (low) add('high', drop, [low.min, Math.max(low.min, low.max)], 'cm', drop < low.min);
+    if (low) add('high', drop, [low.min, Math.max(low.min, low.max)], 'cm', drop < low.min - slackOf('cm'));
     const w = rule('weight');
     if (width('weight') && w && (share < w.min || share > w.max)) add('weightUneven', share, [w.min, w.max], 'pct', true);
   } else if (name === 'beom') {
     if (depth('length')) range('length', S, 'foot', 'short', 'long');
-    knee('frontKnee', front, 'frontKneeDeep', 'frontKneeStraight');
-    knee('backKnee', back, 'backKneeDeep', 'backKneeStraight');
+    knee('frontKnee', frontRead, 'frontKneeDeep', 'frontKneeStraight');
+    knee('backKnee', backRead, 'backKneeDeep', 'backKneeStraight');
     if (depth('weight')) atMost('weight', 'weightForward', share, 'pct');
   }
   if (name !== 'hakdari') {
@@ -129,7 +143,7 @@ export function classifyStance(frames: PoseJoints[], heading: number, standingPe
     atMost('lean', 'lean', Math.max(depthOK ? lf : 0, widthOK ? ls : 0), 'deg');
   }
   const isLong = name === 'apSeogi' || name === 'apKubi' || name === 'dwitKubi' || name === 'beom';
-  return { name, sure, length: S, width: T, frontKnee: front, backKnee: back, weight, drop, lean, lead: isLong && Math.abs(Math.sin(heading)) >= 0.5 ? lead : crane ?? null, issues, unseen: [...unseen] };
+  return { name, sure, length: S, width: T, frontKnee: frontRead?.shown ?? front, backKnee: backRead?.shown ?? back, weight, drop, lean, lead: isLong && Math.abs(Math.sin(heading)) >= 0.5 ? lead : crane ?? null, issues, unseen: [...unseen] };
 }
 
 /** Standing pelvis height = 95th percentile of pelvis y over the clip (fallback 0.98 m). */

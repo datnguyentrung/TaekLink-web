@@ -941,3 +941,15 @@
   color: var(--text-secondary);
   margin-top: 2px;
 }
+
+.privacyLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  text-decoration: underline;
+}

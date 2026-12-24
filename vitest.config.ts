@@ -9,7 +9,14 @@ export default defineConfig({
   },
   test: {
     globals: true,
-    include: ['src/features/motion-core/**/*.test.ts', 'src/features/motion-assessment/**/*.test.ts', 'src/features/support/**/*.test.ts', 'src/features/game/**/*.test.ts'],
+    include: [
+      'src/features/motion-core/**/*.test.ts',
+      'src/features/motion-assessment/**/*.test.ts',
+      'src/features/support/**/*.test.ts',
+      'src/features/legal/**/*.test.ts',
+      'src/features/game/**/*.test.ts',
+      'src/features/users/**/*.test.ts',
+    ],
     environment: 'node',
   },
 });

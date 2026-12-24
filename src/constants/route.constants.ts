@@ -9,6 +9,8 @@ export const ROUTES = {
   TENANT_KNOWLEDGE_CATALOG: '/:tenantPath/knowledge',
   TENANT_KNOWLEDGE_FORM: '/:tenantPath/knowledge/forms/:formType',
   TENANT_KNOWLEDGE_WORKBENCH: '/:tenantPath/knowledge/workbench',
+  TENANT_USERS: '/:tenantPath/users',
+  TENANT_USER_DELETION_REQUESTS: '/:tenantPath/users/deletion-requests',
   TENANT_SETTINGS: '/:tenantPath/settings',
   TKD: '/tkd',
   TKD_ROOM: (roomCode: string) => `/tkd/${roomCode}`,
@@ -16,6 +18,7 @@ export const ROUTES = {
   TKD_PRACTICE_ROOM: (roomCode: string) => `/tkd/practice/${roomCode}`,
   PRACTICE: '/practice',
   PRACTICE_ROOM: (roomCode: string) => `/practice/${roomCode}`,
+  PRIVACY: '/privacy',
   SUPPORT: '/support',
   SUPPORT_SPRITE_SHEET_STUDIO: '/support/sprite-sheet-studio',
   SUPPORT_MOTION_LAB: '/support/motion-lab',
@@ -32,5 +35,7 @@ export const tenantRoutes = {
   knowledgeForm: (tenantPath: string, formType: string) =>
     `/${tenantPath}/knowledge/forms/${formType}`,
   knowledgeWorkbench: (tenantPath: string) => `/${tenantPath}/knowledge/workbench`,
+  users: (tenantPath: string) => `/${tenantPath}/users`,
+  userDeletionRequests: (tenantPath: string) => `/${tenantPath}/users/deletion-requests`,
   settings: (tenantPath: string) => `/${tenantPath}/settings`,
 } as const;

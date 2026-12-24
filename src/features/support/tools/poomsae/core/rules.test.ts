@@ -24,10 +24,10 @@ function walking(knee: number): PoseJoints {
 const keys = (rules: ScoringRules) => classifyStance([walking(150)], Math.PI / 2, 0.9, undefined, rules).issues.map((i) => i.key);
 
 describe('scoring rules', () => {
-  it('prices every fault of a deduction and adds them up', () => {
-    const [d] = applyLevels(one('kneesBent', 'lean', 'balance'), DEFAULT_RULES);
-    expect(d.points).toBe(0.5);
-    expect(d.issues.map((i) => i.points)).toEqual([0.1, 0.1, 0.3]);
+  it('prices every fault as a deduction of its own, never a sum', () => {
+    const d = applyLevels(one('kneesBent', 'lean', 'balance'), DEFAULT_RULES);
+    expect(d.map((x) => x.points)).toEqual([0.1, 0.1, 0.3]);
+    expect(d.map((x) => x.issues.map((i) => i.key))).toEqual([['kneesBent'], ['lean'], ['balance']]);
   });
 
   it('drops a fault priced 0, and the deduction with no fault left', () => {

@@ -9,6 +9,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useOutletContext, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -31,6 +32,7 @@ import {
   type ChatThread,
 } from '@/features/chat';
 import { GlobalSettingsAndProfileModals } from '@/features/settings';
+import { canViewDeletionRequests } from '@/features/users';
 import { useAppStore } from '@/stores/app.store';
 import { getHistoryGroupLabel } from '@/utils/date.utils';
 import styles from './MainLayout.module.scss';
@@ -86,6 +88,11 @@ export function MainLayout() {
   const knowledgeCatalogPath = tenantPath
     ? tenantRoutes.knowledgeCatalog(tenantPath)
     : ROUTES.LOGIN;
+  const userManagementPath = tenantPath
+    ? tenantRoutes.userDeletionRequests(tenantPath)
+    : ROUTES.LOGIN;
+  const authUser = useAuthStore((state) => state.user);
+  const canViewUsers = canViewDeletionRequests(authUser?.permissions);
 
   // Sync conversation history from backend only when authenticated
   useEffect(() => {
@@ -245,6 +252,9 @@ export function MainLayout() {
   const isKnowledgeRoute = tenantPath
     ? location.pathname.startsWith(knowledgeCatalogPath)
     : false;
+  const isUsersRoute = tenantPath
+    ? location.pathname.startsWith(tenantRoutes.users(tenantPath))
+    : false;
   const isChatRoute = tenantPath
     ? location.pathname === chatPath || location.pathname.startsWith(`${chatPath}/c/`)
     : false;
@@ -317,6 +327,22 @@ export function MainLayout() {
             >
               <Sparkles size={17} color="var(--brand-primary)" />
               {isSidebarOpen ? <span>Bộ sưu tập biểu mẫu (9)</span> : null}
+            </button>
+          ) : null}
+
+          {provider !== 'supabase' && canViewUsers ? (
+            <button
+              type="button"
+              onClick={() => navigate(userManagementPath)}
+              className={clsx(
+                styles.navShortcutBtn,
+                !isSidebarOpen && styles.newChatBtnCollapsed,
+                isUsersRoute && styles.navShortcutActive,
+              )}
+              title="Quản lý người dùng · Yêu cầu xoá tài khoản"
+            >
+              <Users size={17} color="var(--brand-primary)" />
+              {isSidebarOpen ? <span>Quản lý người dùng</span> : null}
             </button>
           ) : null}
         </div>

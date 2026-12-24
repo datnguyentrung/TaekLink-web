@@ -2,7 +2,8 @@ import type { Run, Joints } from './skeleton';
 import { classifyStance } from './stance';
 import type { StanceName } from './stance';
 import type { StanceView } from './stance-view';
-import { jointAngle, median, tipSpeedRelPelvis } from './geometry';
+import { median, tipSpeedRelPelvis } from './geometry';
+import { shownAngle } from './limbs';
 
 /** Per-frame measurements and the current stance (own addition: the reference only labels stances at holds). */
 export interface LiveFrame {
@@ -58,11 +59,11 @@ export function liveFrames(r: Run, view: StanceView, standing: number, holds: re
   for (const h of holds) if (h.stance === 'hakdari') lifted.fill(false, Math.max(0, h.k0), Math.min(S, h.k1 + 1));
   return r.joints.map((j, i) => {
     const floor = Math.min(j.ankleL.y, j.ankleR.y), st = read[i];
+    const kneeL = shownAngle(r, i, 'kneeL'), kneeR = shownAngle(r, i, 'kneeR');
     return {
       stance: names[i], kicking: lifted[i], moving: !planted[i], sure: planted[i] && st.sure && st.name === names[i], lead: st.lead,
-      length: r1(st.length), width: r1(st.width), frontKnee: Math.round(st.frontKnee), backKnee: Math.round(st.backKnee), weight: Math.round(st.weight * 100), drop: Math.round(st.drop), lean: Math.round(st.lean),
-      kneeL: Math.round(jointAngle(j.hipL, j.kneeL, j.ankleL)), kneeR: Math.round(jointAngle(j.hipR, j.kneeR, j.ankleR)),
-      elbowL: Math.round(jointAngle(j.shoulderL, j.elbowL, j.wristL)), elbowR: Math.round(jointAngle(j.shoulderR, j.elbowR, j.wristR)),
+      length: r1(st.length), width: r1(st.width), frontKnee: st.lead === 'R' ? kneeR : st.lead === 'L' ? kneeL : Math.round(st.frontKnee), backKnee: st.lead === 'R' ? kneeL : st.lead === 'L' ? kneeR : Math.round(st.backKnee), weight: Math.round(st.weight * 100), drop: Math.round(st.drop), lean: Math.round(st.lean),
+      kneeL, kneeR, elbowL: shownAngle(r, i, 'elbowL'), elbowR: shownAngle(r, i, 'elbowR'),
       wristL: r1((j.wristL.y - j.shoulderL.y) * 100), wristR: r1((j.wristR.y - j.shoulderR.y) * 100), ankleL: r1((j.ankleL.y - floor) * 100), ankleR: r1((j.ankleR.y - floor) * 100),
     };
   });

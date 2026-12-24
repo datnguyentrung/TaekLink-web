@@ -17,16 +17,20 @@ export interface StanceView {
 
 const IDX = { shL: 11, shR: 12, hipL: 23, hipR: 24, kneeL: 25, kneeR: 26, ankleL: 27, ankleR: 28, heelL: 29, heelR: 30, toeL: 31, toeR: 32 } as const;
 
+const P = (f: number[], i: number): Vec3 => ({ x: f[i * STRIDE], y: -f[i * STRIDE + 1], z: -f[i * STRIDE + 2] });
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/** Factor from the athlete's metres to the avatar's, by leg length: one per athlete, so measures do not depend on body size. */
+export function legScale(world: number[][]): number {
+  const leg = median(world.map((f) =>
+    (dist(P(f, IDX.hipL), P(f, IDX.kneeL)) + dist(P(f, IDX.kneeL), P(f, IDX.ankleL)) + dist(P(f, IDX.hipR), P(f, IDX.kneeR)) + dist(P(f, IDX.kneeR), P(f, IDX.ankleR))) / 2));
+  return leg > 0.3 ? (AVATAR.thigh + AVATAR.shin) / leg : 1;
+}
+
 export function stanceView(r: Run): StanceView {
   if (!r.world) return { joints: r.joints, heading: r.heading };
-  const P = (f: number[], i: number): Vec3 => ({ x: f[i * STRIDE], y: -f[i * STRIDE + 1], z: -f[i * STRIDE + 2] });
-  const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const unit2 = (x: number, z: number): [number, number] => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
-
-  // one scale per athlete, so that stance lengths do not depend on body size
-  const legLength = median(r.world.map((f) =>
-    (dist(P(f, IDX.hipL), P(f, IDX.kneeL)) + dist(P(f, IDX.kneeL), P(f, IDX.ankleL)) + dist(P(f, IDX.hipR), P(f, IDX.kneeR)) + dist(P(f, IDX.kneeR), P(f, IDX.ankleR))) / 2));
-  const scale = legLength > 0.3 ? (AVATAR.thigh + AVATAR.shin) / legLength : 1;
+  const scale = legScale(r.world);
 
   const raw: number[] = [];
   for (const f of r.world) {

@@ -56,7 +56,7 @@ function Rows({ rows, seek, empty }: { rows: Row[]; seek?: (t: number) => void; 
         return (
           <li key={r.key} data-active={r.active || undefined}>
             {seek ? (
-              <button type="button" onClick={() => seek(r.t - 0.4)}>
+              <button type="button" onClick={() => seek(r.t)}>
                 {body}
               </button>
             ) : (
@@ -140,7 +140,7 @@ export function Inspector({ report, summary, tab, onTabChange, replay, footer }:
             empty="Không nhận diện được thế tấn nào."
             rows={d.holds.map((h, i) => ({
               key: `${h.t0}-${i}`,
-              t: h.t0,
+              t: h.tJudge ?? h.t0,
               active: time >= h.t0 && time <= h.t1,
               title: `${stanceName(h.stance)}${h.stance.sure ? '' : ' (ước lượng)'}`,
               lines: [

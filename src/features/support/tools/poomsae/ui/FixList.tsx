@@ -42,7 +42,7 @@ export function FixList({ report, track, onSeek }: { report: ScoreReport; track:
       <ul>
         {top.map((x, i) => (
           <li key={`${x.t}-${i}`}>
-            <button type="button" className={styles.fixItem} onClick={() => onSeek(x.t - 0.5)}>
+            <button type="button" className={styles.fixItem} onClick={() => onSeek(x.t)}>
               <Thumb track={track} t={x.t} />
               <span>
                 <strong>{subjectLabel(x) || KIND_LABEL[x.kind]}</strong>

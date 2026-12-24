@@ -5,12 +5,13 @@ import type { StanceView } from './stance-view';
 import type { Technique } from './techniques';
 import { classifyStance } from './stance';
 import { liftedMask } from './live';
+import { sideOn } from './limbs';
 import type { StanceName } from './stance';
 import { jointAngle as angle, median } from './geometry';
 import { isKick } from './forms';
 import type { Count, ExpectedMove, Family, PoomsaeForm } from './forms';
 
-export interface CountResult { c: number; t0: number; t1: number; status: 'match' | 'close' | 'differs' | 'unseen' | 'swapped'; expected: StanceName | null; found: StanceName; sure: boolean; wrongMove: boolean; swappedWith?: number }
+export interface CountResult { c: number; t0: number; t1: number; status: 'match' | 'close' | 'differs' | 'unseen' | 'swapped'; expected: StanceName | null; found: StanceName; sure: boolean; wrongMove: boolean; swappedWith?: number; /** The camera can tell walking stances apart here (it sees depth), or the stance read is a certain horse stance. */ readable?: boolean; /** Which hand movements stood for the expected ones. */ picks?: { t: number; tip: string; fam: Family; /** Everything the count asks of the hands. */ among: Family[] }[] }
 export interface FormResult { id: string; name: string; counts: CountResult[]; skipped: number[]; total: number; /** share of seen counts that match or come close */ share: number }
 
 const TIPS = ['wristL', 'wristR', 'ankleL', 'ankleR'] as const;
@@ -177,11 +178,12 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
       while (hi < s.t.length - 1 && s.t[hi] - s.t[lo] < 0.25) hi++;
     }
     const frames = r.joints.slice(lo, hi + 1);
-    const stance = classifyStance(view.joints.slice(lo, hi + 1), median(view.heading.slice(lo, hi + 1)), viewStanding);
+    const depthSeen = sideOn(r, lo, hi), stance = classifyStance(view.joints.slice(lo, hi + 1), median(view.heading.slice(lo, hi + 1)), viewStanding, undefined, undefined, undefined, depthSeen);
     // a leg in the air cannot be read as a stance
     if (lifted.slice(lo, hi + 1).filter(Boolean).length > 0.3 * (hi - lo + 1)) stance.sure = false;
     const inside = techniques.filter((t) => !used.has(t) && t.t > s.t[a] - 0.05 && t.t <= s.t[b] + 0.25);
     let matched = 0, partly = 0, clash = false;
+    const picks: NonNullable<CountResult['picks']> = [];
     const expected: ExpectedMove[] = [...count.kicks, ...count.hands];
     for (const move of expected) {
       let pick: Technique | null = null, score = 0;
@@ -195,6 +197,8 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
       const seen = isKick(move.fam) ? 'unclear' : evidence(move.fam, frames);
       if (pick) {
         used.add(pick);
+        const hand = pick.tip.endsWith('L') ? 'L' : 'R';
+        if (pick.limb === 'arm' && (!move.side || move.side === hand)) picks.push({ t: pick.t, tip: pick.tip, fam: move.fam, among: count.hands.map((h) => h.fam) });
         const similar = similarity(move.fam, familyOf(pick));
         if (similar >= 0.5 || isKick(move.fam) || seen === 'shows') matched++;
         else {
@@ -216,7 +220,8 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
     const hand = count.hands[0]?.fam ?? null;
     return {
       from: a, to: b, frames, hand,
-      result: { c: count.c, t0: s.t[lo], t1: s.t[hi], status, expected: want, found: stance.name, sure: stance.sure, wrongMove: status !== 'unseen' && fits >= 0.9 && matched === 0 && clash },
+      result: { c: count.c, t0: s.t[lo], t1: s.t[hi], status, expected: want, found: stance.name, sure: stance.sure, wrongMove: status !== 'unseen' && fits >= 0.9 && matched === 0 && clash,
+        readable: (depthSeen && Math.abs(Math.sin(median(view.heading.slice(lo, hi + 1)))) >= 0.75) || (stance.name === 'juchum' && stance.sure && Math.min(stance.frontKnee, stance.backKnee) < 155), picks },
     };
   });
   markSwaps(pieces);

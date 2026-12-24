@@ -18,7 +18,7 @@ export function ScoreOverlay({ flashes, accuracy, caption = 'Kỹ thuật' }: Pr
     <div className={styles.scoreOverlay} aria-live="polite">
       <div className={styles.flashes}>
         {flashes.map((d) => (
-          <div key={`${d.kind}-${d.t}`} className={styles.flash} style={{ ['--tone' as string]: deductionColor(d.points) }}>
+          <div key={`${d.kind}-${d.t}-${d.issues[0].key}`} className={styles.flash} style={{ ['--tone' as string]: deductionColor(d.points) }}>
             <b>−{d.points.toFixed(1)}</b>
             <span>
               <strong>{label(d)}</strong>

@@ -1,12 +1,13 @@
 import { measureLatest } from '../core/live-now';
 import type { LiveFrame } from '../core/live';
 import { scorePoomsae } from '../core/scoring';
-import { DEFAULT_RULES } from '../core/rules';
+import { DEFAULT_RULES, levelOf } from '../core/rules';
 import type { ScoringRules } from '../core/rules';
 import type { PoseSample, ScoreReport } from '../core/scoring';
 import { FrameQueue } from './frame-queue';
 import type { QueueMetrics } from './frame-queue';
 import { OrderedProcessor } from './ordered-processor';
+import { CameraTracker, boxOf, createGreyReader } from './camera-motion';
 import { checkIntegrity } from './integrity';
 import type { IntegrityReport } from './integrity';
 import { createPoseEngine } from './pose-engine';
@@ -182,6 +183,8 @@ export class PoomsaeSession {
   private capture: CameraCapture | null = null;
   private video: PreparedVideo | null = null;
   private samples: PoseSample[] = [];
+  /** Follows the camera's own movement; only for the rule that needs it. */
+  private follow: { read: ReturnType<typeof createGreyReader>; tracker: CameraTracker } | null = null;
   private resultSeqs: number[] = [];
   private noPose = 0;
   private startModel: ModelVariant = 'full';
@@ -321,6 +324,15 @@ export class PoomsaeSession {
     });
   }
 
+  /** The model's reading of a frame, with the camera's movement when a rule needs it. */
+  private async observe(gen: number, payload: ImageBitmap, seq: number, tMs: number): Promise<PoseObservation> {
+    if (levelOf(this.scoring.rules ?? DEFAULT_RULES, 'heelTurn') === 0) return this.detect(gen, payload, seq, tMs);
+    this.follow ??= { read: createGreyReader(), tracker: new CameraTracker() };
+    const { read, tracker } = this.follow, grey = read(payload);
+    const seen = await this.detect(gen, payload, seq, tMs);
+    return grey ? { ...seen, camera: tracker.next(grey, boxOf(seen.image)) } : seen;
+  }
+
   /** One frame through the model. A GPU failure pauses the run (frames stay queued) until the user decides. */
   private async detect(gen: number, payload: ImageBitmap, seq: number, tMs: number): Promise<PoseObservation> {
     const engine = this.engine;
@@ -355,6 +367,7 @@ export class PoomsaeSession {
     this.teardown();
     this.generation += 1;
     this.abort = new AbortController();
+    this.follow = null;
     this.samples = [];
     this.resultSeqs = [];
     this.noPose = 0;
@@ -391,12 +404,14 @@ export class PoomsaeSession {
     });
     this.processor = new OrderedProcessor<ImageBitmap, PoseObservation>({
       queue: this.queue,
-      process: (item) => this.detect(gen, item.payload, item.seq, item.tMs),
+      process: (item) => this.observe(gen, item.payload, item.seq, item.tMs),
       onResult: (item, obs) => {
         if (!this.alive(gen)) return;
         this.resultSeqs.push(item.seq);
-        if (obs.world) this.samples.push({ seq: item.seq, t: item.tMs / 1000, world: obs.world });
-        else this.noPose += 1;
+        if (obs.world) {
+          const image = obs.image && obs.image.length >= 33 ? obs.image.slice(0, 33).flatMap((p) => [p.x, p.y, p.visibility ?? 1]) : undefined;
+          this.samples.push({ seq: item.seq, t: item.tMs / 1000, world: obs.world, ...(image ? { image, aspect: obs.aspect } : {}), ...(obs.camera ? { camera: [obs.camera.x, obs.camera.y, obs.camera.part] } : {}) });
+        } else this.noPose += 1;
         this.recordSkeleton(item.tMs / 1000, obs);
         const now = performance.now();
         if (this.previewListener && now - this.lastPreviewAt > 60) {
@@ -455,7 +470,7 @@ export class PoomsaeSession {
       try {
         if (this.isEstimating()) {
           const last = this.samples[this.samples.length - 1];
-          this.patch({ estimate: scorePoomsae(this.samples, { live: true, form: this.state.formId, ...this.scoring }), estimateAtSec: last ? last.t : 0 }, false);
+          this.patch({ estimate: scorePoomsae(this.samples, { live: true, running: true, ...this.scoring }), estimateAtSec: last ? last.t : 0 }, false);
         }
       } finally {
         this.lastEstimateCost = performance.now() - t0;

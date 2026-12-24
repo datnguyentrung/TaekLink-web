@@ -8,6 +8,7 @@ import NotFoundPage from '@/pages/errors/NotFoundPage';
 import KnowledgeCatalogPage from '@/pages/knowledge/KnowledgeCatalogPage';
 import KnowledgeFormPage from '@/pages/knowledge/KnowledgeFormPage';
 import KnowledgeWorkbenchPage from '@/pages/knowledge/KnowledgeWorkbenchPage';
+import UserManagementPage from '@/pages/users/UserManagementPage';
 import { SparringLobby } from '@/features/sparring/components/SparringLobby';
 import { SparringRoom } from '@/features/sparring/components/SparringRoom';
 import { PracticeLobby } from '@/features/sparring-practice/components/PracticeLobby';
@@ -116,6 +117,22 @@ export const privateRoutes: RouteObject[] = [
             element: (
               <AuthGuard requireAuth>
                 <KnowledgeWorkbenchPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'users',
+            element: (
+              <AuthGuard requireAuth>
+                <UserManagementPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'users/deletion-requests',
+            element: (
+              <AuthGuard requireAuth>
+                <UserManagementPage />
               </AuthGuard>
             ),
           },

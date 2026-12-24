@@ -1,10 +1,17 @@
 import { motionLab } from './motion.vite.ts'
+import { PRIVACY_POLICY_PUBLISHED } from './src/features/legal/privacy.config.ts'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { fileURLToPath, URL } from 'node:url'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  define: {
+    // Dev server and explicit preview builds (VITE_PRIVACY_PREVIEW=true) show the draft.
+    __PRIVACY_VISIBLE__: JSON.stringify(
+      PRIVACY_POLICY_PUBLISHED || command === 'serve' || process.env.VITE_PRIVACY_PREVIEW === 'true',
+    ),
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -20,4 +27,4 @@ export default defineConfig({
     },
   },
   plugins: [react(), motionLab()],
-})
+}))

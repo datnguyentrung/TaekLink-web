@@ -1,13 +1,14 @@
 import { stanceName } from '../core/names';
+import { NAME_LEAD_S } from '../core/deductions';
 /** Canvas overlay drawn over the review video (own implementation of the behaviour seen on the reference site). */
 import { transitionAt } from '../core/handflow';
 import type { Flow, PicFrame } from '../core/handflow';
 import type { LiveFrame } from '../core/live';
 
 export type Mode = 'off' | 'subtle' | 'detailed';
-export interface RTech { t0: number; t: number; t1?: number; tip: 'wristL' | 'wristR' | 'ankleL' | 'ankleR'; limb: 'arm' | 'leg'; power: number; speed: number; name: string; gloss: string }
+export interface RTech { t0: number; t: number; /** End of the settled pose; absent in older reports. */ tHold?: number; t1?: number; tip: 'wristL' | 'wristR' | 'ankleL' | 'ankleR'; limb: 'arm' | 'leg'; power: number; speed: number; name: string; gloss: string }
 export type StanceState = 'ok' | 'off' | 'shaky' | 'guess';
-export interface RStance { t0: number; t1: number; name: string; lead: 'L' | 'R' | null; key: string; length: number; width: number; frontKnee: number; backKnee: number; issueKeys: string[]; hidden: string[]; state: StanceState; label: string; faults: string[] }
+export interface RStance { t0: number; t1: number; name: string; lead: 'L' | 'R' | null; key: string; length: number; width: number; frontKnee: number; backKnee: number; issueKeys: string[]; hidden: string[]; state: StanceState; label: string; faults: string[]; /** When the faults may be shown: the judged frame. */ faultAt?: number }
 export type LiveView = LiveFrame & { label: string };
 export interface OverlayData { pic: PicFrame[]; techniques: RTech[]; stances: RStance[]; live?: { t0: number; rate: number; frames: LiveView[] }; flow: Flow | null; unit: string; text: { power: string; speed: string } }
 export interface Place { w: number; h: number; ox: number; oy: number }
@@ -160,7 +161,7 @@ export function createRenderer(d: OverlayData) {
     }
     c.restore();
     // skeleton
-    const glow = d.techniques.filter((tc) => t >= tc.t0 && t <= tc.t + 0.3).map((tc) => ({ tip: tc.tip, color: powerColor(tc.power), a: t <= tc.t ? 0.55 + (t - tc.t0) / Math.max(0.01, tc.t - tc.t0) * 0.45 : 1 - (t - tc.t) / 0.3 }));
+    const glow = d.techniques.filter((tc) => t >= tc.t - 0.02 && t < (tc.tHold ?? tc.t) + 0.3).map((tc) => ({ tip: tc.tip, color: powerColor(tc.power), a: Math.min(1, ((tc.tHold ?? tc.t) + 0.3 - t) / 0.3) }));
     drawSkeleton(c, p, P, lw, subtle, glow);
     // knee arcs + length label
     if (si >= 0 && fadeB > 0) {
@@ -182,16 +183,16 @@ export function createRenderer(d: OverlayData) {
     if (L) measures(c, p, P, t, d, L, { si, fadeB, subtle, lw, lw2, body, W, H, hx, hy });
     // impacts + cards
     const recent: number[] = [];
-    for (let i = d.techniques.length - 1; i >= 0 && recent.length < 3; i--) { const a = t - d.techniques[i].t; if (a >= 0 && a < 1.15) recent.push(i); }
+    for (let i = d.techniques.length - 1; i >= 0 && recent.length < 3; i--) { const a = t - d.techniques[i].t + NAME_LEAD_S; if (a >= 0 && a < 1.15) recent.push(i); }
     for (const i of [...recent].reverse()) {
-      const tc = d.techniques[i], a = t - tc.t, q = sample(d.pic, tc.t, bufD); if (!q) continue;
+      const tc = d.techniques[i], a = t - tc.t + NAME_LEAD_S, hit = t - tc.t, q = sample(d.pic, tc.t, bufD); if (!q) continue;
       const [zx, zy] = tipPos(q, tc.tip, P), K = (tc.limb === 'leg' ? 1.35 : 1) * (0.7 + tc.power / 100 * 0.5), col = powerColor(tc.power);
       c.save(); c.globalCompositeOperation = 'lighter';
-      const e = a / 0.28;
-      if (e < 1) { const r = K * body * (0.25 + ease(e) * 0.5) * 0.5, g = c.createRadialGradient(zx, zy, 0, zx, zy, Math.max(0.01, r)); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = 1 - e; c.fillStyle = g; c.beginPath(); c.arc(zx, zy, r, 0, Math.PI * 2); c.fill(); }
-      for (const k of [0, 1]) { const u = (a - k * 0.09) / 0.5; if (u < 0 || u >= 1 || (k === 1 && tc.power < 60)) continue; const r = K * body * (0.06 + ease(u) * 0.32); c.globalAlpha = (1 - u) * 0.75 * (1 - u); c.strokeStyle = col; c.lineWidth = Math.max(1.5, r * 0.2); c.beginPath(); c.arc(zx, zy, r * 0.9, 0, Math.PI * 2); c.stroke(); }
-      const e2 = a / 0.42;
-      if (e2 < 1) { c.globalAlpha = 1 - e2; c.strokeStyle = col; c.lineWidth = Math.max(1.5, lw * 0.55); c.lineCap = 'round'; c.beginPath(); for (const r of rnd[i] ?? []) { const k0 = K * body * (0.05 + ease(e2) * 0.5 * r.k), k1 = k0 + K * body * 0.16 * (1 - e2); c.moveTo(zx + Math.cos(r.a) * k0, zy + Math.sin(r.a) * k0); c.lineTo(zx + Math.cos(r.a) * k1, zy + Math.sin(r.a) * k1); } c.stroke(); }
+      const e = hit / 0.28;
+      if (e >= 0 && e < 1) { const r = K * body * (0.25 + ease(e) * 0.5) * 0.5, g = c.createRadialGradient(zx, zy, 0, zx, zy, Math.max(0.01, r)); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = 1 - e; c.fillStyle = g; c.beginPath(); c.arc(zx, zy, r, 0, Math.PI * 2); c.fill(); }
+      for (const k of [0, 1]) { const u = (hit - k * 0.09) / 0.5; if (u < 0 || u >= 1 || (k === 1 && tc.power < 60)) continue; const r = K * body * (0.06 + ease(u) * 0.32); c.globalAlpha = (1 - u) * 0.75 * (1 - u); c.strokeStyle = col; c.lineWidth = Math.max(1.5, r * 0.2); c.beginPath(); c.arc(zx, zy, r * 0.9, 0, Math.PI * 2); c.stroke(); }
+      const e2 = hit / 0.42;
+      if (e2 >= 0 && e2 < 1) { c.globalAlpha = 1 - e2; c.strokeStyle = col; c.lineWidth = Math.max(1.5, lw * 0.55); c.lineCap = 'round'; c.beginPath(); for (const r of rnd[i] ?? []) { const k0 = K * body * (0.05 + ease(e2) * 0.5 * r.k), k1 = k0 + K * body * 0.16 * (1 - e2); c.moveTo(zx + Math.cos(r.a) * k0, zy + Math.sin(r.a) * k0); c.lineTo(zx + Math.cos(r.a) * k1, zy + Math.sin(r.a) * k1); } c.stroke(); }
       c.restore();
       let card = cards.get(i); if (!card) { card = techCard(d, tc); cards.set(i, card); }
       const sc = a < 0.12 ? 0.6 + a / 0.12 * 0.5 : a < 0.22 ? 1.1 - (a - 0.12) / 0.1 * 0.1 : 1, wd = clamp(body * 0.95, 120, Math.min(300, W * 0.5)) * sc, ht = wd * 210 / 512, dir = zx >= hx ? 1 : -1;
@@ -201,7 +202,8 @@ export function createRenderer(d: OverlayData) {
       c.save(); c.globalAlpha = (a > 1.15 - 0.3 ? (1.15 - a) / 0.3 : 1) * (old ? 0.4 : 1); c.drawImage(card, cx, cy, wd, ht); c.restore();
     }
     if (si >= 0 && foot && fadeB > 0) {
-      let ch = chips.get(si); if (!ch) { ch = chip(d.stances[si]); chips.set(si, ch); }
+      const st = d.stances[si], early = st.faultAt !== undefined && t < st.faultAt - 0.02, key = si * 2 + (early ? 1 : 0);
+      let ch = chips.get(key); if (!ch) { ch = chip(early ? { ...st, faults: [], state: st.state === 'off' ? 'guess' : st.state, label: st.state === 'off' ? '' : st.label } : st); chips.set(key, ch); }
       const wd = clamp(body * 0.85, 110, Math.min(260, W * 0.45)), ht = wd * ch.height / 420, x = clamp(foot.cx - wd / 2, 4, W - wd - 4), y = clamp(foot.fy + foot.ry + lw * 3, 30, H - ht - 4);
       c.save(); c.globalAlpha = fadeB * 0.95; c.drawImage(ch, x, y, wd, ht); c.restore();
     }
@@ -253,7 +255,7 @@ function drawSkeleton(c: CanvasRenderingContext2D, p: Float32Array, P: Place, lw
 function measures(c: CanvasRenderingContext2D, p: Float32Array, P: Place, t: number, d: OverlayData, L: NonNullable<OverlayData['live']>['frames'][number], o: { si: number; fadeB: number; subtle: boolean; lw: number; lw2: number; body: number; W: number; H: number; hx: number; hy: number }) {
   const X = (i: number) => P.ox + p[i * 3] * P.w, Y = (i: number) => P.oy + p[i * 3 + 1] * P.h, ok = (...ids: number[]) => ids.every((i) => vis(p, i) > 0.25);
   const { subtle, lw, lw2, body } = o, sz = Math.max(11, lw2 * 3.2), NEUTRAL = '#d6e6ff';
-  const act = d.techniques.filter((tc) => t >= tc.t0 - 0.05 && t <= (tc.t1 ?? tc.t) + 0.35);
+  const act = d.techniques.filter((tc) => t >= tc.t - 0.02 && t <= (tc.t1 ?? tc.tHold ?? tc.t) + 0.35);
   const activeTip = (tip: string) => act.some((tc) => tc.tip === tip);
   c.save();
   // joint angles: all four in detailed mode; only the limbs of the current technique in subtle mode

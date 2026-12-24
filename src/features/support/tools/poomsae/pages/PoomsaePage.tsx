@@ -50,6 +50,7 @@ export function PoomsaePage() {
   const [replay, setReplay] = useState<Replay | null>(null);
   const replayUrl = useRef<string | null>(null);
   const labelRef = useRef('Video');
+  const uploadRef = useRef<File | null>(null);
   const savedFor = useRef<unknown>(null);
   const { phase, report, summary } = state;
   const busy = BUSY_PHASES.includes(phase);
@@ -68,7 +69,7 @@ export function PoomsaePage() {
     setReplay(null);
   }, []);
 
-  // A finished run: show the result once and keep a local record (never the video).
+  // A finished run: show the result once and keep it on this device, with its video so it can be replayed.
   useEffect(() => {
     if (phase !== 'done' || !report || savedFor.current === report) return;
     savedFor.current = report;
@@ -82,8 +83,9 @@ export function PoomsaePage() {
       .then(listHistory)
       .then(setHistory)
       .catch(() => undefined);
-    // A live performance is kept on this device (IndexedDB) so it can be replayed with its skeleton.
-    const rec = state.mode === 'live' ? session.getRecording() : null;
+    // The video stays in this browser (IndexedDB), only the newest few; it is never sent anywhere.
+    const file = uploadRef.current;
+    const rec = state.mode === 'live' ? session.getRecording() : file && { blob: file, mime: file.type };
     if (rec) {
       void saveRecording({ id: entry.id, mime: rec.mime, video: rec.blob, report, track: session.getSkeletonTrack() })
         .then(listRecordingIds)
@@ -114,12 +116,12 @@ export function PoomsaePage() {
           replayUrl.current = url;
           setModalOpen(false);
           setResultTab('overview');
-          setTab('live');
+          setTab(history.find((h) => h.id === id)?.mode ?? 'live');
           setReplay({ id, url, report: rec.report, track: rec.track });
         })
         .catch(() => undefined);
     },
-    [session, closeReplay],
+    [session, closeReplay, history],
   );
 
   const retry = useCallback(() => {
@@ -133,6 +135,7 @@ export function PoomsaePage() {
     (file: File) => {
       closeReplay();
       labelRef.current = file.name;
+      uploadRef.current = file;
       setResultTab('overview');
       void session.startUpload(file);
     },

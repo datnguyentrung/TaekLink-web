@@ -3,76 +3,246 @@ import type { Run, Joints } from './skeleton';
 import type { Vec3 } from './types';
 import { jointAngle, tipSpeedRelPelvis, len, sub, clamp01 } from './geometry';
 import { power, kickSnap } from './presentation';
-import { DEFAULT_RULES, activeParam } from './rules';
+import { DEFAULT_RULES, activeParam, noiseCm, noiseDeg } from './rules';
+import { limbAngles, seenAt, MIN_VIS } from './limbs';
+import type { LimbJoint } from './limbs';
+import { legScale } from './stance-view';
 import type { ScoringRules } from './rules';
 
 export interface Issue { key: string; value: number; ideal: [number, number]; unit: 'deg' | 'cm' }
-export interface Technique { name: string; limb: 'arm' | 'leg'; tip: string; t0: number; tPeak: number; t: number; speed: number; power: number; snap: number; extension: number; height: number; issues: Issue[]; dir?: 'an' | 'bakkat' }
-const MIN_ARM_PEAK = 2, MIN_KICK_PEAK = 3, REACH = 0.54, LOW_SHOULDER = 0.3;
+export interface Technique { name: string; limb: 'arm' | 'leg'; tip: string; t0: number; tPeak: number; /** The frame the limb stops in. */ t: number; /** Last frame of the settled window [t, tHold]: the only frames judged. */ tHold: number; /** The judged frame the faults refer to. */ tJudge: number; /** false: the name is a close call, so none of its own faults are taken. */ confident: boolean; speed: number; power: number; snap: number; extension: number; height: number; issues: Issue[]; dir?: 'an' | 'bakkat'; /** What the same movement is called with the elbow at another angle: a badly bent punch reads as a strike. */ elbowNames?: string[] }
+const KICK_UP = 0.25, MIN_ARM_PEAK = 2, MIN_KICK_PEAK = 3, REACH = 0.54, LOW_SHOULDER = 0.3;
 const iss = (key: string, value: number, ideal: [number, number], unit: 'deg' | 'cm'): Issue => ({ key, value: unit === 'deg' ? Math.round(value) : Math.round(value * 10) / 10, ideal, unit });
 const rel = (r: Run, k: number, n: keyof Joints): Vec3 => sub(r.joints[k][n], r.joints[k].pelvis);
 const time = (r: Run, k: number) => r.t0 + k / r.rate;
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const col = (r: Run, n: keyof Joints) => r.joints.map((j) => j[n]);
 
-/** Arm techniques (punch / block / strike) from wrist speed peaks relative to pelvis. */
+/** Speed peaks under this are jitter, not movements: they neither make nor separate strokes. */
+const PEAK_FLOOR = 0.8;
+/** Two peaks are separate strokes when the hand slows below this share of the smaller one in between. */
+const VALLEY = 0.6;
+/** Longest wait for the hand to move on once it has stopped. */
+const HOLD_S = 0.35;
+
+interface Stroke { m: number; p: number; g: number; end: number }
+
+/** One stroke per movement of the hand, cut at the speed valleys: start `m`, peak `p`, stop `g`, last settled frame `end`. */
+function armStrokes(c: number[], fs: number): Stroke[] {
+  const S = c.length, lowest = (a: number, b: number) => { let k = a; for (let i = a + 1; i <= b; i++) if (c[i] < c[k]) k = i; return k; };
+  const groups: { first: number; last: number; top: number }[] = [];
+  for (let q = 1; q < S - 1; q++) {
+    if (c[q] < PEAK_FLOOR || c[q] < c[q - 1] || c[q] <= c[q + 1]) continue;
+    const g = groups[groups.length - 1];
+    // against the top of the group, so that a chain of small wobbles cannot tie two real strokes together
+    if (g && c[lowest(g.top, q)] >= VALLEY * Math.min(c[g.top], c[q])) {
+      if (c[q] > c[g.top]) g.top = q;
+      // a wobble while the hand settles does not postpone the stop
+      if (c[q] >= Math.min(MIN_ARM_PEAK, 0.45 * c[g.top])) g.last = q;
+    }
+    else groups.push({ first: q, last: q, top: q });
+  }
+  const out: Stroke[] = [];
+  groups.forEach((group, i) => {
+    const h = c[group.top];
+    if (h < MIN_ARM_PEAK) return;
+    const from = Math.max(i ? lowest(groups[i - 1].last, group.first) : 0, group.first - Math.round(fs * 0.6));
+    // the latest frame that is as quiet as the valley: a long still phase belongs to the previous movement
+    const quiet = c[lowest(from, group.first)] + 0.15;
+    let m = group.first; while (m > from && c[m] > quiet) m--;
+    const next = i + 1 < groups.length ? lowest(group.last, groups[i + 1].first) : S - 1;
+    const lim = Math.max(group.last, Math.min(next, group.last + Math.round(fs), S - 1));
+    // the stop: still slowing down is not there yet, so walk on to the first minimum under 45 % of the peak
+    let g = -1;
+    for (let k = group.last + 1; k <= lim && g < 0; k++) if (c[k] < h * 0.45 && (c[k] <= Math.max(0.25, h * 0.1) || Math.min(...c.slice(k + 1, k + 4)) >= c[k])) g = k;
+    if (g < 0) g = lowest(Math.min(group.last + 1, S - 1), lim);
+    let end = g; while (end < S - 1 && end - g < Math.round(fs * HOLD_S) && c[end + 1] <= Math.max(c[g] + 0.5, 0.8)) end++;
+    out.push({ m, p: group.top, g, end: Math.max(end, Math.min(S - 1, g + 1)) });
+  });
+  return out;
+}
+
+/** What the name of a hand technique is read from. Heights in metres against the shoulder of that hand. */
+interface ArmShape {
+  /** wrist at the stop: above the shoulder, above the head, above the pelvis */ dy: number; headDy: number; pelvisDy: number;
+  /** rise since the start of the stroke */ rise: number; /** highest and lowest the wrist got on the way */ top: number; bottom: number;
+  /** wrist height where the arm was most folded (the launch), and how far across the midline it was then */ launch: number; across: number;
+  /** forward reach from the shoulder; travel from the launch, forward and sideways */ reach: number; fwd: number; side: number;
+  /** straightest elbow while settled */ ext: number; /** the forearm points at the opponent rather than up or across */ pointing: boolean;
+}
+
+/** Elbow below which an extended-arm attack is no longer a punch at all (a bent punch is still a punch, and a fault). */
+const PUNCH_MIN_EXT = 110;
+
+function armName(f: ArmShape): string {
+  if (f.headDy > -0.02 && f.dy > 0.2 && f.rise > 0.2) return 'eolgulMakki';
+  const low = f.pelvisDy < 0.05 || f.dy < -LOW_SHOULDER, sweep = f.dy - f.top;
+  // a shallow downward sweep (the pelvis drops with the lunge) still counts when the wrist ends ≥35 cm below the shoulder
+  if (low && (sweep < -0.2 || (sweep < -0.05 && f.dy < -0.35))) return 'araeMakki';
+  // a punch leaves from the hip on its own side and drives forward to shoulder height; from the ear or across the body it is not one
+  const fromHip = f.launch <= -0.2 && f.across < 0.08;
+  if (!low && fromHip && Math.abs(f.dy) <= 0.3 && ((f.reach > REACH * 0.6 && f.ext >= 140 && f.fwd > 0.15) || (f.reach > 0.25 && f.ext >= PUNCH_MIN_EXT && f.fwd > 0.22 && f.fwd > f.side * 1.2)))
+    return f.dy > 0.06 ? 'eolgulJireugi' : 'momtongJireugi';
+  if (f.ext < 135 && Math.abs(f.dy) < 0.25 && f.reach > 0.08) {
+    // a middle block brings the forearm in from above or across; a hand driven up from the hip, forearm forward, is a thrust
+    return f.pointing && f.bottom <= -0.2 && f.top <= f.dy + 0.06 ? 'chigi' : 'momtongMakki';
+  }
+  return 'chigi';
+}
+
+/** The name holds when the measures are moved by their reading error. */
+function armSure(f: ArmShape, name: string): boolean {
+  const nudge: Partial<ArmShape>[] = [];
+  for (const d of [-0.03, 0.03]) nudge.push({ launch: f.launch + d }, { dy: f.dy + d }, { across: f.across + d }, { reach: f.reach + d }, { top: f.top + d });
+  // the elbow decides between block and strike, never whether a punch is one: a bent punch must keep its name
+  if (!name.endsWith('Jireugi')) nudge.push({ ext: f.ext - 5 }, { ext: f.ext + 5 });
+  return nudge.every((n) => armName({ ...f, ...n }) === name);
+}
+
+const elbowOf = (tip: string): LimbJoint => (tip.endsWith('L') ? 'elbowL' : 'elbowR');
+const frameOf = (r: Run, t: number) => Math.max(0, Math.min(r.joints.length - 1, Math.round((t - r.t0) * r.rate)));
+const window_ = (r: Run, t: Pick<Technique, 't' | 'tHold'>) => { const a = frameOf(r, t.t), b = frameOf(r, t.tHold); return Array.from({ length: b - a + 1 }, (_, i) => a + i); };
+/** The frame of the window that comes closest to passing: the lowest `miss`. null when the joint was never seen. */
+function best(frames: number[], seen: (k: number) => boolean, miss: (k: number) => number): number | null {
+  let at: number | null = null;
+  for (const k of frames) if (seen(k) && (at === null || miss(k) < miss(at))) at = k;
+  return at;
+}
+/** Collects the faults of one technique: a fault exists only when even the best settled frame does not pass. */
+function faults(r: Run, t: Technique) {
+  const issues: Issue[] = [];
+  let judged: number | null = null;
+  return {
+    add(k: number, issue: Issue) { issues.push(issue); judged ??= k; },
+    done() { t.issues = issues; t.tJudge = judged === null ? t.t : time(r, judged); },
+  };
+}
+
+/** Straightest the limb got in the window: the angle and the frame. */
+function straightest(r: Run, frames: number[], joint: LimbJoint): { at: number; deg: number } | null {
+  const at = best(frames, (k) => limbAngles(r, k, joint).vis >= MIN_VIS, (k) => -limbAngles(r, k, joint).straight);
+  return at === null ? null : { at, deg: limbAngles(r, at, joint).straight };
+}
+
+/** The other hand just hangs when its elbow is this straight and it is lower than this above the hip joint (cm). */
+const HANGING_ELBOW = 150, HANGING_BELOW = 10;
+const ARM_LANDMARKS = { L: { wrist: 15, hip: 23 }, R: { wrist: 16, hip: 24 } } as const;
+/** Pulling hand against the hip of its side, from the world landmarks (the avatar's short trunk drags wrists down). cm. */
+function pullingHand(r: Run, k: number, side: 'L' | 'R', scale: number) {
+  const ch = Math.abs(Math.cos(r.heading[k])), w = r.world?.[k], id = ARM_LANDMARKS[side];
+  let x: number, y: number, z: number;
+  if (w) {
+    const dx = (w[id.wrist * 4] - w[id.hip * 4]) * scale, dz = -(w[id.wrist * 4 + 2] - w[id.hip * 4 + 2]) * scale, c = Math.cos(-r.heading[k]), s = Math.sin(-r.heading[k]);
+    x = dx * c + dz * s; z = dz * c - dx * s; y = -(w[id.wrist * 4 + 1] - w[id.hip * 4 + 1]) * scale;
+  } else {
+    const d = sub(r.joints[k][('wrist' + side) as keyof Joints], r.joints[k][('hip' + side) as keyof Joints]);
+    x = d.x; y = d.y; z = d.z;
+  }
+  return { reach: Math.hypot(x * (ch >= 0.75 ? 1 : 0.3), z) * 100, high: y * 100 };
+}
+
+/**
+ * Both hands brought together while settled: a two-handed movement, none of the one-hand techniques the limits are about.
+ * Within 25 cm in space, or all but touching on the picture (depth between overlapping hands is guesswork).
+ */
+function handsTogether(r: Run, k: number, scale: number): boolean {
+  const w = r.world?.[k], p = r.image?.[k];
+  if (!w || seenAt(r, k, 15) < MIN_VIS || seenAt(r, k, 16) < MIN_VIS) return false;
+  if (Math.hypot(w[60] - w[64], w[61] - w[65], w[62] - w[66]) * scale < 0.25) return true;
+  return !!p?.length && Math.hypot(p[45] - p[48], p[46] - p[49]) < 0.1 * Math.hypot(p[33] + p[36] - p[69] - p[72], p[34] + p[37] - p[70] - p[73]);
+}
+
+/** The faults of a hand technique under its current name, judged over its settled window. */
+export function judgeArm(r: Run, t: Technique, rules: ScoringRules = DEFAULT_RULES, scale = r.world ? legScale(r.world) : 1): void {
+  const side = t.tip.endsWith('L') ? 'L' : 'R', other = side === 'L' ? 'R' : 'L', frames = window_(r, t), f = faults(r, t);
+  const rule = (param: string) => activeParam(rules, `${t.name}.${param}`);
+  const joint = (k: number, n: string) => r.joints[k][(n + side) as keyof Joints];
+  const tipSeen = (k: number) => seenAt(r, k, ARM_LANDMARKS[side].wrist) >= MIN_VIS;
+  if (!t.confident) return f.done();
+  // a punch into the open palm or a guarded block still needs the right elbow; the rest is about hands working apart
+  const together = frames.some((k) => handsTogether(r, k, scale));
+  if (together && !t.name.startsWith('momtong')) return f.done();
+  const slack = noiseCm(rules), elbow = rule('elbow'), ext = elbow && straightest(r, frames, elbowOf(t.tip));
+  if (elbow && ext && ext.deg < elbow.min - noiseDeg(rules)) f.add(ext.at, iss(t.name.endsWith('Makki') ? 'armBent' : 'punchBent', ext.deg, [elbow.min, elbow.max], 'deg'));
+  if (elbow && t.name === 'momtongMakki') {
+    const seen = (k: number) => limbAngles(r, k, elbowOf(t.tip)).vis >= MIN_VIS, bent = (k: number) => limbAngles(r, k, elbowOf(t.tip)).bent, at = best(frames, seen, bent);
+    if (at !== null && bent(at) > elbow.max + noiseDeg(rules)) f.add(at, iss('armStraight', bent(at), [elbow.min, elbow.max], 'deg'));
+  }
+  if (together) return f.done();
+  /** One limit, on the value of the best settled frame. */
+  const atMost = (param: string, key: string, value: (k: number) => number, when = tipSeen) => {
+    const x = rule(param), at = x ? best(frames, when, value) : null;
+    if (x && at !== null && value(at) > x.max + slack) f.add(at, iss(key, value(at), [0, x.max], 'cm'));
+  };
+  atMost('low', t.name.endsWith('Jireugi') ? 'punchLow' : 'handLow', (k) => (joint(k, 'shoulder').y - joint(k, 'wrist').y) * 100);
+  atMost('centre', 'offCentre', (k) => Math.abs(joint(k, 'wrist').x - r.joints[k].chest.x) * 100, (k) => tipSeen(k) && Math.abs(Math.cos(r.heading[k])) >= 0.75);
+  atMost('height', 'blockLow', (k) => (r.joints[k].head.y + 0.12 - joint(k, 'wrist').y) * 100);
+  // the pulling hand: first how far from the hip, then how high it sits
+  const far = rule('hikite'), level = rule('hikiteHeight'), pullSeen = (k: number) => seenAt(r, k, ARM_LANDMARKS[other].wrist) >= MIN_VIS;
+  // blocks and strikes come with the other hand at the hip or guarding the chest: only a hand that is at neither is a fault
+  const guard = rule('guard');
+  if (guard) {
+    const loose = (k: number) => { const h = pullingHand(r, k, other, scale); return Math.max(h.reach - guard.max, limbAngles(r, k, elbowOf(other)).a3 >= HANGING_ELBOW ? HANGING_BELOW - h.high : -Infinity); };
+    const at = best(frames, pullSeen, loose);
+    if (at !== null && loose(at) > slack) f.add(at, iss('handLoose', pullingHand(r, at, other, scale).reach, [0, guard.max], 'cm'));
+  }
+  const near = far ? best(frames, pullSeen, (k) => pullingHand(r, k, other, scale).reach) : null;
+  if (far && near !== null && pullingHand(r, near, other, scale).reach >= far.max + slack) return f.add(near, iss('noHikite', pullingHand(r, near, other, scale).reach, [0, far.max], 'cm')), f.done();
+  if (level) {
+    const off = (k: number) => { const h = pullingHand(r, k, other, scale).high; return Math.max(level.min - h, h - level.max); };
+    const at = best(frames, pullSeen, off);
+    if (at !== null && off(at) >= slack) f.add(at, iss('hikiteHeight', pullingHand(r, at, other, scale).high, [level.min, level.max], 'cm'));
+  }
+  f.done();
+}
+
+/** Arm techniques (punch / block / strike) from wrist movements relative to the pelvis. */
 export function detectArmTechniques(r: Run, rules: ScoringRules = DEFAULT_RULES): Technique[] {
-  const out: Technique[] = [], fs = r.rate, S = r.joints.length;
-  const after = Math.round(fs * 0.6), decay = Math.round(fs * 0.45);
+  const out: Technique[] = [], fs = r.rate, S = r.joints.length, scale = r.world ? legScale(r.world) : 1;
   for (const tip of ['wristL', 'wristR'] as const) {
-    const side = tip.endsWith('L') ? 'L' : 'R';
+    const side = tip.endsWith('L') ? 'L' : 'R', sg = side === 'L' ? 1 : -1;
     const c = tipSpeedRelPelvis(col(r, tip), col(r, 'pelvis'), fs);
-    let lastEnd = -1, lastEnd2 = -1;
-    for (let p = 1; p < S - 1; p++) {
-      if (p <= lastEnd || c[p] < MIN_ARM_PEAK || c[p] < c[p - 1] || c[p] <= c[p + 1]) continue;
-      const h = c[p];
-      let m = p; while (m > 0 && p - m < after && c[m - 1] > h * 0.25) m--;
-      let g = -1;
-      for (let b = p + 1; b < Math.min(S, p + decay); b++) if (c[b] < h * 0.3) { g = b; break; }
-      if (g < 0) { g = p + 1; for (let b = p + 1; b < Math.min(S, p + decay); b++) if (c[b] < c[g]) g = b; }
-      lastEnd = g;
-      if (m < lastEnd2) continue;
-      const J = r.joints[g], v = J[tip], sh = J[('shoulder' + side) as keyof Joints], hip = J[('hip' + side) as keyof Joints];
+    const high = (k: number) => r.joints[k][tip].y - r.joints[k][('shoulder' + side) as keyof Joints].y;
+    let lastEnd = -1;
+    for (const { m, p, g, end } of armStrokes(c, fs)) {
+      if (m < lastEnd) continue;
+      const h = c[p], J = r.joints[g], v = J[tip], sh = J[('shoulder' + side) as keyof Joints];
       const w = sub(rel(r, g, tip), rel(r, m, tip));
       if (len(w) < 0.2) continue;
-      let hold = 0; while (g + hold < S && c[g + hold] < Math.max(h * 0.45, 1)) hold++;
       const ch = Math.abs(Math.cos(r.heading[g]));
+      // a hand that stops at its own hip or waist has been pulled back, not used: read off the world landmarks like the pulling hand
+      // (an unseen wrist is only a guess there, so it keeps the avatar test)
+      const seen = seenAt(r, g, ARM_LANDMARKS[side].wrist) >= MIN_VIS, pulled = seen ? pullingHand(r, g, side, scale) : null;
+      const hip = J[('hip' + side) as keyof Joints];
+      const chambered = pulled ? pulled.reach < 22 && pulled.high > -12 && pulled.high < 35
+        : Math.hypot((v.x - hip.x) * ch, v.z - hip.z) < 0.22 && Math.abs(v.y - (hip.y + 0.05)) < 0.2 && v.z < hip.z + 0.15;
+      let hold = 0; while (g + hold < S && c[g + hold] < Math.max(h * 0.45, 1)) hold++;
+      // the video ends before the hand has stayed still: where the technique would have stopped is unknown
+      const cutOff = hold < 0.1 * fs && g + hold >= S;
       const p0 = J.pelvis;
-      if ((hold < 0.1 * fs && g + hold < S) || (Math.hypot((v.x - hip.x) * ch, v.z - hip.z) < 0.22 && Math.abs(v.y - (hip.y + 0.05)) < 0.2 && v.z < hip.z + 0.15)
+      if ((hold < 0.1 * fs && g + hold < S) || chambered
         || (v.y > p0.y - 0.05 && v.y < p0.y + 0.2 && Math.abs(v.x - p0.x) < 0.25 && v.z - p0.z < 0.3 && v.z - p0.z > -0.05)) continue;
-      let ext = 0;
-      for (let b = Math.max(p, g - 2); b <= Math.min(S - 1, g + hold); b++) { const q = r.joints[b]; ext = Math.max(ext, jointAngle(q[('shoulder' + side) as keyof Joints], q[('elbow' + side) as keyof Joints], q[tip])); }
-      const R = v.z - sh.z, A = w.x * ch;
-      const low = v.y < J.pelvis.y + 0.05 || v.y < sh.y - LOW_SHOULDER;
-      let name: string; // punch additionally requires the hand not to rise/fall > 0.3 m during the motion (own addition: a rising fist ending at the shoulder is a block, frame #6 @14.8 s)
-      if (v.y > J.head.y - 0.02 && v.y > sh.y + 0.2 && w.y > 0.2) name = 'eolgulMakki';
-      else if (low && (w.y < -0.2 || (w.y < -0.05 && v.y < sh.y - 0.35))) name = 'araeMakki'; // 2nd clause: own tuning, a shallow downward sweep (the pelvis drops with the lunge) still counts when the wrist ends ≥35 cm below the shoulder (checked on frame #13 @29.7 s)
-      else if (!low && Math.abs(w.y) <= 0.3 && ((R > REACH * 0.6 && ext >= 140 && w.z > 0.15) || (R > 0.25 && ext >= 120 && w.z > 0.22 && w.z > Math.abs(A) * 1.2))) name = v.y > sh.y + 0.06 ? 'eolgulJireugi' : 'momtongJireugi';
-      else if (ext < 135 && Math.abs(v.y - sh.y) < 0.25 && R > 0.08) name = 'momtongMakki';
-      else name = 'chigi';
-      const sx = w.x * (side === 'L' ? 1 : -1);
-      const dir = name === 'momtongMakki' && ch >= 0.6 && Math.abs(sx) > 0.1 ? (sx < 0 ? 'an' : 'bakkat') : undefined;
-      let C = g; while (C < S - 1 && c[C] > h * 0.25 && C - p < decay) C++;
+      const frames = Array.from({ length: end - g + 1 }, (_, i) => g + i), joint = elbowOf(tip);
+      let ext = 0; for (const k of frames) ext = Math.max(ext, limbAngles(r, k, joint).straight);
+      // the launch: the arm most folded before it lands
+      let l = m; for (let k = m; k <= Math.max(m, g - Math.round(fs * 0.1)); k++) if (limbAngles(r, k, joint).a3 < limbAngles(r, l, joint).a3) l = k;
+      let top = -Infinity, bottom = Infinity; for (let k = m; k <= g; k++) { top = Math.max(top, high(k)); bottom = Math.min(bottom, high(k)); }
+      const from = sub(rel(r, g, tip), rel(r, l, tip)), fore = sub(v, J[('elbow' + side) as keyof Joints]);
+      const shape: ArmShape = {
+        dy: v.y - sh.y, headDy: v.y - J.head.y, pelvisDy: v.y - J.pelvis.y, rise: w.y, top, bottom,
+        launch: high(l), across: -(r.joints[l][tip].x - r.joints[l].chest.x) * sg,
+        reach: v.z - sh.z, fwd: from.z, side: Math.abs(from.x * ch), ext, pointing: fore.z > Math.abs(fore.x) && fore.z > Math.abs(fore.y),
+      };
+      const name = armName(shape);
+      const elbowNames = [...new Set([armName({ ...shape, ext: 100 }), armName({ ...shape, ext: 120 }), armName({ ...shape, ext: 180, reach: shape.reach * 1.3, fwd: shape.fwd + shape.reach * 0.3 })])].filter((n) => n !== name);
+      let C = g; while (C < S - 1 && c[C] > h * 0.25 && C - p < Math.round(fs * 0.45)) C++;
       const snap = clamp01((0.3 - (C - p) / fs) / 0.2);
-      const issues: Issue[] = [];
-      const other = side === 'L' ? 'R' : 'L', ow = J[('wrist' + other) as keyof Joints], oh = J[('hip' + other) as keyof Joints];
-      const reach = Math.hypot((ow.x - oh.x) * (ch >= 0.75 ? 1 : 0.3), ow.z - oh.z);
-      const high = (ow.y - oh.y) * 100;
-      const rule = (param: string) => activeParam(rules, `${name}.${param}`);
-      const elbow = rule('elbow');
-      if (elbow && ext < elbow.min) issues.push(iss(name === 'araeMakki' ? 'armBent' : 'punchBent', ext, [elbow.min, 180], 'deg'));
-      const lowPunch = rule('low'), dropped = (sh.y - v.y) * 100;
-      if (lowPunch && dropped > lowPunch.max) issues.push(iss('punchLow', dropped, [0, lowPunch.max], 'cm'));
-      const centre = rule('centre'), aside = Math.abs(v.x - J.chest.x) * 100;
-      if (centre && ch >= 0.75 && aside > centre.max) issues.push(iss('offCentre', aside, [0, centre.max], 'cm'));
-      const block = rule('height'), under = (J.head.y + 0.12 - v.y) * 100;
-      if (block && under > block.max) issues.push(iss('blockLow', under, [0, block.max], 'cm'));
-      // the pulling hand: first how far from the hip, then how high it sits
-      const far = rule('hikite'), level = rule('hikiteHeight');
-      if (far && reach * 100 >= far.max) issues.push(iss('noHikite', reach * 100, [0, far.max], 'cm'));
-      else if (level && (high <= level.min || high >= level.max)) issues.push(iss('hikiteHeight', high, [level.min, level.max], 'cm'));
-      out.push({ name, limb: 'arm', tip, t0: time(r, m), tPeak: time(r, p), t: time(r, g), speed: h, power: power(h, snap, 'arm'), snap, extension: ext, height: v.y, issues, ...(dir ? { dir } : {}) });
-      lastEnd2 = g;
+      const sx = w.x * sg;
+      const dir = name === 'momtongMakki' && ch >= 0.6 && Math.abs(sx) > 0.1 ? (sx < 0 ? 'an' : 'bakkat') : undefined;
+      const t: Technique = { name, limb: 'arm', tip, t0: time(r, m), tPeak: time(r, p), t: time(r, g), tHold: time(r, end), tJudge: time(r, g), confident: !cutOff && armSure(shape, name), speed: h, power: power(h, snap, 'arm'), snap, extension: ext, height: v.y, issues: [], ...(dir ? { dir } : {}), ...(elbowNames.length ? { elbowNames } : {}) };
+      judgeArm(r, t, rules, scale);
+      out.push(t);
+      lastEnd = g;
     }
   }
   return out;
@@ -103,6 +273,19 @@ export function kickFamily(f: { cHip: number; tilt: number; yaw: number }): 'apC
   return 'apChagi';
 }
 
+/** The faults of a kick, on the best frame of its settled window. */
+function judgeKick(r: Run, t: Technique, standingPelvisY: number, rules: ScoringRules): void {
+  const side = t.tip.endsWith('L') ? 'L' : 'R', joint: LimbJoint = side === 'L' ? 'kneeL' : 'kneeR', ankle = side === 'L' ? 27 : 28, frames = window_(r, t), f = faults(r, t);
+  const height = activeParam(rules, `${t.name}.height`), straight = activeParam(rules, `${t.name}.knee`);
+  const under = (k: number) => (standingPelvisY - r.joints[k][t.tip as keyof Joints].y) * 100;
+  const up = height ? best(frames, (k) => seenAt(r, k, ankle) >= MIN_VIS, under) : null;
+  if (height && up !== null && under(up) > height.max + noiseCm(rules)) f.add(up, iss('kickLow', under(up), [-100, height.max], 'cm'));
+  const ext = straightest(r, frames, joint);
+  if (ext) t.extension = ext.deg;
+  if (straight && ext && ext.deg < straight.min - noiseDeg(rules)) f.add(ext.at, iss('kickBent', ext.deg, [straight.min, 180], 'deg'));
+  f.done();
+}
+
 /** Kicks: ankle ≥0.3 m above the other ankle; family from lateral angle, direction and heading change. */
 export function detectKicks(r: Run, standingPelvisY: number, rules: ScoringRules = DEFAULT_RULES): (Technique & { t1: number })[] {
   const out: (Technique & { t1: number })[] = [], fs = r.rate, S = r.joints.length;
@@ -112,12 +295,14 @@ export function detectKicks(r: Run, standingPelvisY: number, rules: ScoringRules
     const u = r.joints.map((j) => j[tip].y - j[otherTip].y);
     for (let p = 0; p < S; p++) {
       if (u[p] < 0.3) continue;
-      let h = p; while (h > 0 && u[h - 1] > 0.12) h--;
-      let m = p; while (m < S - 1 && u[m + 1] > 0.12) m++;
+      // the flight only: a raised heel in a deep stance reads up to ~0.2 m between the ankles and must not swallow the hand techniques
+      let h = p; while (h > 0 && u[h - 1] > KICK_UP) h--;
+      let m = p; while (m < S - 1 && u[m + 1] > KICK_UP) m++;
       p = m;
       let g = 0; for (let e = h; e <= m; e++) g = Math.max(g, u[e]);
-      let k = h, best = -1;
-      for (let e = h; e <= m; e++) { const q = len(sub(r.joints[e][tip], r.joints[e][hipN])); if (q > best) { best = q; k = e; } }
+      // the apex is where the leg is longest while the ankle is still high, not after it has been put down again
+      let k = h, reach = -1;
+      for (let e = h; e <= m; e++) { const q = len(sub(r.joints[e][tip], r.joints[e][hipN])); if (u[e] >= 0.7 * g && q > reach) { reach = q; k = e; } }
       let v = h; for (let e = h; e <= k; e++) if (d[e] > d[v]) v = e;
       const peak = d[v];
       if (peak < MIN_KICK_PEAK || g < 0.4) continue;
@@ -132,11 +317,11 @@ export function detectKicks(r: Run, standingPelvisY: number, rules: ScoringRules
       const feat = kickFeatures(r, h, k, side);
       const name = feat ? kickFamily(feat) : (Math.atan2(lat, fwd) * 180) / Math.PI > 55 && (T || turn > 0.7) ? 'yeopChagi' : (T && N > 0.4) || turn > 0.7 ? 'dollyoChagi' : 'apChagi';
       const snap = kickSnap(d[k], peak);
-      const issues: Issue[] = [];
-      const height = activeParam(rules, `${name}.height`), straight = activeParam(rules, `${name}.knee`), under = (standingPelvisY - ank.y) * 100;
-      if (height && under > height.max) issues.push(iss('kickLow', under, [-100, height.max], 'cm'));
-      if (straight && knee < straight.min) issues.push(iss('kickBent', knee, [straight.min, 180], 'deg'));
-      out.push({ name, limb: 'leg', tip, t0: time(r, h), tPeak: time(r, v), t: time(r, k), t1: time(r, m), speed: peak, power: power(peak, snap, 'leg'), snap, extension: knee, height: ank.y, issues });
+      let end = k; while (end < m && end - k < Math.round(fs * HOLD_S) && u[end + 1] >= 0.7 * g) end++;
+      const t = { name, limb: 'leg' as const, tip, t0: time(r, h), tPeak: time(r, v), t: time(r, k), t1: time(r, m), tHold: time(r, end), tJudge: time(r, k), confident: true, speed: peak, power: power(peak, snap, 'leg'), snap, extension: knee, height: ank.y, issues: [] as Issue[] };
+      // the recording ends with the leg still up: it may yet go higher and straighter
+      if (m < S - 1) judgeKick(r, t, standingPelvisY, rules);
+      out.push(t);
     }
   }
   return out;

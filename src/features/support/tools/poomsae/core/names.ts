@@ -15,7 +15,7 @@ export const techName = (t: Pick<Technique, 'name' | 'dir'>): string => {
     default: return 'Chigi';
   }
 };
-export const techGloss: Record<string, string> = { momtongJireugi: 'Đấm giữa', eolgulJireugi: 'Đấm mặt', araeMakki: 'Đỡ dưới', momtongMakki: 'Đỡ giữa', eolgulMakki: 'Đỡ trên', chigi: 'Đánh', apChagi: 'Đá thẳng', yeopChagi: 'Đá ngang', dollyoChagi: 'Đá vòng' };
+export const techGloss: Record<string, string> = { momtongJireugi: 'Đấm giữa', eolgulJireugi: 'Đấm mặt', araeMakki: 'Đỡ dưới', momtongMakki: 'Đỡ giữa', eolgulMakki: 'Đỡ trên', chigi: 'Chém / đánh', apChagi: 'Đá thẳng', yeopChagi: 'Đá ngang', dollyoChagi: 'Đá vòng' };
 const STANCE: Record<string, string> = {
   moa: 'Moa seogi', naranhi: 'Naranhi seogi', juchum: 'Juchum seogi', beom: 'Beom seogi',
   dwitKubi: 'Dwit kubi', apKubi: 'Ap kubi', apSeogi: 'Ap seogi', hakdari: 'Hakdari seogi',

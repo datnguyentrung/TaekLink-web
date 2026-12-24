@@ -4,6 +4,7 @@ import type { DelegateMode, Frame, Point, PoseDetector } from '@/features/motion
 import { resolveProductionPoseAssets } from '@/features/game/adventure/motion/production-pose-assets';
 import { NUM_LANDMARKS, STRIDE } from '../core/types';
 import { GpuUnavailableError, probeGpu } from './gpu';
+import type { CameraShift } from './camera-motion';
 
 export type ModelVariant = 'lite' | 'full';
 
@@ -15,6 +16,8 @@ export interface PoseObservation {
   world: number[] | null;
   aspect: number;
   inferenceMs: number;
+  /** How far the camera has moved, when that is being measured. */
+  camera?: CameraShift;
 }
 
 export interface PoseEngineInfo {

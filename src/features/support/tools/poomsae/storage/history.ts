@@ -2,7 +2,7 @@ import type { ScoreReport } from '../core/scoring';
 import type { SessionMode } from '../pipeline/session';
 import { STORE_RESULTS, runTx } from './db';
 
-/** Small result record. Uploaded videos are never stored; a live recording lives in the separate `recordings` store. */
+/** Small result record. The video of a run, when kept, lives in the separate `recordings` store. */
 export interface HistoryEntry {
   id: string;
   createdAt: number;

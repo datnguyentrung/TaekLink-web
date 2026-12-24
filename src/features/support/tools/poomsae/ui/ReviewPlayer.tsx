@@ -5,7 +5,7 @@ import { accuracyAt, deductionColor, KIND_LABEL, subjectLabel, visibleAt } from 
 import { flowCount } from '../core/handflow';
 import type { FlowStatus } from '../core/handflow';
 import type { SkeletonTrack } from '../pipeline/session';
-import { buildOverlayData, toPicture } from './overlay-data';
+import { buildOverlayData, smoothTrack, toPicture } from './overlay-data';
 import { createRenderer } from './overlay-renderer';
 import type { Mode } from './overlay-renderer';
 import { ScoreOverlay } from './ScoreOverlay';
@@ -45,13 +45,19 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const [rate, setRate] = useState(1);
   const [flowOn, setFlowOn] = useState(true);
   const live = useRef({ mode, flowOn });
-  const data = useMemo(() => (detail ? buildOverlayData(detail, toPicture(track), ratio) : null), [detail, track, ratio]);
+  const data = useMemo(() => {
+    if (!detail) return null;
+    const pic = toPicture(track);
+    // hand flow is measured on the recorded frames; only what is drawn is smoothed
+    return { ...buildOverlayData(detail, pic, ratio), pic: smoothTrack(pic, ratio) };
+  }, [detail, track, ratio]);
 
+  // Jumping from a list or a timeline mark stops on that frame; the user presses play to watch it.
   const seek = useCallback((time: number) => {
     const v = videoRef.current;
     if (!v) return;
+    v.pause();
     v.currentTime = Math.max(0, time);
-    void v.play().catch(() => undefined);
   }, []);
   useImperativeHandle(ref, () => ({ seek }), [seek]);
 
@@ -179,7 +185,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
                 style={{ left: at(d.t), ['--tone' as string]: deductionColor(d.points) }}
                 title={`−${d.points.toFixed(1)} ${KIND_LABEL[d.kind]} ${subjectLabel(d)}`}
                 aria-label={`Điểm trừ ${d.points.toFixed(1)} ${KIND_LABEL[d.kind]} tại ${formatClock(d.t)}`}
-                onClick={() => seek(d.t - 0.5)}
+                onClick={() => seek(d.t)}
               />
             ))}
           </div>
@@ -204,7 +210,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
                 type="button"
                 aria-label={`Chuyển tiếp ${x.t0.toFixed(1)}–${x.t1.toFixed(1)} giây: ${FLOW_LABEL[x.status]}`}
                 title={`${FLOW_LABEL[x.status]}, ${x.t0.toFixed(1)}–${x.t1.toFixed(1)} s`}
-                onClick={() => seek(x.t0 - 0.3)}
+                onClick={() => seek(x.t0)}
                 style={{ left: at(x.t0), width: `${Math.max(0.6, ((x.t1 - x.t0) / length) * 100)}%`, ['--tone' as string]: FLOW_COLOR[x.status] }}
               />
             ))}

@@ -127,7 +127,10 @@ export function RunPanel({ state }: { state: SessionState }) {
           ) : (
             <p className={styles.note}>Cần thêm vài giây dữ liệu…</p>
           )}
-          <p className={styles.note}>Điểm cuối được tính lại sau khi xử lý hết khung hình.</p>
+          <p className={styles.note}>
+            {findForm(state.formId) ? 'Lỗi so với bài quyền chỉ chấm khi đã xem hết bài. ' : ''}
+            Điểm cuối được tính lại sau khi xử lý hết khung hình.
+          </p>
         </section>
       )}
 

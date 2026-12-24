@@ -84,7 +84,7 @@ export function adaptiveSmooth(frames: number[][], fs: number, opt: SmootherOpti
 }
 
 
-export interface TimedFrame { t: number; p: number[] }
+export interface TimedFrame { t: number; p: number[]; /** Picture landmarks of the same frame, [x*aspect,y,vis]*33. */ q?: number[]; /** Camera shift of the same frame, [x*aspect,y,part]. */ c?: number[] }
 const meanVisibility = (p: number[]) => { let s = 0; for (let i = 0; i < NUM_LANDMARKS; i++) s += p[i * STRIDE + 3]; return s / NUM_LANDMARKS; };
 
 /** Split a track into continuous segments: drop low-visibility frames, break on large gaps, linearly fill small gaps. */
@@ -101,11 +101,40 @@ export function segmentTrack(frames: TimedFrame[], o: { minVis?: number; maxGapS
       const n = Math.round((f.t - prev.t) / dt) - 1;
       for (let k = 1; k <= n; k++) {
         const u = k / (n + 1);
-        cur.push({ t: prev.t + (f.t - prev.t) * u, p: prev.p.map((v, i) => v + (f.p[i] - v) * u) });
+        const q = prev.q && f.q ? prev.q.map((v, i) => v + (f.q![i] - v) * u) : undefined;
+        const c = prev.c && f.c && prev.c[2] === f.c[2] ? prev.c.map((v, i) => v + (f.c![i] - v) * u) : undefined;
+        cur.push({ t: prev.t + (f.t - prev.t) * u, p: prev.p.map((v, i) => v + (f.p[i] - v) * u), ...(q ? { q } : {}), ...(c ? { c } : {}) });
       }
     }
     cur.push(f);
   }
   if (cur.length) segs.push(cur);
   return segs.filter((g) => g.length > 1 && g[g.length - 1].t - g[0].t >= minLen);
+}
+
+/** Torso length the smoother's speed constants expect (metres): picture units are rescaled to it. */
+const TORSO_M = 0.5;
+
+/**
+ * The same zero-phase smoother for picture landmarks ([x,y,vis]*33, x already times the aspect ratio), so that a paused
+ * frame still matches the athlete. Missing frames are [] and stay [].
+ */
+export function smoothPicture(frames: readonly (ArrayLike<number> | undefined)[], fs: number): number[][] {
+  const at = frames.map((f, i) => (f && f.length ? i : -1)).filter((i) => i >= 0);
+  const out: number[][] = frames.map(() => []);
+  if (!at.length) return out;
+  // shoulders 11/12 to hips 23/24
+  const torso = at.map((i) => { const f = frames[i]!; return Math.hypot(f[33] + f[36] - f[69] - f[72], f[34] + f[37] - f[70] - f[73]) / 2; }).sort((a, b) => a - b);
+  const k = TORSO_M / Math.max(0.02, torso[torso.length >> 1]);
+  const wide = at.map((i) => {
+    const f = frames[i]!, p = new Array<number>(NUM_LANDMARKS * STRIDE).fill(0);
+    for (let j = 0; j < NUM_LANDMARKS; j++) { p[j * STRIDE] = f[j * 3] * k; p[j * STRIDE + 1] = f[j * 3 + 1] * k; p[j * STRIDE + 3] = f[j * 3 + 2]; }
+    return p;
+  });
+  adaptiveSmooth(wide, fs).forEach((p, n) => {
+    const q = new Array<number>(NUM_LANDMARKS * 3);
+    for (let j = 0; j < NUM_LANDMARKS; j++) { q[j * 3] = p[j * STRIDE] / k; q[j * 3 + 1] = p[j * STRIDE + 1] / k; q[j * 3 + 2] = p[j * STRIDE + 3]; }
+    out[at[n]] = q;
+  });
+  return out;
 }

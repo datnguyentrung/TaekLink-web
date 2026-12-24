@@ -9,7 +9,7 @@ export const AVATAR = { pelvisH: 0.98, hipW: 0.1, thigh: 0.45, shin: 0.45, ankle
 export const JOINT_NAMES = ['pelvis', 'chest', 'neck', 'head', 'shoulderL', 'shoulderR', 'elbowL', 'elbowR', 'wristL', 'wristR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'] as const;
 export type JointName = (typeof JOINT_NAMES)[number];
 export type Joints = Record<JointName, Vec3>;
-export interface Run { rate: number; t0: number; joints: Joints[]; heading: number[]; root: [number, number][]; /** smoothed world frames (flat [x,y,z,vis]*33, y down) the run was built from */ world?: number[][] }
+export interface Run { rate: number; t0: number; joints: Joints[]; heading: number[]; root: [number, number][]; /** smoothed world frames (flat [x,y,z,vis]*33, y down) the run was built from */ world?: number[][]; /** smoothed picture landmarks ([x*aspect,y,vis]*33), frame for frame with `world`; [] where unknown */ image?: number[][]; /** Camera shift per frame, [x*aspect,y,part]; null where unknown. Shifts of two parts cannot be compared. */ camera?: (number[] | null)[] }
 
 const LM = { nose: 0, shL: 11, shR: 12, elL: 13, elR: 14, wrL: 15, wrR: 16, hpL: 23, hpR: 24, knL: 25, knR: 26, anL: 27, anR: 28 };
 const v3 = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
@@ -27,7 +27,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  * Convert smoothed world-landmark frames (flat [x,y,z,vis]*33, MediaPipe: y down, z toward camera) to avatar-scaled joints in the
  * body frame (z = body forward), with a per-frame trunk heading. Heading includes the reference foot-line blend.
  */
-export function retarget(frames: number[][], fs: number, t0 = 0): Run {
+export function retarget(frames: number[][], fs: number, t0 = 0, image?: number[][]): Run {
     const P = (f: number[], i: number): Vec3 => v3(f[i * STRIDE], -f[i * STRIDE + 1], -f[i * STRIDE + 2]); // y-up, z toward camera
   const raw: number[] = [], hipMid: Vec3[] = [];
   for (const f of frames) {
@@ -82,5 +82,5 @@ export function retarget(frames: number[][], fs: number, t0 = 0): Run {
     return j;
   });
   void clamp01;
-  return { rate: fs, t0, joints, heading, root: hipMid.map((h) => [h.x, h.z] as [number, number]), world: frames };
+  return { rate: fs, t0, joints, heading, root: hipMid.map((h) => [h.x, h.z] as [number, number]), world: frames, ...(image ? { image } : {}) };
 }
