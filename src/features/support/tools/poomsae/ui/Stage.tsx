@@ -9,6 +9,7 @@ import { createRenderer } from './overlay-renderer';
 import type { Mode } from './overlay-renderer';
 import { PHASE_LABEL } from './format';
 import { ViewModes } from './ViewModes';
+import { SwitchCamera } from 'lucide-react';
 import styles from './styles/stage.module.scss';
 
 interface Props {
@@ -27,11 +28,20 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<ReturnType<typeof createRenderer> | null>(null);
-  const viewRef = useRef<Mode>('detailed');
-  const [view, setView] = useState<Mode>('detailed');
+  // The detailed panel covers most of a phone-sized picture, so small screens start with the light overlay.
+  const [initialView] = useState<Mode>(() => (window.matchMedia?.('(max-width: 639px)').matches ? 'subtle' : 'detailed'));
+  const viewRef = useRef<Mode>(initialView);
+  const [view, setView] = useState<Mode>(initialView);
+  const [videoAspect, setVideoAspect] = useState<number | null>(null);
   const [frameAspect, setFrameAspect] = useState<number | null>(null);
   const { mode, phase } = state;
-  const aspect = state.camera ? state.camera.width / state.camera.height : (frameAspect ?? 16 / 9);
+  // The <video> knows the true orientation, including after the phone is turned.
+  const aspect = state.camera ? (videoAspect ?? state.camera.width / state.camera.height) : (frameAspect ?? 16 / 9);
+  const mirrored = state.camera?.mirrored ?? false;
+  const readVideoAspect = () => {
+    const v = videoRef.current;
+    if (v?.videoWidth && v.videoHeight) setVideoAspect(v.videoWidth / v.videoHeight);
+  };
 
   // Rebuilt whenever a fresh provisional analysis arrives; the picture array is shared and keeps growing.
   // Before the first one there are no scored stances or techniques yet, but angles and lengths are drawn from the start.
@@ -129,11 +139,20 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
     <>
       <div className={styles.frame} data-empty={empty || undefined} style={{ ['--ratio' as string]: aspect }}>
         <div ref={boxRef} className={styles.box} data-empty={empty || undefined}>
-          {mode === 'live' && <video ref={videoRef} className={`${styles.media} ${styles.video}`} muted playsInline hidden={!showLive} />}
+          {mode === 'live' && <video
+              ref={videoRef}
+              className={`${styles.media} ${styles.video}`}
+              data-mirror={mirrored}
+              muted
+              playsInline
+              hidden={!showLive}
+              onLoadedMetadata={readVideoAspect}
+              onResize={readVideoAspect}
+            />}
           <canvas
             ref={canvasRef}
             className={`${styles.media} ${styles.canvas}`}
-            data-mirror={mode === 'live'}
+            data-mirror={mirrored}
             hidden={!(showLive || showUploadFrame)}
             aria-label="Khung xương nhận diện"
           />
@@ -152,6 +171,13 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
               accuracy={accuracyAt(state.estimate.detail.deductions, state.estimateAtSec)}
               caption="Kỹ thuật (tạm tính)"
             />
+          )}
+
+          {phase === 'ready' && state.camera?.canSwitch && (
+            <button type="button" className={styles.switchCamera} onClick={() => void session.switchCamera()}>
+              <SwitchCamera size={18} aria-hidden="true" />
+              Đổi camera
+            </button>
           )}
 
           {phase === 'ready' && (

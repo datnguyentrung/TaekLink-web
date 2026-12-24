@@ -38,6 +38,32 @@ export function cameraErrorMessage(error: unknown): string {
   }
 }
 
+/**
+ * The size of the frames the stream really delivers. A phone held upright keeps reporting the sensor's landscape
+ * size in `getSettings()`, and trusting that squashes both the preview and the analysed frames.
+ */
+async function deliveredSize(stream: MediaStream): Promise<{ width: number; height: number } | null> {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.srcObject = stream;
+  try {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 2000);
+      video.onloadedmetadata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      // Some browsers only read the metadata once playback is requested.
+      video.play()?.catch(() => undefined);
+    });
+    return video.videoWidth && video.videoHeight ? { width: video.videoWidth, height: video.videoHeight } : null;
+  } finally {
+    video.onloadedmetadata = null;
+    video.srcObject = null;
+  }
+}
+
 export async function openCamera(req: CameraRequest): Promise<CameraHandle> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không hỗ trợ camera hoặc trang chưa chạy trên HTTPS.');
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -52,10 +78,11 @@ export async function openCamera(req: CameraRequest): Promise<CameraHandle> {
   });
   const track = stream.getVideoTracks()[0];
   const s = track?.getSettings() ?? {};
+  const size = await deliveredSize(stream);
   return {
     stream,
-    width: s.width ?? req.width,
-    height: s.height ?? req.height,
+    width: size?.width ?? s.width ?? req.width,
+    height: size?.height ?? s.height ?? req.height,
     frameRate: s.frameRate ?? req.frameRate,
     stop: () => stream.getTracks().forEach((t) => t.stop()),
   };
@@ -171,7 +198,6 @@ function startWithVideoCallback(o: StartCaptureOptions): CameraCapture {
   let handle = 0;
   let lastPresented: number | null = null;
   let firstMediaMs: number | null = null;
-  const { w, h } = resizeFor(o.handle.width, o.handle.height, o.maxEdge);
   let pending: Promise<void> = Promise.resolve();
 
   const onFrame = (_now: number, meta: VideoFrameCallbackMetadata) => {
@@ -183,6 +209,8 @@ function startWithVideoCallback(o: StartCaptureOptions): CameraCapture {
     const mediaMs = (meta.captureTime ?? meta.expectedDisplayTime) as number;
     if (firstMediaMs === null) firstMediaMs = mediaMs;
     const tMs = mediaMs - firstMediaMs;
+    // Read per frame: turning the phone swaps the picture's sides mid-recording.
+    const { w, h } = resizeFor(video.videoWidth || o.handle.width, video.videoHeight || o.handle.height, o.maxEdge);
     pending = pending.then(async () => {
       try {
         const bitmap = await createImageBitmap(video, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' });

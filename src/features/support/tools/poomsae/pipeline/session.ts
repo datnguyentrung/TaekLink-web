@@ -82,7 +82,7 @@ export interface SessionState {
   elapsedSec: number;
   /** Capacity of the lossless backlog, in frames. */
   backlogCap: number;
-  camera: { width: number; height: number; frameRate: number } | null;
+  camera: { width: number; height: number; frameRate: number; mirrored: boolean; canSwitch: boolean } | null;
   /** Object URL of the analysed video, kept after scoring so it can be replayed with the skeleton. Upload mode only. */
   reviewUrl: string | null;
 }
@@ -169,6 +169,15 @@ type Listener = (state: SessionState) => void;
  * Lifecycle: every resource (model, camera, queue, object URLs, bitmaps) is owned here and freed in `dispose()`.
  * `generation` guards against async continuations from a previous run touching the next one.
  */
+async function hasSeveralCameras(): Promise<boolean> {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.filter((d) => d.kind === 'videoinput').length > 1;
+  } catch {
+    return false;
+  }
+}
+
 export class PoomsaeSession {
   private state: SessionState = INITIAL;
   private readonly listeners = new Set<Listener>();
@@ -201,6 +210,8 @@ export class PoomsaeSession {
   private startedAt = 0;
   private endReason: EndReason = 'completed';
   private previewListener: ((frame: PreviewFrame) => void) | null = null;
+  /** Which camera to open; kept across runs so a chosen rear camera stays chosen. */
+  private facing: 'user' | 'environment' = 'user';
   private lastPreviewAt = 0;
   private liveFinishing = false;
   private reviewUrl: string | null = null;
@@ -444,7 +455,7 @@ export class PoomsaeSession {
     if (frame) {
       // The live preview is shown mirrored (selfie view), so the on-screen overlay must be mirrored too.
       let p = frame;
-      if (this.state.mode === 'live') {
+      if (this.state.camera?.mirrored) {
         p = new Float32Array(frame);
         for (let i = 0; i < 33; i++) p[i * 3] = 1 - p[i * 3];
       }
@@ -581,7 +592,7 @@ export class PoomsaeSession {
       this.patch({ phase: 'preparing-camera' });
       const [engineOk, camera] = await Promise.all([
         this.openEngine(gen, this.config.liveStartModel),
-        openCamera({ ...cam, deviceId, facingMode: 'user' }).catch((e) => {
+        openCamera({ ...cam, deviceId, facingMode: this.facing }).catch((e) => {
           throw new Error(cameraErrorMessage(e));
         }),
       ]);
@@ -596,10 +607,52 @@ export class PoomsaeSession {
       );
       const cap = Math.max(60, Math.floor(this.config.backlogBudgetBytes / Math.max(1, frameBytes)));
       this.buildPipeline(gen, cap);
-      this.patch({ phase: 'ready', backlogCap: cap, camera: { width: camera.width, height: camera.height, frameRate: camera.frameRate } });
+      const canSwitch = await hasSeveralCameras();
+      if (!this.alive(gen)) return;
+      this.patch({ phase: 'ready', backlogCap: cap, camera: this.describeCamera(camera, canSwitch) });
     } catch (error) {
       this.fail(gen, error);
     }
+  }
+
+  /** Front ↔ rear, only while waiting to start: a recording cannot change its source. */
+  async switchCamera(): Promise<void> {
+    const gen = this.generation;
+    if (this.state.phase !== 'ready' || !this.camera) return;
+    const previous = this.facing;
+    const open = () =>
+      openCamera({ ...this.config.liveCamera, facingMode: this.facing }).catch((e) => {
+        throw new Error(cameraErrorMessage(e));
+      });
+    this.patch({ phase: 'preparing-camera' });
+    // Phones allow one open camera at a time, so release the current one first.
+    this.camera.stop();
+    this.camera = null;
+    this.facing = previous === 'user' ? 'environment' : 'user';
+    try {
+      let camera: Awaited<ReturnType<typeof openCamera>>;
+      try {
+        camera = await open();
+      } catch (error) {
+        if (!this.alive(gen)) return;
+        this.notice(`Không đổi được camera: ${(error as Error).message}`);
+        this.facing = previous;
+        camera = await open();
+      }
+      if (!this.alive(gen)) {
+        camera.stop();
+        return;
+      }
+      this.camera = camera;
+      this.patch({ phase: 'ready', camera: this.describeCamera(camera, true) });
+    } catch (error) {
+      this.fail(gen, error);
+    }
+  }
+
+  private describeCamera(camera: { width: number; height: number; frameRate: number }, canSwitch: boolean) {
+    // Only the selfie view is mirrored; the rear camera shows the scene as it is.
+    return { width: camera.width, height: camera.height, frameRate: camera.frameRate, mirrored: this.facing === 'user', canSwitch };
   }
 
   startLive(): void {
