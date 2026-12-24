@@ -10,6 +10,17 @@
   justify-content: space-between;
 }
 
+// Phones scroll by touch: a bar there only takes room from the content.
+@mixin no-scrollbar-on-phones {
+  @media (max-width: 767.98px), (pointer: coarse) {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+}
+
 @mixin custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
@@ -27,4 +38,6 @@
     background: var(--border-strong);
     border-radius: 999px;
   }
+
+  @include no-scrollbar-on-phones;
 }
