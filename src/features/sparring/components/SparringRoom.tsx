@@ -11,260 +11,23 @@ import {
   Plus,
   Settings,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import titleLogo from '@/assets/sparring/title.png';
+import { EmptyState } from '@/components/feedback/EmptyState';
+import { Button } from '@/components/ui/Button';
 import { ROUTES } from '@/constants/route.constants';
 import type { SparringCommand, SparringSide } from '../domain/sparring.types';
-import { formatSparringTime, isSparringRoomCode } from '../domain/sparringRoom';
+import { formatSparringTime, isSparringRoomCode, stepAmount } from '../domain/sparringRoom';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useSparringRoom } from '../hooks/useSparringRoom';
 import styles from './sparring.module.scss';
+import { SparringCompact } from './SparringCompact';
+import { EditableTeamName, StepValueInput } from './SparringFields';
+import { BASE_CANVAS, DISPLAY_LAYOUT, OPERATOR_LAYOUT } from './sparringLayout';
 
-export const BASE_CANVAS = {
-  width: 1920,
-  height: 1080,
-} as const;
-
-export const OPERATOR_LAYOUT = {
-  headerHeight: 68,
-  logoWidth: 288,
-  logoHeight: 49,
-  headerIconSize: 32,
-  roomCodeFontSize: 20,
-
-  matchBadgeTop: 78,
-  matchBadgeRight: 20,
-  matchBadgeFontSize: 44,
-  matchBadgePaddingH: 20,
-  matchBadgePaddingV: 6,
-
-  roundFontSize: 54,
-  roundMarginTop: 8,
-
-  timerWidth: 576,
-  timerHeight: 194.4,
-  timerFontSize: 162,
-  timerBorderRadius: 21.6,
-  timerMarginTop: 2,
-  timerMarginBottom: 10,
-
-  cardWidth: 576,
-  cardHeight: 434,
-  cardBorderRadius: 21.6,
-  nameFontSize: 54,
-  nameMarginBottom: 6,
-  scoreFontSize: 378,
-
-  penaltyBarWidth: 288,
-  penaltyBarHeight: 32.4,
-  penaltyBarRadius: 16.2,
-  penaltyFontSize: 32.4,
-  penaltyContainerHeight: 48,
-  penaltyMarginTop: 8,
-
-  controllerWidth: 477,
-  controllerGap: 14,
-  timeInputWidth: 142,
-  timeInputHeight: 60,
-  pointInputWidth: 104,
-  pointInputHeight: 60,
-  inputFontSize: 43.2,
-  circleBtnSize: 43,
-  controlHeaderFontSize: 16,
-
-  footerHeight: 60,
-  footerIconSize: 36,
-  toggleWidth: 44,
-  toggleHeight: 24,
-  toggleThumbSize: 20,
-} as const;
-
-export const DISPLAY_LAYOUT = {
-  headerHeight: 0,
-
-  matchBadgeTop: 14,
-  matchBadgeRight: 20,
-  matchBadgeFontSize: 46,
-  matchBadgePaddingH: 22,
-  matchBadgePaddingV: 6,
-
-  roundFontSize: 54,
-  roundMarginTop: 12,
-
-  timerWidth: 576,
-  timerHeight: 194.4,
-  timerFontSize: 162,
-  timerBorderRadius: 21.6,
-  timerMarginTop: 4,
-  timerMarginBottom: 16,
-
-  cardWidth: 748.8,
-  cardHeight: 564.2,
-  cardBorderRadius: 28,
-  redStartX: 161,
-  blueStartX: 1010,
-  nameFontSize: 54,
-  nameMarginBottom: 8,
-  scoreFontSize: 378,
-
-  penaltyBarWidth: 374.4,
-  penaltyBarHeight: 42.1,
-  penaltyBarRadius: 21,
-  penaltyFontSize: 32.4,
-  penaltyContainerHeight: 48,
-  penaltyMarginTop: 10,
-
-  bottomToggleHeight: 40,
-  toggleIconSize: 28,
-  toggleWidth: 36,
-  toggleHeight: 20,
-  toggleThumbSize: 16,
-} as const;
-
-const MAX_COMPETITOR_NAME_LENGTH = 30;
-
-function normalizeStep(value: string, maximum: number): string {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed)) return '1';
-  return String(Math.min(maximum, Math.max(1, parsed)));
-}
-
-function stepAmount(value: string, maximum: number): number {
-  return Number(normalizeStep(value, maximum));
-}
-
-function StepValueInput({
-  accessibilityLabel,
-  maximum,
-  value,
-  onChange,
-  width,
-  height,
-  fontSize,
-}: {
-  accessibilityLabel: string;
-  maximum: number;
-  value: string;
-  onChange: (value: string) => void;
-  width: number;
-  height: number;
-  fontSize: number;
-}) {
-  const commit = () => onChange(normalizeStep(value, maximum));
-  return (
-    <input
-      type="text"
-      inputMode="numeric"
-      aria-label={accessibilityLabel}
-      value={value}
-      maxLength={String(maximum).length}
-      onChange={(e) =>
-        onChange(e.target.value.replace(/\D/g, '').slice(0, String(maximum).length))
-      }
-      onBlur={commit}
-      onFocus={(e) => e.currentTarget.select()}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          commit();
-          e.currentTarget.blur();
-        }
-      }}
-      className={styles.valueBox}
-      style={{
-        width,
-        height,
-        fontSize,
-        lineHeight: `${fontSize}px`,
-      }}
-    />
-  );
-}
-
-function EditableTeamName({
-  editable,
-  name,
-  side,
-  fontSize,
-  marginBottom,
-  className,
-  onCommit,
-}: {
-  editable: boolean;
-  name: string;
-  side: SparringSide;
-  fontSize: number;
-  marginBottom: number;
-  className: string;
-  onCommit: (side: SparringSide, name: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(name);
-  const committingRef = useRef(false);
-
-  const finishEditing = () => {
-    if (committingRef.current) return;
-    committingRef.current = true;
-    const normalized = draft.trim();
-    if (normalized && normalized !== name) onCommit(side, normalized);
-    setEditing(false);
-  };
-
-  if (editing && editable) {
-    return (
-      <input
-        type="text"
-        aria-label={`Tên võ sĩ ${side === 'red' ? 'đỏ' : 'xanh'}`}
-        autoFocus
-        maxLength={MAX_COMPETITOR_NAME_LENGTH}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={finishEditing}
-        onFocus={(e) => e.currentTarget.select()}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            committingRef.current = true;
-            setDraft(name);
-            setEditing(false);
-          } else if (e.key === 'Enter') {
-            finishEditing();
-          }
-        }}
-        className={clsx(styles.teamNameInput, className)}
-        style={{
-          fontSize,
-          lineHeight: `${fontSize}px`,
-          minHeight: fontSize * 1.2,
-          marginBottom,
-        }}
-      />
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      className={styles.teamLabelBtn}
-      aria-label={editable ? `Sửa tên ${name}` : name}
-      disabled={!editable}
-      onClick={() => {
-        committingRef.current = false;
-        setDraft(name);
-        setEditing(true);
-      }}
-    >
-      <div
-        className={clsx(styles.teamLabel, className)}
-        style={{
-          fontSize,
-          lineHeight: `${fontSize}px`,
-          marginBottom,
-        }}
-      >
-        {name}
-      </div>
-    </button>
-  );
-}
+// Phones in either orientation: the scaled 1920px canvas is too small to operate there.
+const COMPACT_QUERY = '(max-width: 767px), (max-width: 1023px) and (max-height: 500px)';
 
 export function SparringRoom() {
   const navigate = useNavigate();
@@ -319,6 +82,8 @@ export function SparringRoom() {
 
   const [redRoundsWon] = useState(0);
   const [blueRoundsWon] = useState(0);
+
+  const compact = useMediaQuery(COMPACT_QUERY);
 
   const scale = Math.min(
     (windowSize.width || BASE_CANVAS.width) / BASE_CANVAS.width,
@@ -380,7 +145,360 @@ export function SparringRoom() {
     }
   }, []);
 
-  if (!isSparringRoomCode(roomCode)) return null;
+  if (!isSparringRoomCode(roomCode)) {
+    return (
+      <div className={styles.invalidPage}>
+        <EmptyState
+          tone="error"
+          title="Mã phòng không hợp lệ"
+          description="Mã phòng gồm đúng 4 chữ số. Hãy kiểm tra lại hoặc tạo phòng mới."
+          action={<Button onClick={() => navigate(ROUTES.TKD)}>Về sảnh đối kháng</Button>}
+        />
+      </div>
+    );
+  }
+
+  const settingsDialog = showSettings ? (
+        <div
+          className={styles.modalOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cài đặt"
+          onClick={() => setShowSettings(false)}
+        >
+          <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
+            <h2 className={styles.modalTitle}>CÀI ĐẶT</h2>
+
+            <div className={styles.settingSection}>
+              <div className={styles.sectionHeader}>TRỌNG TÀI</div>
+
+              <div className={styles.settingRow}>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setMaxJudges((v) => Math.max(1, v - 1))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{maxJudges}</span>
+                  <button
+                    type="button"
+                    onClick={() => setMaxJudges((v) => v + 1)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>Số lượng giám định tối đa</span>
+              </div>
+
+              <div className={styles.settingRow}>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setJudgesToScore((v) => Math.max(1, v - 1))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{judgesToScore}</span>
+                  <button
+                    type="button"
+                    onClick={() => setJudgesToScore((v) => v + 1)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>Số giám định đồng thuận để tính điểm</span>
+              </div>
+
+              <div className={styles.settingRow}>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSecondScoringWindow((v) => Math.max(0.5, +(v - 0.25).toFixed(2)))
+                    }
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{secondScoringWindow.toFixed(2)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSecondScoringWindow((v) => +(v + 0.25).toFixed(2))}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>
+                  Độ trễ tính điểm đồng thuận (giây)
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.settingSection}>
+              <div className={styles.sectionHeader}>HIỆP ĐẤU</div>
+
+              <div className={styles.settingRow}>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setRoundsPerMatch((v) => Math.max(1, v - 1))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{roundsPerMatch}</span>
+                  <button
+                    type="button"
+                    onClick={() => setRoundsPerMatch((v) => v + 1)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>Số hiệp mỗi trận đấu</span>
+              </div>
+
+              <div className={styles.settingRow}>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setRoundTimeSeconds((v) => Math.max(10, v - 10))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{roundTimeSeconds}</span>
+                  <button
+                    type="button"
+                    onClick={() => setRoundTimeSeconds((v) => v + 10)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>Thời gian mỗi hiệp (giây)</span>
+              </div>
+
+              <div className={styles.settingRow}>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setBreakTimeSeconds((v) => Math.max(5, v - 5))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{breakTimeSeconds}</span>
+                  <button
+                    type="button"
+                    onClick={() => setBreakTimeSeconds((v) => v + 5)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>Thời gian nghỉ giữa hiệp (giây)</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setResetScoreBetweenRounds((v) => !v)}
+                className={styles.checkboxRow}
+              >
+                <span
+                  className={clsx(
+                    styles.checkbox,
+                    resetScoreBetweenRounds && styles.checkboxActive,
+                  )}
+                >
+                  {resetScoreBetweenRounds ? <Check size={14} color="#fff" /> : null}
+                </span>
+                <span className={styles.settingLabel}>Reset điểm số khi chuyển hiệp</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setResetPenaltiesBetweenRounds((v) => !v)}
+                className={styles.checkboxRow}
+              >
+                <span
+                  className={clsx(
+                    styles.checkbox,
+                    resetPenaltiesBetweenRounds && styles.checkboxActive,
+                  )}
+                >
+                  {resetPenaltiesBetweenRounds ? <Check size={14} color="#fff" /> : null}
+                </span>
+                <span className={styles.settingLabel}>Reset điểm phạt khi chuyển hiệp</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTrackRoundWinners((v) => !v)}
+                className={styles.checkboxRow}
+              >
+                <span
+                  className={clsx(styles.checkbox, trackRoundWinners && styles.checkboxActive)}
+                >
+                  {trackRoundWinners ? <Check size={14} color="#fff" /> : null}
+                </span>
+                <span className={styles.settingLabel}>
+                  Ghi nhận người thắng theo hiệp (Round Winners)
+                </span>
+              </button>
+            </div>
+
+            <div className={styles.settingSection}>
+              <div className={styles.sectionHeader}>ĐIỀU KIỆN KẾT THÚC</div>
+
+              <div className={styles.checkboxWithStepRow}>
+                <button
+                  type="button"
+                  onClick={() => setEnableDisqualify((v) => !v)}
+                  className={clsx(styles.checkbox, enableDisqualify && styles.checkboxActive)}
+                >
+                  {enableDisqualify ? <Check size={14} color="#fff" /> : null}
+                </button>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setPenaltiesToDisqualify((v) => Math.max(1, v - 1))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{penaltiesToDisqualify}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPenaltiesToDisqualify((v) => v + 1)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>
+                  Bật truất quyền thi đấu theo số lỗi (Disqualification)
+                </span>
+              </div>
+
+              <div className={styles.checkboxWithStepRow}>
+                <button
+                  type="button"
+                  onClick={() => setEnablePointDiff((v) => !v)}
+                  className={clsx(styles.checkbox, enablePointDiff && styles.checkboxActive)}
+                >
+                  {enablePointDiff ? <Check size={14} color="#fff" /> : null}
+                </button>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setPointDiff((v) => Math.max(1, v - 1))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{pointDiff}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPointDiff((v) => v + 1)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>
+                  Cách biệt điểm số để thắng hiệp (Point Gap)
+                </span>
+              </div>
+
+              <div className={styles.checkboxWithStepRow}>
+                <button
+                  type="button"
+                  onClick={() => setEnablePointWin((v) => !v)}
+                  className={clsx(styles.checkbox, enablePointWin && styles.checkboxActive)}
+                >
+                  {enablePointWin ? <Check size={14} color="#fff" /> : null}
+                </button>
+                <div className={styles.stepControls}>
+                  <button
+                    type="button"
+                    onClick={() => setPointsToWin((v) => Math.max(1, v - 1))}
+                    className={styles.stepBtn}
+                  >
+                    −
+                  </button>
+                  <span className={styles.stepVal}>{pointsToWin}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPointsToWin((v) => v + 1)}
+                    className={styles.stepBtn}
+                  >
+                    +
+                  </button>
+                </div>
+                <span className={styles.settingLabel}>Điểm số tối đa để thắng ngay</span>
+              </div>
+            </div>
+
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                onClick={() => setShowSettings(false)}
+                className={styles.cancelBtn}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  action({ type: 'setDuration', seconds: roundTimeSeconds });
+                  setShowSettings(false);
+                }}
+                className={styles.saveBtn}
+              >
+                Lưu và bắt đầu trận mới
+              </button>
+            </div>
+          </div>
+        </div>
+  ) : null;
+
+  if (compact) {
+    return (
+      <>
+        <SparringCompact
+          roomCode={roomCode}
+          snapshot={snapshot}
+          connecting={connecting}
+          error={error}
+          viewMode={viewMode}
+          canEditNames={operator}
+          roundsWon={{ red: redRoundsWon, blue: blueRoundsWon }}
+          steps={{
+            time: [timeStep, setTimeStep],
+            redScore: [redScoreStep, setRedScoreStep],
+            blueScore: [blueScoreStep, setBlueScoreStep],
+            redPenalty: [redPenaltyStep, setRedPenaltyStep],
+            bluePenalty: [bluePenaltyStep, setBluePenaltyStep],
+          }}
+          onCommand={action}
+          onToggleTimer={toggleTimer}
+          onAdjustTime={adjustTime}
+          onViewModeChange={setViewMode}
+          onOpenSettings={() => setShowSettings(true)}
+          onToggleFullscreen={toggleFullscreen}
+          onLeave={() => navigate(ROUTES.TKD)}
+        />
+        {settingsDialog}
+      </>
+    );
+  }
 
   const isOp = viewMode === 'operator';
   const layout = isOp ? OPERATOR_LAYOUT : DISPLAY_LAYOUT;
@@ -1089,316 +1207,7 @@ export function SparringRoom() {
 
       {error ? <div className={styles.errorToast}>{error}</div> : null}
 
-      {showSettings ? (
-        <div
-          className={styles.modalOverlay}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Cài đặt"
-          onClick={() => setShowSettings(false)}
-        >
-          <div className={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-            <h2 className={styles.modalTitle}>CÀI ĐẶT</h2>
-
-            <div className={styles.settingSection}>
-              <div className={styles.sectionHeader}>TRỌNG TÀI</div>
-
-              <div className={styles.settingRow}>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setMaxJudges((v) => Math.max(1, v - 1))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{maxJudges}</span>
-                  <button
-                    type="button"
-                    onClick={() => setMaxJudges((v) => v + 1)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>Số lượng giám định tối đa</span>
-              </div>
-
-              <div className={styles.settingRow}>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setJudgesToScore((v) => Math.max(1, v - 1))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{judgesToScore}</span>
-                  <button
-                    type="button"
-                    onClick={() => setJudgesToScore((v) => v + 1)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>Số giám định đồng thuận để tính điểm</span>
-              </div>
-
-              <div className={styles.settingRow}>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSecondScoringWindow((v) => Math.max(0.5, +(v - 0.25).toFixed(2)))
-                    }
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{secondScoringWindow.toFixed(2)}</span>
-                  <button
-                    type="button"
-                    onClick={() => setSecondScoringWindow((v) => +(v + 0.25).toFixed(2))}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>
-                  Độ trễ tính điểm đồng thuận (giây)
-                </span>
-              </div>
-            </div>
-
-            <div className={styles.settingSection}>
-              <div className={styles.sectionHeader}>HIỆP ĐẤU</div>
-
-              <div className={styles.settingRow}>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setRoundsPerMatch((v) => Math.max(1, v - 1))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{roundsPerMatch}</span>
-                  <button
-                    type="button"
-                    onClick={() => setRoundsPerMatch((v) => v + 1)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>Số hiệp mỗi trận đấu</span>
-              </div>
-
-              <div className={styles.settingRow}>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setRoundTimeSeconds((v) => Math.max(10, v - 10))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{roundTimeSeconds}</span>
-                  <button
-                    type="button"
-                    onClick={() => setRoundTimeSeconds((v) => v + 10)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>Thời gian mỗi hiệp (giây)</span>
-              </div>
-
-              <div className={styles.settingRow}>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setBreakTimeSeconds((v) => Math.max(5, v - 5))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{breakTimeSeconds}</span>
-                  <button
-                    type="button"
-                    onClick={() => setBreakTimeSeconds((v) => v + 5)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>Thời gian nghỉ giữa hiệp (giây)</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setResetScoreBetweenRounds((v) => !v)}
-                className={styles.checkboxRow}
-              >
-                <span
-                  className={clsx(
-                    styles.checkbox,
-                    resetScoreBetweenRounds && styles.checkboxActive,
-                  )}
-                >
-                  {resetScoreBetweenRounds ? <Check size={14} color="#fff" /> : null}
-                </span>
-                <span className={styles.settingLabel}>Reset điểm số khi chuyển hiệp</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setResetPenaltiesBetweenRounds((v) => !v)}
-                className={styles.checkboxRow}
-              >
-                <span
-                  className={clsx(
-                    styles.checkbox,
-                    resetPenaltiesBetweenRounds && styles.checkboxActive,
-                  )}
-                >
-                  {resetPenaltiesBetweenRounds ? <Check size={14} color="#fff" /> : null}
-                </span>
-                <span className={styles.settingLabel}>Reset điểm phạt khi chuyển hiệp</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setTrackRoundWinners((v) => !v)}
-                className={styles.checkboxRow}
-              >
-                <span
-                  className={clsx(styles.checkbox, trackRoundWinners && styles.checkboxActive)}
-                >
-                  {trackRoundWinners ? <Check size={14} color="#fff" /> : null}
-                </span>
-                <span className={styles.settingLabel}>
-                  Ghi nhận người thắng theo hiệp (Round Winners)
-                </span>
-              </button>
-            </div>
-
-            <div className={styles.settingSection}>
-              <div className={styles.sectionHeader}>ĐIỀU KIỆN KẾT THÚC</div>
-
-              <div className={styles.checkboxWithStepRow}>
-                <button
-                  type="button"
-                  onClick={() => setEnableDisqualify((v) => !v)}
-                  className={clsx(styles.checkbox, enableDisqualify && styles.checkboxActive)}
-                >
-                  {enableDisqualify ? <Check size={14} color="#fff" /> : null}
-                </button>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setPenaltiesToDisqualify((v) => Math.max(1, v - 1))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{penaltiesToDisqualify}</span>
-                  <button
-                    type="button"
-                    onClick={() => setPenaltiesToDisqualify((v) => v + 1)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>
-                  Bật truất quyền thi đấu theo số lỗi (Disqualification)
-                </span>
-              </div>
-
-              <div className={styles.checkboxWithStepRow}>
-                <button
-                  type="button"
-                  onClick={() => setEnablePointDiff((v) => !v)}
-                  className={clsx(styles.checkbox, enablePointDiff && styles.checkboxActive)}
-                >
-                  {enablePointDiff ? <Check size={14} color="#fff" /> : null}
-                </button>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setPointDiff((v) => Math.max(1, v - 1))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{pointDiff}</span>
-                  <button
-                    type="button"
-                    onClick={() => setPointDiff((v) => v + 1)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>
-                  Cách biệt điểm số để thắng hiệp (Point Gap)
-                </span>
-              </div>
-
-              <div className={styles.checkboxWithStepRow}>
-                <button
-                  type="button"
-                  onClick={() => setEnablePointWin((v) => !v)}
-                  className={clsx(styles.checkbox, enablePointWin && styles.checkboxActive)}
-                >
-                  {enablePointWin ? <Check size={14} color="#fff" /> : null}
-                </button>
-                <div className={styles.stepControls}>
-                  <button
-                    type="button"
-                    onClick={() => setPointsToWin((v) => Math.max(1, v - 1))}
-                    className={styles.stepBtn}
-                  >
-                    −
-                  </button>
-                  <span className={styles.stepVal}>{pointsToWin}</span>
-                  <button
-                    type="button"
-                    onClick={() => setPointsToWin((v) => v + 1)}
-                    className={styles.stepBtn}
-                  >
-                    +
-                  </button>
-                </div>
-                <span className={styles.settingLabel}>Điểm số tối đa để thắng ngay</span>
-              </div>
-            </div>
-
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                onClick={() => setShowSettings(false)}
-                className={styles.cancelBtn}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  action({ type: 'setDuration', seconds: roundTimeSeconds });
-                  setShowSettings(false);
-                }}
-                className={styles.saveBtn}
-              >
-                Lưu và bắt đầu trận mới
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {settingsDialog}
     </div>
   );
 }

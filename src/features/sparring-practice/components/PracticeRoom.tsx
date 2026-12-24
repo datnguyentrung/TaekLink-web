@@ -221,7 +221,7 @@ export function PracticeRoom() {
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [videoAspectRatio, setVideoAspectRatio] = useState<number | null>(null);
+  const [videoAspect, setVideoAspect] = useState<{ url: string | null; ratio: number } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
 
@@ -238,9 +238,12 @@ export function PracticeRoom() {
   const statusLabel = formatPracticeStatusLabel(snapshot.status, countdownSeconds);
   const winnerLabel = getPracticeWinnerLabel(snapshot.redScore, snapshot.blueScore);
 
-  useEffect(() => {
-    setVideoAspectRatio(null);
-  }, [snapshot.videoUrl]);
+  // A ratio only applies to the video it was measured from.
+  const videoAspectRatio = videoAspect?.url === snapshot.videoUrl ? videoAspect.ratio : null;
+  const setVideoAspectRatio = useCallback(
+    (ratio: number) => setVideoAspect({ url: snapshot.videoUrl, ratio }),
+    [snapshot.videoUrl],
+  );
 
   useEffect(() => {
     const el = stageRef.current;

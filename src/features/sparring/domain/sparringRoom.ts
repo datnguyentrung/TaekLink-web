@@ -30,3 +30,13 @@ export const EMPTY_SPARRING_SNAPSHOT: SparringSnapshot = {
   running: false,
   ended: false,
 };
+
+export function normalizeStep(value: string, maximum: number): string {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return '1';
+  return String(Math.min(maximum, Math.max(1, parsed)));
+}
+
+export function stepAmount(value: string, maximum: number): number {
+  return Number(normalizeStep(value, maximum));
+}

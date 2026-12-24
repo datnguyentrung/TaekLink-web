@@ -1,0 +1,313 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
+$red: #dc2626;
+$blue: #2563eb;
+
+.page {
+  @include bp.touch-fields;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: #fff;
+  color: #111827;
+
+  button {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+  }
+
+  button:active {
+    filter: brightness(0.92);
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.rounds {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.redText {
+  color: $red;
+}
+
+.blueText {
+  color: $blue;
+}
+
+.icon,
+.key,
+.end {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f9fafb;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.icon {
+  width: 44px;
+  flex: none;
+  padding: 0;
+}
+
+.error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Portrait: both fighters side by side, clock on its own row below the cards. */
+.board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: minmax(150px, 1fr) auto auto;
+  grid-template-areas:
+    'redCard blueCard'
+    'clock clock'
+    'redPad bluePad';
+  gap: 8px;
+}
+
+.side {
+  display: contents;
+}
+
+.red {
+  --side: #{$red};
+
+  .card {
+    grid-area: redCard;
+  }
+
+  .pad {
+    grid-area: redPad;
+  }
+}
+
+.blue {
+  --side: #{$blue};
+
+  .card {
+    grid-area: blueCard;
+  }
+
+  .pad {
+    grid-area: bluePad;
+  }
+}
+
+.card {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 0;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--side);
+  color: #fff;
+
+  button {
+    max-width: 100%;
+    min-height: 32px;
+  }
+}
+
+.name {
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.score {
+  font-size: min(58cqh, 62cqw);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.penaltyCount {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pad {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.scoreUp {
+  min-height: 72px;
+  border: none;
+  border-radius: 12px;
+  background: var(--side);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.penaltyKeys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.clock {
+  grid-area: clock;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+
+  > .key {
+    min-width: 56px;
+  }
+}
+
+.timer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 80px;
+  border: none;
+  border-radius: 12px;
+  background: #111827;
+  color: #fff;
+
+  span {
+    font-size: 48px;
+    font-weight: 900;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+
+  small {
+    font-size: 12px;
+    opacity: 0.75;
+  }
+}
+
+.timerRunning {
+  background: #15803d;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+
+  label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+}
+
+.footer {
+  display: flex;
+  gap: 8px;
+
+  > button {
+    flex: 1;
+  }
+
+  > .end {
+    border-color: $red;
+    background: #fff;
+    color: #b91c1c;
+  }
+}
+
+/* Spectator view: cards fill the screen, clock stays readable from a distance. */
+.display {
+  .board {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'redCard blueCard'
+      'clock clock';
+  }
+
+  .timer {
+    min-height: 120px;
+
+    span {
+      font-size: 72px;
+    }
+  }
+}
+
+@media (orientation: landscape) {
+  .board,
+  .display .board {
+    grid-template-columns: 1fr minmax(180px, 0.9fr) 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'redCard clock blueCard'
+      'redPad clock bluePad';
+  }
+
+  .display .board {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'redCard clock blueCard';
+  }
+
+  .clock {
+    flex-direction: column;
+  }
+
+  .scoreUp {
+    min-height: 56px;
+    font-size: 26px;
+  }
+
+  .pad {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+
+    .penaltyKeys {
+      grid-column: 1 / -1;
+    }
+  }
+}

@@ -1,5 +1,8 @@
+@use '@/styles/mixins/breakpoints' as bp;
+
 .lobbyPage {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--bg-canvas, #fafafc);
@@ -129,7 +132,9 @@
 
 .roomPage {
   height: 100vh;
+  height: 100dvh;
   max-height: 100vh;
+  max-height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -423,5 +428,68 @@
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+}
+
+@include bp.phone {
+  .header {
+    height: auto;
+    min-height: 56px;
+    gap: 8px;
+    padding: env(safe-area-inset-top) 12px 0;
+  }
+
+  .headerLeft {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .headerLeft h1,
+  .headerLeft h2 {
+    font-size: 15px;
+  }
+
+  .statusBadge {
+    flex: none;
+    padding: 4px 10px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .content {
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+
+  /* One scroll container: video keeps its ratio, the score panel flows under it. */
+  .videoStage {
+    flex: none;
+    height: min(56vw, 40dvh);
+  }
+
+  .panel {
+    flex: none;
+    min-width: 0;
+    overflow: visible;
+    padding: 14px;
+  }
+
+  .finishedCard {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@include bp.touch {
+  @include bp.touch-fields;
+
+  .backBtn {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .actionBtn,
+  .startBtn {
+    min-height: 48px;
   }
 }

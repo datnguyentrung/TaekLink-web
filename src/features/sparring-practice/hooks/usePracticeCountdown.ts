@@ -8,11 +8,10 @@ export function usePracticeCountdown(
   status: PracticeStatus,
   countdownEndsAtEpochMs: number,
 ): number | null {
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [countdown, setCountdown] = useState<{ endsAt: number; seconds: number } | null>(null);
 
   useEffect(() => {
     if (status !== 'COUNTDOWN') {
-      setSecondsLeft(null);
       return;
     }
 
@@ -28,15 +27,21 @@ export function usePracticeCountdown(
     const update = () => {
       const remaining = Math.max(0, targetEndMs - Date.now());
       const next = Math.max(1, Math.min(3, Math.ceil(remaining / 1000)));
-      setSecondsLeft(next);
+      setCountdown({ endsAt: countdownEndsAtEpochMs, seconds: next });
     };
 
     update();
     const interval = setInterval(update, 100);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      setCountdown(null);
+    };
   }, [countdownEndsAtEpochMs, status]);
 
-  return secondsLeft;
+  // Ignore a value left over from an earlier countdown.
+  return status === 'COUNTDOWN' && countdown?.endsAt === countdownEndsAtEpochMs
+    ? countdown.seconds
+    : null;
 }
 
 export function formatPracticeStatusLabel(
