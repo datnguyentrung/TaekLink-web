@@ -11,10 +11,16 @@ export interface PreparedVideo {
   fps: number;
   width: number;
   height: number;
-  /** Exactly how many frames feedVideo() will offer: one per 1/fps step, centred in each frame interval. */
+  /** Exactly how many frames feedVideo() will offer: one per MP4 PTS entry when available, else one per 1/fps step. */
   expectedFrames: number;
   /** 'container': frame count/rate read from the file (exact). 'estimated': measured during playback (cannot be verified). */
   fpsSource: 'container' | 'estimated';
+  /** Per-frame presentation timestamps in seconds from mp4-info.ts (enables VFR-accurate decoding). */
+  ptsSec?: readonly number[];
+  /** True when container stts indicates Variable Frame Rate. */
+  isVfr?: boolean;
+  /** 0-based keyframe sample indices from mp4-info.ts stss. */
+  keyframes?: readonly number[];
   dispose(): void;
 }
 
@@ -117,6 +123,9 @@ export async function prepareVideo(file: File, signal?: AbortSignal): Promise<Pr
       height: video.videoHeight,
       expectedFrames: info ? info.frameCount : expectedFrameCount(durationSec, fps),
       fpsSource: info ? 'container' : 'estimated',
+      ptsSec: info && info.ptsSec.length === info.frameCount ? info.ptsSec : undefined,
+      isVfr: info?.isVfr,
+      keyframes: info?.keyframes,
       dispose,
     };
   } catch (error) {
@@ -150,34 +159,53 @@ export interface FeedVideoOptions {
 }
 
 /**
- * Seek-based, one frame per 1/fps step: every step is offered exactly once, in order. Backpressure instead of dropping.
- * A step whose seek keeps failing is reported to the queue as a source drop (visible in the metrics), never skipped silently.
+ * Seek-based sequential feeder: uses exact container VFR `ptsSec[]` when available, falling back
+ * to uniform `(i + 0.5) / fps` stepping when container timestamps are absent (e.g. WebM).
+ * Every frame is offered once, in order, with backpressure instead of dropping.
  */
 export async function feedVideo(p: PreparedVideo, o: FeedVideoOptions): Promise<{ offered: number; seekFailures: number }> {
   const { video } = p;
   const step = 1 / p.fps;
+  const ptsList = p.ptsSec && p.ptsSec.length === p.expectedFrames ? p.ptsSec : null;
   const scale = Math.min(1, o.maxEdge / Math.max(p.width, p.height));
   const rw = Math.max(1, Math.round(p.width * scale));
   const rh = Math.max(1, Math.round(p.height * scale));
   let offered = 0;
   let seekFailures = 0;
+  let lastTMs = -Infinity;
+
   for (let i = 0; i < p.expectedFrames; i++) {
-    const t = (i + 0.5) * step;
+    let reportSec: number;
+    let seekSec: number;
+    if (ptsList) {
+      reportSec = ptsList[i];
+      const nextPts = i + 1 < ptsList.length ? ptsList[i + 1] : Math.min(p.durationSec, reportSec + step);
+      const delta = nextPts > reportSec ? nextPts - reportSec : step;
+      // Nudge slightly inside the frame interval so <video> reliably lands on frame i
+      seekSec = Math.min(p.durationSec, reportSec + Math.min(delta * 0.5, 0.015));
+    } else {
+      reportSec = (i + 0.5) * step;
+      seekSec = reportSec;
+    }
+
     if (o.signal.aborted) throw o.signal.reason ?? new DOMException('Aborted', 'AbortError');
     while (o.queue.size >= o.window) {
       await sleep(4);
       if (o.signal.aborted) throw o.signal.reason ?? new DOMException('Aborted', 'AbortError');
     }
-    if (!(await seekTo(video, t, o.signal))) {
+    if (!(await seekTo(video, seekSec, o.signal))) {
       seekFailures += 1;
       o.queue.noteSourceDropped(1);
       continue;
     }
     const bitmap = await createImageBitmap(video, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'medium' });
-    o.queue.enqueue(t * 1000, bitmap);
+    let tMs = reportSec * 1000;
+    if (tMs <= lastTMs) tMs = lastTMs + 0.001;
+    lastTMs = tMs;
+    o.queue.enqueue(tMs, bitmap);
     offered += 1;
     o.kick();
-    o.onProgress?.(Math.min(1, t / p.durationSec), offered);
+    o.onProgress?.(Math.min(1, (i + 1) / Math.max(1, p.expectedFrames)), offered);
   }
   return { offered, seekFailures };
 }

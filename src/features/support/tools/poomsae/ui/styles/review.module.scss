@@ -332,3 +332,124 @@
     padding-bottom: calc(var(--safe-bottom) + 10px);
   }
 }
+
+.integrityBar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--pm-arena-line);
+  min-width: 0;
+}
+
+.integrityBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.tierBadge,
+.eligibleBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tierBadge {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e5e9f2;
+
+  &[data-tier='high'] {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86efac;
+  }
+
+  &[data-tier='medium'] {
+    background: rgba(245, 165, 36, 0.2);
+    color: #fcd34d;
+  }
+
+  &[data-tier='low'] {
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+  }
+}
+
+.eligibleBadge {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--pm-arena-dim);
+
+  &[data-eligible='true'] {
+    color: #bbf7d0;
+  }
+
+  &[data-eligible='false'] {
+    color: #fca5a5;
+  }
+}
+
+.gapsDetails {
+  font-size: 12px;
+  color: #fcd34d;
+  min-width: 0;
+
+  summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+}
+
+.gapsList {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  li {
+    min-width: 0;
+  }
+
+  button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    width: 100%;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #e5e9f2;
+    font-size: 11.5px;
+    text-align: left;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+  }
+}
+
+.gapTime {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: #fcd34d;
+}
+
+.gapCause {
+  color: var(--pm-arena-dim);
+  overflow-wrap: anywhere;
+}

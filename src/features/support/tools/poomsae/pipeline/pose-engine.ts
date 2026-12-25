@@ -26,10 +26,15 @@ export interface PoseEngineInfo {
   mode: 'worker' | 'main-thread';
 }
 
+export interface PoseDetectOptions {
+  /** Transfer the source ImageBitmap directly to the pose worker without cloning it a second time. */
+  transferSource?: boolean;
+}
+
 export interface PoseEngine {
   readonly info: PoseEngineInfo;
   /** Must be called with strictly increasing tMs. Safe to call sequentially only (one in flight). */
-  detect(source: ImageBitmap, tMs: number): Promise<PoseObservation>;
+  detect(source: ImageBitmap, tMs: number, opts?: PoseDetectOptions): Promise<PoseObservation>;
   /** Rebuild the current model on another processor, between frames. */
   switchDelegate(delegate: DelegateMode): Promise<void>;
   /** Replace the underlying model between frames (e.g. full -> lite under sustained load). Resets the tracking graph. */
@@ -123,10 +128,12 @@ export async function createPoseEngine(variant: ModelVariant, delegate: Delegate
     get info() {
       return infoOf();
     },
-    async detect(source, tMs) {
+    async detect(source, tMs, opts) {
       if (closed) throw new Error('Pose engine closed.');
       const frame =
-        backend.kind === 'worker' ? await backend.det.detectAsync(source, tMs) : backend.det.detect(source, tMs);
+        backend.kind === 'worker'
+          ? await backend.det.detectAsync(source, tMs, undefined, opts)
+          : backend.det.detect(source, tMs);
       return toObservation(frame);
     },
     async switchDelegate(next) {

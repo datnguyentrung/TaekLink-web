@@ -26,6 +26,15 @@ interface Props {
   onViewModeChange?: (mode: Mode) => void;
 }
 
+function formatEta(sec: number | null): string | null {
+  if (sec === null || !Number.isFinite(sec)) return null;
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `~${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `~${m}m ${String(rem).padStart(2, '0')}s`;
+}
+
 /** The single large viewing area. What it shows depends only on mode + phase. */
 export function Stage({ session, state, emptySlot, actions, viewMode, onViewModeChange }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -63,9 +72,19 @@ export function Stage({ session, state, emptySlot, actions, viewMode, onViewMode
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
-  const showLive = mode === 'live' && (phase === 'ready' || phase === 'recording' || phase === 'draining');
-  const showUploadFrame = mode === 'upload' && (phase === 'analyzing' || phase === 'draining' || phase === 'scoring' || phase === 'done');
-  const busyOverlay = phase === 'loading-model' || phase === 'preparing-camera' || phase === 'scoring' || (phase === 'draining' && mode === 'upload');
+  const isRecordFirstRecording = mode === 'live' && state.liveStrategy === 'record-first-offline' && phase === 'recording';
+  const showLive = mode === 'live' && (phase === 'ready' || phase === 'recording' || (phase === 'draining' && state.liveStrategy === 'legacy-ram'));
+  const showUploadFrame =
+    (mode === 'upload' && (phase === 'analyzing' || phase === 'draining' || phase === 'scoring' || phase === 'done')) ||
+    (mode === 'live' && state.liveStrategy === 'record-first-offline' && (phase === 'analyzing' || phase === 'draining' || phase === 'scoring' || phase === 'done'));
+  const busyOverlay =
+    phase === 'loading-model' ||
+    phase === 'preparing-camera' ||
+    phase === 'scoring' ||
+    (phase === 'draining' && (mode === 'upload' || state.liveStrategy === 'record-first-offline'));
+  const showProgressHud = phase === 'analyzing' || phase === 'draining';
+  const progressPercent = state.progress !== null ? Math.round(Math.max(0, Math.min(1, state.progress)) * 100) : null;
+  const etaText = formatEta(state.etaSeconds);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -84,8 +103,9 @@ export function Stage({ session, state, emptySlot, actions, viewMode, onViewMode
       }
       fallback(canvas, w, h);
     };
-    if (mode === 'upload') {
+    if (mode === 'upload' || (mode === 'live' && state.liveStrategy === 'record-first-offline')) {
       session.setPreviewListener(({ bitmap, observation, tMs }) => {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return;
         const w = bitmap.width;
         const h = bitmap.height;
         setFrameAspect((prev) => (prev && Math.abs(prev - w / h) < 1e-3 ? prev : w / h));
@@ -107,7 +127,7 @@ export function Stage({ session, state, emptySlot, actions, viewMode, onViewMode
       });
     }
     return () => session.setPreviewListener(null);
-  }, [session, mode]);
+  }, [session, mode, state.liveStrategy]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -188,13 +208,35 @@ export function Stage({ session, state, emptySlot, actions, viewMode, onViewMode
 
         {!empty && (
           <div className={styles.hud}>
-            {(phase === 'analyzing' || phase === 'recording') && (
+            {(phase === 'analyzing' || (phase === 'recording' && !isRecordFirstRecording)) && (
               <div className={styles.viewModes}>
                 <ViewModes value={view} onChange={setView} />
               </div>
             )}
 
-            {(phase === 'analyzing' || phase === 'recording') && state.estimate?.detail && (
+            {isRecordFirstRecording && (
+              <div className={styles.recordBadge} role="status" aria-live="polite">
+                <i aria-hidden="true" />
+                <span>Đang ghi hình (ưu tiên bảo toàn toàn bộ khung hình)</span>
+              </div>
+            )}
+
+            {showProgressHud && (
+              <div className={styles.progressHud} role="status" aria-live="polite">
+                <div className={styles.progressHudRow}>
+                  <strong>{progressPercent !== null ? `${progressPercent}%` : PHASE_LABEL[phase]}</strong>
+                  <span>
+                    {state.totalFrames !== null
+                      ? `${state.processedFrames} / ${state.totalFrames} khung`
+                      : `${state.processedFrames} khung`}
+                  </span>
+                  {state.remainingFrames !== null && <span>Còn {state.remainingFrames}</span>}
+                  {etaText && <span>ETA {etaText}</span>}
+                </div>
+              </div>
+            )}
+
+            {(phase === 'analyzing' || (phase === 'recording' && !isRecordFirstRecording)) && state.estimate?.detail && (
               <ScoreOverlay
                 flashes={state.estimate.detail.deductions.filter((d) => d.t >= state.estimateAtSec - 3).slice(-2)}
                 accuracy={accuracyAt(state.estimate.detail.deductions, state.estimateAtSec)}
@@ -230,15 +272,20 @@ export function Stage({ session, state, emptySlot, actions, viewMode, onViewMode
                   <i />
                 </span>
                 <strong>{PHASE_LABEL[phase]}</strong>
-                {phase === 'draining' && state.metrics && <small>Còn {state.metrics.backlog} khung hình</small>}
+                {phase === 'draining' && (
+                  <small>
+                    {state.remainingFrames !== null ? `Còn ${state.remainingFrames} khung hình` : state.metrics ? `Còn ${state.metrics.backlog} khung hình` : ''}
+                    {etaText ? ` · ETA ${etaText}` : ''}
+                  </small>
+                )}
               </div>
             )}
           </div>
         )}
       </div>
-      {mode === 'upload' && phase === 'analyzing' && state.progress !== null && (
+      {phase === 'analyzing' && state.progress !== null && (
         <div className={styles.progress} aria-hidden="true">
-          <span style={{ transform: `scaleX(${state.progress})` }} />
+          <span style={{ transform: `scaleX(${Math.max(0, Math.min(1, state.progress))})` }} />
         </div>
       )}
       {actions && <div className={styles.dock}>{actions}</div>}

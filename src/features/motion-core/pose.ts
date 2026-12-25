@@ -66,8 +66,18 @@ export async function createMediaPipePoseAdapter(
   }
 }
 
+export interface DetectAsyncOptions {
+  /** Transfer an ImageBitmap directly to the worker without cloning via createImageBitmap(). */
+  transferSource?: boolean
+}
+
 export interface AsyncPoseDetector {
-  detectAsync(source: PoseSource, tMs: number, sourceTimeMs?: number): Promise<Frame>
+  detectAsync(
+    source: PoseSource,
+    tMs: number,
+    sourceTimeMs?: number,
+    opts?: DetectAsyncOptions,
+  ): Promise<Frame>
   close(): void
   readonly delegate: DelegateMode
   /** Why GPU was requested but CPU is in use. */
@@ -183,11 +193,26 @@ export async function createWorkerPoseAdapter(
       return gpuError
     },
     workerMode: 'worker' as const,
-    async detectAsync(source: PoseSource, tMs: number, sourceTimeMs = performance.now()): Promise<Frame> {
+    async detectAsync(
+      source: PoseSource,
+      tMs: number,
+      sourceTimeMs = performance.now(),
+      opts?: DetectAsyncOptions,
+    ): Promise<Frame> {
       if (closed) throw new Error('Worker pose detector is closed.')
       const id = nextId++
       const aspect = sourceAspect(source)
-      const bitmap = await createImageBitmap(source as ImageBitmapSource)
+      const transferDirect =
+        opts?.transferSource === true &&
+        typeof ImageBitmap !== 'undefined' &&
+        source instanceof ImageBitmap
+      const bitmap = transferDirect
+        ? source
+        : await createImageBitmap(source as ImageBitmapSource)
+      if (closed) {
+        if (!transferDirect) bitmap.close()
+        throw new Error('Worker pose detector is closed.')
+      }
       return new Promise<Frame>((resolve, reject) => {
         pending.set(id, { resolve, reject })
         const req: PoseWorkerRequest = {

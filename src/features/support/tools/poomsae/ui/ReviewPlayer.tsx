@@ -1,11 +1,12 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Download, Loader2, Maximize2, Minimize2, Pause, Play, Waves, X } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Maximize2, Minimize2, Pause, Play, ShieldCheck, Waves, X } from 'lucide-react';
 import { exportVideoWithMode } from '../pipeline/export-video';
 import type { ScoreReport } from '../core/scoring';
 import { accuracyAt, deductionColor, KIND_LABEL, subjectLabel, visibleAt } from '../core/deductions';
 import { flowCount } from '../core/handflow';
 import type { FlowStatus } from '../core/handflow';
-import type { SkeletonTrack } from '../pipeline/session';
+import type { SessionSummary, SkeletonTrack } from '../pipeline/session';
+import type { ConfidenceTier, GapCause } from '../pipeline/integrity';
 import { buildOverlayData, smoothTrack, toPicture } from './overlay-data';
 import { createRenderer } from './overlay-renderer';
 import type { Mode } from './overlay-renderer';
@@ -14,7 +15,7 @@ import { ViewModes } from './ViewModes';
 import { fitOverlay } from './draw';
 import { usePageFullscreen } from '../../../workbench/usePageFullscreen';
 import controls from '../../../workbench/styles/controls.module.scss';
-import { formatClock } from './format';
+import { formatClock, mmss } from './format';
 import styles from './styles/review.module.scss';
 
 export interface PlayerApi {
@@ -26,10 +27,25 @@ const FLOW_COLOR: Record<FlowStatus, string> = { smooth: '#22c55e', slow: '#f5a5
 const FLOW_LABEL: Record<FlowStatus, string> = { smooth: 'Mượt', slow: 'Chậm', broken: 'Đứt quãng', slowBroken: 'Chậm và đứt quãng' };
 const FLOW_NAME = Object.entries(FLOW_LABEL) as [FlowStatus, string][];
 
+const CONFIDENCE_LABEL: Record<ConfidenceTier, string> = {
+  high: 'Độ tin cậy cao',
+  medium: 'Độ tin cậy trung bình',
+  low: 'Độ tin cậy thấp',
+};
+
+const GAP_CAUSE_LABEL: Record<GapCause, string> = {
+  recorded_not_analyzed: 'Đã ghi nhưng chưa phân tích hết',
+  inference_failed: 'Lỗi suy luận AI',
+  invalid_landmarks: 'Khớp xương mờ / thiếu độ tin cậy',
+  occlusion_or_person_lost: 'Khuất người hoặc ra khỏi khung hình',
+  absent_in_source: 'Thiếu khung hình từ nguồn video',
+};
+
 interface Props {
   url: string;
   report: ScoreReport;
   track: SkeletonTrack;
+  summary?: SessionSummary | null;
   /** Playback position, in quarter seconds, for highlighting the list beside the video. */
   onTime?: (t: number) => void;
   /** Initial overlay mode (e.g. carried over from live camera). */
@@ -37,7 +53,7 @@ interface Props {
 }
 
 /** Replays the analysed video with the recorded skeleton, deduction pop-ups, running accuracy and a finish summary. */
-export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({ url, report, track, onTime, initialMode = 'subtle' }, ref) {
+export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({ url, report, track, summary, onTime, initialMode = 'subtle' }, ref) {
   const detail = report.detail;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -316,6 +332,53 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
             </span>
           ))}
         </p>
+
+        {summary?.integrity && (summary.integrity.confidenceTier || (summary.integrity.gaps && summary.integrity.gaps.length > 0)) && (
+          <div className={styles.integrityBar}>
+            <div className={styles.integrityBadges}>
+              {summary.integrity.confidenceTier && (
+                <span className={styles.tierBadge} data-tier={summary.integrity.confidenceTier}>
+                  {summary.integrity.confidenceTier === 'high' ? (
+                    <ShieldCheck size={13} aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle size={13} aria-hidden="true" />
+                  )}
+                  {CONFIDENCE_LABEL[summary.integrity.confidenceTier]}
+                </span>
+              )}
+              {summary.integrity.officialScoreEligible !== undefined && (
+                <span
+                  className={styles.eligibleBadge}
+                  data-eligible={summary.integrity.officialScoreEligible ? 'true' : 'false'}
+                >
+                  {summary.integrity.officialScoreEligible
+                    ? 'Đủ điều kiện chấm chính thức'
+                    : 'Chưa đủ điều kiện chấm chính thức'}
+                </span>
+              )}
+            </div>
+            {summary.integrity.gaps && summary.integrity.gaps.length > 0 && (
+              <details className={styles.gapsDetails}>
+                <summary>
+                  <AlertTriangle size={13} aria-hidden="true" />
+                  Phát hiện {summary.integrity.gaps.length} khoảng trống dữ liệu (&gt;{(summary.integrity.gapThresholdSec ?? 0.25).toFixed(2)}s)
+                </summary>
+                <ul className={styles.gapsList}>
+                  {summary.integrity.gaps.map((g, idx) => (
+                    <li key={`${g.fromSeq}-${g.toSeq}-${idx}`}>
+                      <button type="button" onClick={() => seek(g.startSec)}>
+                        <span className={styles.gapTime}>
+                          {mmss(g.startSec)}–{mmss(g.endSec)} ({g.durationSec.toFixed(2)}s)
+                        </span>
+                        <span className={styles.gapCause}>{GAP_CAUSE_LABEL[g.cause]}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

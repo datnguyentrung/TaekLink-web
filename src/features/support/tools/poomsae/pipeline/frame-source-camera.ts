@@ -211,13 +211,20 @@ function startWithVideoCallback(o: StartCaptureOptions): CameraCapture {
     const tMs = mediaMs - firstMediaMs;
     // Read per frame: turning the phone swaps the picture's sides mid-recording.
     const { w, h } = resizeFor(video.videoWidth || o.handle.width, video.videoHeight || o.handle.height, o.maxEdge);
+    // Capture immediately inside onFrame so pixels match `tMs` before <video> advances.
+    const bitmapPromise = createImageBitmap(video, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' });
+    bitmapPromise.catch(() => undefined);
     pending = pending.then(async () => {
       try {
-        const bitmap = await createImageBitmap(video, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' });
+        const bitmap = await bitmapPromise;
+        if (stopped) {
+          bitmap.close();
+          return;
+        }
         o.queue.enqueue(tMs, bitmap);
         o.kick();
       } catch (error) {
-        o.onError(error);
+        if (!stopped) o.onError(error);
       }
     });
     handle = video.requestVideoFrameCallback(onFrame);

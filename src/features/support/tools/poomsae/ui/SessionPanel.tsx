@@ -13,6 +13,21 @@ function Row({ label, value, warn }: { label: string; value: string | number; wa
   );
 }
 
+function formatEta(sec: number | null): string | null {
+  if (sec === null || !Number.isFinite(sec)) return null;
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `~${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `~${m}m ${String(rem).padStart(2, '0')}s`;
+}
+
+const CONFIDENCE_LABEL = {
+  high: 'Cao',
+  medium: 'Trung bình',
+  low: 'Thấp',
+} as const;
+
 export function Diagnostics({ state }: { state: SessionState }) {
   const m = state.metrics;
   const s = state.summary;
@@ -36,8 +51,13 @@ export function Diagnostics({ state }: { state: SessionState }) {
         <Row label="Trùng thời điểm" value={m.duplicates} warn={m.duplicates > 0} />
         <Row label="Sai thứ tự thời gian" value={m.outOfOrder} warn={m.outOfOrder > 0} />
         {state.engine && <Row label="Mô hình" value={`${state.engine.variant} · ${state.engine.delegate} · ${state.engine.mode === 'worker' ? 'worker' : 'luồng chính'}`} />}
+        {state.storageBackend && <Row label="Lưu trữ tạm" value={state.storageBackend.toUpperCase()} />}
         {s && <Row label="Khung không thấy người" value={s.noPoseFrames} />}
         {s?.expectedFrames != null && <Row label="Số khung dự kiến" value={s.expectedFrames} />}
+        {s?.integrity.confidenceTier && <Row label="Độ tin cậy" value={CONFIDENCE_LABEL[s.integrity.confidenceTier]} warn={s.integrity.confidenceTier === 'low'} />}
+        {s?.integrity.gaps && s.integrity.gaps.length > 0 && (
+          <Row label="Khoảng trống (>0.25s)" value={s.integrity.gaps.length} warn />
+        )}
       </dl>
       {s && (
         <p className={styles.integrity} data-ok={s.integrity.intact}>
@@ -88,28 +108,71 @@ const STEPS: Record<'upload' | 'live', Step[]> = {
   ],
 };
 
+const STEPS_LIVE_RECORD_FIRST: Step[] = [
+  { label: 'Mở camera', phases: ['preparing-camera'] },
+  { label: 'Ghi hình bài quyền', phases: ['ready', 'recording'] },
+  { label: 'Tải mô hình & phân tích khung hình', phases: ['loading-model', 'analyzing', 'draining'] },
+  { label: 'Tổng hợp điểm', phases: ['scoring'] },
+];
+
 /** What is happening during a run: where it is, the provisional score, anything the athlete should know. */
 export function RunPanel({ state }: { state: SessionState }) {
   const { phase, mode, metrics: m, estimate } = state;
-  const steps = STEPS[mode ?? 'upload'];
+  const isRecordFirst = mode === 'live' && state.liveStrategy === 'record-first-offline';
+  const steps = isRecordFirst ? STEPS_LIVE_RECORD_FIRST : STEPS[mode ?? 'upload'];
   const current = steps.findIndex((s) => s.phases.includes(phase));
-  const scoring = phase === 'analyzing' || phase === 'recording';
-  const percent = mode === 'upload' && phase === 'analyzing' && state.progress !== null ? Math.round(state.progress * 100) : null;
+  const scoring = (phase === 'analyzing' && mode === 'upload') || (phase === 'recording' && !isRecordFirst);
+  const showProgressHud = phase === 'analyzing' || phase === 'draining';
+  const percent = showProgressHud && state.progress !== null ? Math.round(Math.max(0, Math.min(1, state.progress)) * 100) : null;
+  const etaText = formatEta(state.etaSeconds);
   return (
     <>
       <section className={styles.section}>
-        <h2 aria-live="polite">{PHASE_LABEL[phase]}</h2>
+        <h2 aria-live="polite">
+          {isRecordFirst && phase === 'recording' ? 'Đang ghi hình' : PHASE_LABEL[phase]}
+        </h2>
         <p className={styles.note}>{findForm(state.formId) ? `Chấm theo bài ${findForm(state.formId)?.name}` : 'Tập tự do, không chấm theo bài'}</p>
-        {percent !== null && (
-          <div role="progressbar" aria-label="Tiến độ phân tích" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-            <p className={styles.big}>
-              <strong>{percent}</strong>
-              <span>%</span>
+        {isRecordFirst && phase === 'recording' && (
+          <div className={styles.recordCard} role="status" aria-live="polite">
+            <span className={styles.recordBadge}>
+              <i aria-hidden="true" />
+              Đang ghi hình (ưu tiên bảo toàn toàn bộ khung hình)
+            </span>
+            <p className={styles.note}>
+              Hệ thống ưu tiên ghi trọn vẹn từng khung hình vào bộ nhớ{state.storageBackend ? ` (${state.storageBackend.toUpperCase()})` : ''} và sẽ phân tích đầy đủ ngay sau khi bạn dừng ghi.
             </p>
-            {m && <p className={styles.note}>{m.processed} khung hình đã xử lý</p>}
           </div>
         )}
-        {mode === 'live' && (phase === 'recording' || phase === 'draining') && m && (
+        {showProgressHud && (
+          <div
+            className={styles.progressHud}
+            role="progressbar"
+            aria-label="Tiến độ phân tích"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent ?? 0}
+          >
+            {percent !== null && (
+              <p className={styles.big}>
+                <strong>{percent}</strong>
+                <span>%</span>
+              </p>
+            )}
+            <div className={styles.progressTrack} aria-hidden="true">
+              <span style={{ transform: `scaleX(${Math.max(0, Math.min(1, state.progress ?? 0))})` }} />
+            </div>
+            <div className={styles.progressMeta}>
+              <span>
+                {state.totalFrames !== null
+                  ? `${state.processedFrames} / ${state.totalFrames} khung hình`
+                  : `${state.processedFrames} khung hình đã xử lý`}
+              </span>
+              {state.remainingFrames !== null && <span>Còn {state.remainingFrames} khung</span>}
+              {etaText && <span>ETA {etaText}</span>}
+            </div>
+          </div>
+        )}
+        {mode === 'live' && !isRecordFirst && (phase === 'recording' || phase === 'draining') && m && (
           <p className={styles.note}>
             Độ trễ {Math.round(m.lastLatencyMs)} ms, đang chờ {m.backlog} khung hình
           </p>

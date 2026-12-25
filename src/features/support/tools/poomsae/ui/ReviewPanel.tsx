@@ -33,7 +33,7 @@ export function ReviewPanel({ url, report, track, summary, tab, onTabChange, ini
     <Workspace id="poomsae-workspace"
       flush
       stickyArena
-      arena={<ReviewPlayer ref={player} url={url} report={report} track={track} onTime={setTime} initialMode={initialMode} />}
+      arena={<ReviewPlayer ref={player} url={url} report={report} track={track} summary={summary} onTime={setTime} initialMode={initialMode} />}
       panel={<Inspector report={report} summary={summary} tab={tab} onTabChange={onTabChange} replay={{ track, time, seek }} footer={footer} />}
     />
   );

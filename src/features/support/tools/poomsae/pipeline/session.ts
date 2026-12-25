@@ -20,6 +20,17 @@ import { startLiveRecorder } from './live-recorder';
 import type { LiveRecorder } from './live-recorder';
 import { cameraErrorMessage, openCamera, startCameraCapture } from './frame-source-camera';
 import type { CameraCapture, CameraCaptureKind, CameraHandle } from './frame-source-camera';
+import { DEFAULT_PIPELINE_FLAGS, readPipelineFlags } from './flags';
+import type { PoomsaePipelineFlags } from './flags';
+import { createScoringClient } from './scoring-client';
+import type { ScoringClient } from './scoring-client';
+import { FrameManifest, reconcileFrames } from './reconciler';
+import { PipelineTelemetry } from './telemetry';
+import type { TelemetrySnapshot } from './telemetry';
+import { computeIndependentPoolConfig } from './resource-manager';
+import { CheckpointManager } from '../storage/checkpoint';
+import { cleanupOrphanSessions, createMediaStore, estimateStorageQuota } from '../storage/media-store';
+import type { PersistentMediaStore } from '../storage/media-store';
 
 export type SessionMode = 'upload' | 'live';
 export type SessionPhase =
@@ -48,6 +59,7 @@ export interface SessionSummary {
   model: { start: ModelVariant; end: ModelVariant; switchedAtSeq: number | null; delegate: PoseEngineInfo['delegate']; mode: PoseEngineInfo['mode'] };
   capture: { kind: CameraCaptureKind | 'video-seek'; exactDropCount: boolean };
   wallMs: number;
+  telemetry?: TelemetrySnapshot;
 }
 
 /** The GPU cannot be used and the user has to decide. `stage`: when it was found out. */
@@ -87,6 +99,18 @@ export interface SessionState {
   camera: { width: number; height: number; frameRate: number; mirrored: boolean; canSwitch: boolean } | null;
   /** Object URL of the analysed video, kept after scoring so it can be replayed with the skeleton. Upload mode only. */
   reviewUrl: string | null;
+  /** Number of frames processed so far in the current analysis run. */
+  processedFrames: number;
+  /** Total expected frames for the current analysis run, when known. */
+  totalFrames: number | null;
+  /** Remaining frames to process, when known. */
+  remainingFrames: number | null;
+  /** Smoothed estimated time remaining in seconds during analyzing/draining. */
+  etaSeconds: number | null;
+  /** Persistent media store backend used for PA7 live recording ('opfs' | 'indexeddb' | 'memory' | null). */
+  storageBackend: string | null;
+  /** Active live capture strategy from pipeline flags. */
+  liveStrategy: PoomsaePipelineFlags['liveStrategy'];
 }
 
 /** Per-frame skeleton of an analysed video, in analysis order (ascending `t`, seconds). */
@@ -124,6 +148,8 @@ export interface SessionConfig {
   formId: string | null;
   /** The rule set chosen right now. Read once when a run starts, so later edits wait for the next one. */
   readRuleSet: () => { name: string; rules: ScoringRules };
+  /** Optional feature flag overrides for PA1 + PA7 pipeline behavior. */
+  flags?: Partial<PoomsaePipelineFlags>;
 }
 
 export const DEFAULT_SESSION_CONFIG: SessionConfig = {
@@ -163,6 +189,12 @@ const INITIAL: SessionState = {
   backlogCap: 0,
   camera: null,
   reviewUrl: null,
+  processedFrames: 0,
+  totalFrames: null,
+  remainingFrames: null,
+  etaSeconds: null,
+  storageBackend: null,
+  liveStrategy: DEFAULT_PIPELINE_FLAGS.liveStrategy,
 };
 
 type Listener = (state: SessionState) => void;
@@ -185,15 +217,27 @@ export class PoomsaeSession {
   private state: SessionState = INITIAL;
   private readonly listeners = new Set<Listener>();
   private readonly config: SessionConfig;
+  private readonly flags: PoomsaePipelineFlags;
   private generation = 0;
   private gpuAnswer: ((useCpu: boolean) => void) | null = null;
   private abort: AbortController | null = null;
   private engine: PoseEngine | null = null;
+  private scoringClient: ScoringClient | null = null;
   private queue: FrameQueue<ImageBitmap> | null = null;
   private processor: OrderedProcessor<ImageBitmap, PoseObservation> | null = null;
   private camera: CameraHandle | null = null;
   private capture: CameraCapture | null = null;
   private video: PreparedVideo | null = null;
+  private mediaStore: PersistentMediaStore | null = null;
+  private sessionId = '';
+  private liveStartPromise: Promise<void> | null = null;
+  private recordTimer: ReturnType<typeof setInterval> | null = null;
+  private manifest = new FrameManifest();
+  private telemetry: PipelineTelemetry | null = null;
+  private checkpoint: CheckpointManager | null = null;
+  private totalFrames: number | null = null;
+  private analysisStartedAt = 0;
+  private smoothedEtaSec: number | null = null;
   private samples: PoseSample[] = [];
   /** Follows the camera's own movement; only for the rule that needs it. */
   private follow: { read: ReturnType<typeof createGreyReader>; tracker: CameraTracker } | null = null;
@@ -226,7 +270,13 @@ export class PoomsaeSession {
   private scoring: { ruleSet?: string; rules?: ScoringRules } = {};
   constructor(config: Partial<SessionConfig> = {}) {
     this.config = { ...DEFAULT_SESSION_CONFIG, ...config };
-    this.state = { ...INITIAL, useGpu: this.config.useGpu, formId: this.config.formId };
+    this.flags = readPipelineFlags(config.flags);
+    this.state = {
+      ...INITIAL,
+      useGpu: this.config.useGpu,
+      formId: this.config.formId,
+      liveStrategy: this.flags.liveStrategy,
+    };
   }
 
   // ---- observation -------------------------------------------------------------------------------------------
@@ -298,11 +348,66 @@ export class PoomsaeSession {
     if (!this.state.notices.includes(text)) this.patch({ notices: [...this.state.notices, text] });
   }
 
+  private computeProgressStats(): Pick<SessionState, 'processedFrames' | 'totalFrames' | 'remainingFrames' | 'etaSeconds' | 'progress'> {
+    const processed = this.queue?.metrics().processed ?? this.resultSeqs.length;
+    const total =
+      this.totalFrames ??
+      (this.state.phase === 'draining' && this.queue ? processed + this.queue.size : null);
+    const remaining =
+      total !== null
+        ? Math.max(0, total - processed)
+        : this.queue
+          ? this.queue.size
+          : null;
+
+    let etaSeconds = this.smoothedEtaSec;
+    if (remaining !== null && remaining === 0) {
+      etaSeconds = 0;
+      this.smoothedEtaSec = 0;
+    } else if (remaining !== null && processed >= 3 && this.analysisStartedAt > 0) {
+      const elapsed = Math.max(0.05, (performance.now() - this.analysisStartedAt) / 1000);
+      const fps = processed / elapsed;
+      if (fps > 0) {
+        const rawEta = remaining / fps;
+        this.smoothedEtaSec =
+          this.smoothedEtaSec === null ? rawEta : this.smoothedEtaSec * 0.75 + rawEta * 0.25;
+        etaSeconds = Math.max(0, this.smoothedEtaSec);
+      }
+    }
+
+    const progress =
+      total !== null && total > 0
+        ? Math.min(1, processed / total)
+        : this.state.progress;
+
+    return {
+      processedFrames: processed,
+      totalFrames: total,
+      remainingFrames: remaining,
+      etaSeconds,
+      progress,
+    };
+  }
+
   private refreshMetrics(): void {
     if (!this.queue) return;
     const elapsed =
-      this.state.mode === 'live' && this.recordStartedAt ? (performance.now() - this.recordStartedAt) / 1000 : this.state.elapsedSec;
-    this.patch({ metrics: this.queue.metrics(), engine: this.engine?.info ?? this.state.engine, elapsedSec: elapsed }, false);
+      this.state.mode === 'live' && this.state.phase === 'recording' && this.recordStartedAt
+        ? (performance.now() - this.recordStartedAt) / 1000
+        : this.state.elapsedSec;
+    const metrics = this.queue.metrics();
+    this.telemetry?.recordBacklog(metrics.backlog);
+    const isProgressPhase = this.state.phase === 'analyzing' || this.state.phase === 'draining';
+    const progressPatch = isProgressPhase ? this.computeProgressStats() : {};
+    this.patch(
+      {
+        metrics,
+        engine: this.engine?.info ?? this.state.engine,
+        elapsedSec: elapsed,
+        ...progressPatch,
+      },
+      false,
+    );
   }
 
   // ---- processor choice ----------------------------------------------------------------------------------------
@@ -358,8 +463,14 @@ export class PoomsaeSession {
   private async detect(gen: number, payload: ImageBitmap, seq: number, tMs: number): Promise<PoseObservation> {
     const engine = this.engine;
     if (!engine) throw new Error('Engine unavailable');
+    const needsPreviewBitmap =
+      this.previewListener !== null &&
+      (this.state.mode === 'upload' ||
+        (this.state.mode === 'live' && this.flags.liveStrategy === 'record-first-offline')) &&
+      performance.now() - this.lastPreviewAt > 60;
+    const transferSource = this.flags.zeroCopyTransfer && !needsPreviewBitmap;
     try {
-      if (this.wantLite && engine.info.variant !== 'lite') {
+      if (!this.flags.forbidMidRunDowngrade && this.wantLite && engine.info.variant !== 'lite') {
         this.wantLite = false;
         await engine.switchVariant('lite');
         this.switchedAtSeq = seq;
@@ -367,7 +478,7 @@ export class PoomsaeSession {
       }
       if (this.config.debugInferenceDelayMs > 0) await new Promise((r) => setTimeout(r, this.config.debugInferenceDelayMs));
       if (this.config.debugGpuFailure === 'run' && engine.info.delegate === 'GPU' && this.resultSeqs.length >= 30) throw new Error('Giả lập: mất ngữ cảnh WebGL.');
-      return await engine.detect(payload, tMs);
+      return await engine.detect(payload, tMs, transferSource ? { transferSource: true } : undefined);
     } catch (error) {
       if (engine.info.delegate !== 'GPU' || !this.alive(gen)) throw error;
       const useCpu = await this.askForCpu('run', 'GPU ngừng hoạt động giữa chừng khi đang phân tích.', error instanceof Error ? error.message : String(error));
@@ -378,6 +489,9 @@ export class PoomsaeSession {
       }
       await engine.switchDelegate('CPU');
       this.notice('Đã chuyển sang CPU theo lựa chọn của bạn.');
+      if (payload.width === 0 || payload.height === 0) {
+        throw new Error('Khung hình đã được chuyển giao trước khi GPU lỗi.', { cause: error });
+      }
       return engine.detect(payload, tMs);
     }
   }
@@ -388,6 +502,14 @@ export class PoomsaeSession {
     this.teardown();
     this.generation += 1;
     this.abort = new AbortController();
+    this.sessionId = `poomsae-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    this.manifest = new FrameManifest();
+    this.telemetry = new PipelineTelemetry();
+    this.telemetry.startLongTaskObserver();
+    this.checkpoint = this.flags.enableCheckpoints ? new CheckpointManager() : null;
+    this.totalFrames = null;
+    this.analysisStartedAt = 0;
+    this.smoothedEtaSec = null;
     this.follow = null;
     this.samples = [];
     this.resultSeqs = [];
@@ -403,7 +525,15 @@ export class PoomsaeSession {
     this.picture = [];
     this.startedAt = performance.now();
     this.snapshotRules();
-    this.state = { ...INITIAL, useGpu: this.state.useGpu, gpuMissing: this.state.gpuMissing, formId: this.state.formId, mode, phase: 'loading-model' };
+    this.state = {
+      ...INITIAL,
+      useGpu: this.state.useGpu,
+      gpuMissing: this.state.gpuMissing,
+      formId: this.state.formId,
+      liveStrategy: this.flags.liveStrategy,
+      mode,
+      phase: 'loading-model',
+    };
     this.flush();
     return this.generation;
   }
@@ -415,36 +545,80 @@ export class PoomsaeSession {
   private buildPipeline(gen: number, maxBacklog: number): void {
     this.queue = new FrameQueue<ImageBitmap>({
       maxBacklog,
-      release: (bmp) => bmp.close(),
+      release: (bmp) => {
+        try {
+          bmp.close();
+        } catch {
+          // ImageBitmap.close() on an already-transferred/detached bitmap is a safe no-op.
+        }
+      },
       onSaturated: () => {
-        if (!this.alive(gen) || this.state.mode !== 'live') return;
+        if (!this.alive(gen) || this.state.mode !== 'live' || this.flags.liveStrategy !== 'legacy-ram') return;
         this.endReason = 'backlog-cap';
         this.notice('Bộ đệm xử lý đã đầy nên hệ thống dừng ghi để không mất khung hình. Phần đã ghi vẫn được xử lý và chấm điểm.');
         void this.finishLive(gen);
       },
     });
+    const processStartedAt = new Map<number, number>();
     this.processor = new OrderedProcessor<ImageBitmap, PoseObservation>({
       queue: this.queue,
-      process: (item) => this.observe(gen, item.payload, item.seq, item.tMs),
+      process: (item) => {
+        this.manifest.record({
+          seq: item.seq,
+          ptsUs: Math.round(item.tMs * 1000),
+          status: 'decoded_pending',
+          keyFrame: item.seq === 0,
+        });
+        this.telemetry?.recordDecoded(1);
+        processStartedAt.set(item.seq, performance.now());
+        return this.observe(gen, item.payload, item.seq, item.tMs);
+      },
       onResult: (item, obs) => {
+        const started = processStartedAt.get(item.seq);
+        processStartedAt.delete(item.seq);
+        const latencyMs = started !== undefined ? Math.max(0, performance.now() - started) : 0;
         if (!this.alive(gen)) return;
         this.resultSeqs.push(item.seq);
         if (obs.world) {
           const image = obs.image && obs.image.length >= 33 ? obs.image.slice(0, 33).flatMap((p) => [p.x, p.y, p.visibility ?? 1]) : undefined;
           this.samples.push({ seq: item.seq, t: item.tMs / 1000, world: obs.world, ...(image ? { image, aspect: obs.aspect } : {}), ...(obs.camera ? { camera: [obs.camera.x, obs.camera.y, obs.camera.part] } : {}) });
-        } else this.noPose += 1;
+          this.manifest.markStatus(item.seq, 'valid_pose');
+          this.telemetry?.recordInferenceResult({ latencyMs, status: 'valid_pose' });
+        } else {
+          this.noPose += 1;
+          this.manifest.markStatus(item.seq, 'inferred_no_pose');
+          this.telemetry?.recordInferenceResult({ latencyMs, status: 'inferred_no_pose' });
+        }
         this.recordSkeleton(item.tMs / 1000, obs);
+        if (this.checkpoint && this.sessionId) {
+          void this.checkpoint
+            .save({
+              sessionId: this.sessionId,
+              lastProcessedSeq: item.seq,
+              partialSamples: this.samples,
+              manifestJson: this.manifest.toJSON(),
+            })
+            .catch(() => undefined);
+        }
         const now = performance.now();
-        if (this.previewListener && now - this.lastPreviewAt > 60) {
+        const bitmapUsable = item.payload.width > 0 && item.payload.height > 0;
+        const needsBitmap =
+          this.state.mode === 'upload' ||
+          (this.state.mode === 'live' && this.flags.liveStrategy === 'record-first-offline');
+        if (this.previewListener && now - this.lastPreviewAt > 60 && (!needsBitmap || bitmapUsable)) {
           this.lastPreviewAt = now;
           this.previewListener({ bitmap: item.payload, observation: obs, seq: item.seq, tMs: item.tMs });
         }
         this.refreshMetrics();
         this.maybeEstimate();
       },
-      onError: (_item, error) => {
+      onError: (item, error) => {
+        processStartedAt.delete(item.seq);
         if (!this.alive(gen)) return;
-        this.notice(`Một khung hình xử lý lỗi và được ghi nhận là mất: ${error instanceof Error ? error.message : String(error)}`);
+        const message = error instanceof Error ? error.message : String(error);
+        this.manifest.markStatus(item.seq, 'inference_failed', { error: message, incrementRetry: true });
+        this.telemetry?.recordInferenceResult({ latencyMs: 0, status: 'inference_failed' });
+        this.notice(`Một khung hình xử lý lỗi và được ghi nhận là mất: ${message}`);
       },
     });
   }
@@ -505,6 +679,7 @@ export class PoomsaeSession {
     this.monitor = setInterval(() => {
       if (!this.alive(gen) || !this.queue || !this.engine) return;
       this.refreshMetrics();
+      if (this.flags.forbidMidRunDowngrade) return;
       const over = !this.state.gpuPrompt && this.queue.size > this.state.backlogCap * this.config.downgradeFraction;
       if (over && this.engine.info.variant === 'full') {
         this.overloadSince ??= performance.now();
@@ -571,17 +746,44 @@ export class PoomsaeSession {
       if (video.fpsSource === 'estimated') {
         this.notice(`Không đọc được số khung hình chính xác từ tệp này; tốc độ khung hình được ước lượng (${video.fps} fps) nên không thể đối chiếu số khung đã phân tích.`);
       }
-      this.buildPipeline(gen, this.config.maxBacklogFramesUpload * 4);
-      this.patch({ phase: 'analyzing', progress: 0, backlogCap: this.config.maxBacklogFramesUpload * 4 });
+      const poolConfig = computeIndependentPoolConfig({
+        hwConcurrency: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined,
+        deviceMemoryGb: typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory : undefined,
+      });
+      const decoderWindow = Math.min(this.config.maxBacklogFramesUpload, poolConfig.decoderWindowSize);
+      this.totalFrames = video.expectedFrames;
+      this.analysisStartedAt = performance.now();
+      this.smoothedEtaSec = null;
+      this.telemetry?.markAnalysisStart();
+      this.buildPipeline(gen, Math.max(decoderWindow * 2, this.config.maxBacklogFramesUpload * 2));
+      this.patch({
+        phase: 'analyzing',
+        progress: 0,
+        processedFrames: 0,
+        totalFrames: video.expectedFrames,
+        remainingFrames: video.expectedFrames,
+        etaSeconds: null,
+        backlogCap: Math.max(decoderWindow * 2, this.config.maxBacklogFramesUpload * 2),
+      });
       this.startMonitor(gen);
       const outcome = await feedVideo(video, {
         queue: this.queue!,
         kick: () => this.processor!.kick(),
         signal: this.abort!.signal,
         maxEdge: this.config.uploadMaxEdge,
-        window: this.config.maxBacklogFramesUpload,
+        window: decoderWindow,
         onProgress: (fraction) => {
-          if (this.alive(gen)) this.patch({ progress: fraction, elapsedSec: fraction * video.durationSec }, false);
+          if (this.alive(gen)) {
+            const stats = this.computeProgressStats();
+            this.patch(
+              {
+                ...stats,
+                progress: stats.totalFrames ? stats.progress : fraction,
+                elapsedSec: fraction * video.durationSec,
+              },
+              false,
+            );
+          }
         },
       });
       if (!this.alive(gen)) return;
@@ -594,12 +796,35 @@ export class PoomsaeSession {
 
   // ---- live --------------------------------------------------------------------------------------------------------
 
-  /** Opens model + camera. The caller attaches `getCameraStream()` to a <video> for preview. */
+  /** Opens camera (and model in legacy-ram mode). The caller attaches `getCameraStream()` to a <video> for preview. */
   async prepareLive(deviceId?: string): Promise<void> {
     const gen = this.resetRun('live');
     try {
       const cam = this.config.liveCamera;
       this.patch({ phase: 'preparing-camera' });
+      if (this.flags.liveStrategy === 'record-first-offline') {
+        const [camera, quota] = await Promise.all([
+          openCamera({ ...cam, deviceId, facingMode: this.facing }).catch((e) => {
+            throw new Error(cameraErrorMessage(e));
+          }),
+          estimateStorageQuota().catch(() => null),
+          cleanupOrphanSessions().catch(() => undefined),
+        ]);
+        if (!this.alive(gen)) {
+          camera.stop();
+          return;
+        }
+        this.camera = camera;
+        if (quota?.supported && quota.availableBytes < 100 * 1024 * 1024) {
+          this.notice('Dung lượng trống trên thiết bị còn dưới 100 MB; hãy dọn bớt bộ nhớ nếu quay bài dài.');
+        }
+        const canSwitch = await hasSeveralCameras();
+        if (!this.alive(gen)) return;
+        this.patch({ phase: 'ready', backlogCap: 0, camera: this.describeCamera(camera, canSwitch) });
+        return;
+      }
+
+      // Legacy RAM-backlog path (kept intact for 0-minute rollback via liveStrategy='legacy-ram').
       const [engineOk, camera] = await Promise.all([
         this.openEngine(gen, this.config.liveStartModel),
         openCamera({ ...cam, deviceId, facingMode: this.facing }).catch((e) => {
@@ -668,7 +893,56 @@ export class PoomsaeSession {
   startLive(): void {
     this.snapshotRules();
     const gen = this.generation;
-    if (this.state.phase !== 'ready' || !this.camera || !this.queue || !this.processor) return;
+    if (this.state.phase !== 'ready' || !this.camera) return;
+
+    if (this.flags.liveStrategy === 'record-first-offline') {
+      const stream = this.camera.stream;
+      if (!stream) {
+        this.fail(gen, new Error('Không tìm thấy luồng camera để ghi hình.'));
+        return;
+      }
+      this.recordStartedAt = performance.now();
+      this.telemetry?.markRecordingStart();
+      this.patch({ phase: 'recording', elapsedSec: 0 });
+      this.notice('Đang ghi hình (ưu tiên bảo toàn toàn bộ khung hình). Hệ thống sẽ tự động phân tích đầy đủ sau khi bạn bấm Kết thúc.');
+      this.stopRecordTimer();
+      this.recordTimer = setInterval(() => {
+        if (!this.alive(gen) || this.state.phase !== 'recording') return;
+        this.patch({ elapsedSec: (performance.now() - this.recordStartedAt) / 1000 }, false);
+      }, 250);
+
+      this.liveStartPromise = (async () => {
+        try {
+          const store = await createMediaStore(this.sessionId, this.flags.storageBackend);
+          if (!this.alive(gen)) {
+            await store.close().catch(() => undefined);
+            return;
+          }
+          this.mediaStore = store;
+          this.patch({ storageBackend: store.backend }, false);
+          const recorder = startLiveRecorder(stream, {
+            store,
+            timesliceMs: 1000,
+            onChunkPersisted: ({ bytes }) => {
+              this.telemetry?.recordStorageWrite(bytes, 1);
+            },
+            onError: (err) => {
+              this.notice(`Cảnh báo ghi bộ nhớ đệm đĩa: ${err.message}`);
+            },
+          });
+          if (!recorder) {
+            throw new Error('Trình duyệt không hỗ trợ ghi hình video trực tiếp trên thiết bị này.');
+          }
+          this.recorder = recorder;
+        } catch (error) {
+          this.fail(gen, error);
+        }
+      })();
+      return;
+    }
+
+    // Legacy RAM-backlog path
+    if (!this.queue || !this.processor) return;
     try {
       this.capture = startCameraCapture({
         handle: this.camera,
@@ -680,6 +954,7 @@ export class PoomsaeSession {
       this.recorder = this.camera.stream ? startLiveRecorder(this.camera.stream) : null;
       if (!this.recorder) this.notice('Trình duyệt không ghi được video; vẫn chấm điểm nhưng sẽ không có phần xem lại.');
       this.recordStartedAt = performance.now();
+      this.telemetry?.markRecordingStart();
       this.patch({ phase: 'recording', elapsedSec: 0 });
       this.startMonitor(gen);
       if (this.capture.kind === 'video-callback') {
@@ -690,13 +965,97 @@ export class PoomsaeSession {
     }
   }
 
-  /** User pressed "Kết thúc": stop capture, drain every queued frame, then score. */
+  private stopRecordTimer(): void {
+    if (this.recordTimer) clearInterval(this.recordTimer);
+    this.recordTimer = null;
+  }
+
+  /** User pressed "Kết thúc": stop recording, analyze offline (PA7) or drain queue (legacy), then score. */
   finishLive(gen = this.generation): Promise<void> {
     if (gen !== this.generation || this.liveFinishing || this.state.phase !== 'recording') return Promise.resolve();
     this.liveFinishing = true;
     if (this.endReason === 'completed') this.endReason = 'user';
     return (async () => {
       try {
+        this.stopRecordTimer();
+        if (this.flags.liveStrategy === 'record-first-offline') {
+          if (this.liveStartPromise) {
+            await this.liveStartPromise;
+            this.liveStartPromise = null;
+          }
+          if (!this.alive(gen)) return;
+          this.telemetry?.markRecordingStop();
+          const mime = this.recorder?.mimeType ?? 'video/webm';
+          const blob = (await this.recorder?.stop()) ?? null;
+          this.recorder = null;
+          // Release camera hardware immediately before loading PoseEngine & decoding offline.
+          this.camera?.stop();
+          this.camera = null;
+          if (!this.alive(gen)) return;
+          if (!blob || blob.size === 0) {
+            throw new Error('Không thu được dữ liệu video từ phiên ghi hình.');
+          }
+          this.recording = { blob, mime };
+          this.reviewUrl = URL.createObjectURL(blob);
+
+          // Offline analysis on the recorded Blob with bounded decoder window (4..8).
+          this.patch({ phase: 'loading-model', camera: null });
+          if (!(await this.openEngine(gen, 'full'))) return;
+          const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+          const file = new File([blob], `live-${this.sessionId || Date.now()}.${ext}`, { type: mime });
+          const video = await prepareVideo(file, this.abort!.signal);
+          if (!this.alive(gen)) {
+            video.dispose();
+            return;
+          }
+          this.video = video;
+          const poolConfig = computeIndependentPoolConfig({
+            hwConcurrency: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined,
+            deviceMemoryGb: typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory : undefined,
+          });
+          const decoderWindow = poolConfig.decoderWindowSize;
+          this.totalFrames = video.expectedFrames;
+          this.analysisStartedAt = performance.now();
+          this.smoothedEtaSec = null;
+          this.telemetry?.markAnalysisStart();
+          this.buildPipeline(gen, decoderWindow * 2);
+          this.patch({
+            phase: 'analyzing',
+            progress: 0,
+            processedFrames: 0,
+            totalFrames: video.expectedFrames,
+            remainingFrames: video.expectedFrames,
+            etaSeconds: null,
+            backlogCap: decoderWindow * 2,
+          });
+          this.startMonitor(gen);
+          await feedVideo(video, {
+            queue: this.queue!,
+            kick: () => this.processor!.kick(),
+            signal: this.abort!.signal,
+            maxEdge: this.config.uploadMaxEdge,
+            window: decoderWindow,
+            onProgress: (fraction) => {
+              if (this.alive(gen)) {
+                const stats = this.computeProgressStats();
+                this.patch(
+                  {
+                    ...stats,
+                    progress: stats.totalFrames ? stats.progress : fraction,
+                    elapsedSec: fraction * video.durationSec,
+                  },
+                  false,
+                );
+              }
+            },
+          });
+          if (!this.alive(gen)) return;
+          await this.finalize(gen, video.expectedFrames);
+          return;
+        }
+
+        // Legacy RAM-backlog finish path
+        this.telemetry?.markRecordingStop();
         await this.capture?.stop();
         const blob = (await this.recorder?.stop()) ?? null;
         if (blob && this.recorder) {
@@ -717,18 +1076,50 @@ export class PoomsaeSession {
   private async finalize(gen: number, expectedFrames: number | null): Promise<void> {
     const queue = this.queue!;
     queue.close();
-    this.patch({ phase: 'draining', progress: this.state.mode === 'upload' ? 1 : null });
+    if (!this.analysisStartedAt) this.analysisStartedAt = performance.now();
+    this.patch({
+      ...this.computeProgressStats(),
+      phase: 'draining',
+      progress: this.state.mode === 'upload' || this.flags.liveStrategy === 'record-first-offline' ? 1 : null,
+    });
     await this.processor!.drain();
     if (!this.alive(gen)) return;
     this.stopMonitor();
+    this.telemetry?.markAnalysisEnd();
+    this.telemetry?.stopLongTaskObserver();
     this.refreshMetrics();
-    this.patch({ phase: 'scoring' });
-    // Yield so the "scoring" state can paint before the synchronous engine runs.
+    this.patch({ phase: 'scoring', remainingFrames: 0, etaSeconds: 0 });
+    // Yield so the "scoring" state can paint before scoring starts.
     await new Promise((r) => setTimeout(r, 30));
     if (!this.alive(gen)) return;
+
     const metrics = queue.metrics();
-    const integrity = checkIntegrity(metrics, this.resultSeqs, expectedFrames !== null ? { expectedFrames } : {});
-    const report = scorePoomsae(this.samples, { live: true, form: this.state.formId, ...this.scoring });
+    const baseIntegrity = checkIntegrity(metrics, this.resultSeqs, expectedFrames !== null ? { expectedFrames } : {});
+    const reconciled = await reconcileFrames({
+      manifest: this.manifest,
+      samples: this.samples,
+      totalDurationSec: this.video?.durationSec,
+    });
+    if (!this.alive(gen)) return;
+
+    const integrity: IntegrityReport = {
+      ...baseIntegrity,
+      frameBreakdown: reconciled.frameBreakdown,
+      gaps: reconciled.gaps,
+      gapImpact: reconciled.gapImpact,
+      confidenceTier: reconciled.confidenceTier,
+      officialScoreEligible: reconciled.officialScoreEligible,
+      gapThresholdSec: reconciled.gapThresholdSec,
+    };
+
+    this.scoringClient ??= createScoringClient({ useWorker: this.flags.scoringInWorker });
+    const report = await this.scoringClient.score(reconciled.samples, {
+      live: true,
+      form: this.state.formId,
+      ...this.scoring,
+    });
+    if (!this.alive(gen)) return;
+
     const info = this.engine!.info;
     const summary: SessionSummary = {
       mode: this.state.mode!,
@@ -741,10 +1132,26 @@ export class PoomsaeSession {
       model: { start: this.startModel, end: info.variant, switchedAtSeq: this.switchedAtSeq, delegate: info.delegate, mode: info.mode },
       capture: { kind: this.capture?.kind ?? 'video-seek', exactDropCount: this.capture?.exactDropCount ?? true },
       wallMs: performance.now() - this.startedAt,
+      telemetry: this.telemetry?.snapshot(),
     };
+    if (this.checkpoint && this.sessionId) {
+      void this.checkpoint.clear(this.sessionId).catch(() => undefined);
+    }
     const failure = report.failure;
     this.releaseRunResources();
-    this.patch({ phase: failure && !report.detail ? 'error' : 'done', reviewUrl: failure && !report.detail ? null : this.reviewUrl, report, summary, estimate: null, estimateAtSec: 0, error: failure && !report.detail ? failure : null, metrics });
+    this.patch({
+      phase: failure && !report.detail ? 'error' : 'done',
+      reviewUrl: failure && !report.detail ? null : this.reviewUrl,
+      report,
+      summary,
+      estimate: null,
+      estimateAtSec: 0,
+      error: failure && !report.detail ? failure : null,
+      metrics,
+      processedFrames: metrics.processed,
+      remainingFrames: 0,
+      etaSeconds: 0,
+    });
   }
 
   // ---- teardown ----------------------------------------------------------------------------------------------------
@@ -752,6 +1159,8 @@ export class PoomsaeSession {
   /** Free everything tied to the current run (idempotent). The score/summary stay in state. */
   private releaseRunResources(): void {
     this.stopMonitor();
+    this.stopRecordTimer();
+    this.telemetry?.stopLongTaskObserver();
     this.gpuAnswer?.(false);
     this.gpuAnswer = null;
     if (this.notifyTimer) clearTimeout(this.notifyTimer);
@@ -760,15 +1169,25 @@ export class PoomsaeSession {
     this.capture = null;
     this.recorder?.discard();
     this.recorder = null;
+    this.liveStartPromise = null;
     this.processor?.stop();
     this.processor = null;
     this.queue = null;
+    this.scoringClient?.close();
+    this.scoringClient = null;
     this.engine?.close();
     this.engine = null;
     this.camera?.stop();
     this.camera = null;
     this.video?.dispose();
     this.video = null;
+    if (this.mediaStore) {
+      const store = this.mediaStore;
+      this.mediaStore = null;
+      void store.deleteSession().catch(() => undefined).finally(() => {
+        void store.close().catch(() => undefined);
+      });
+    }
   }
 
   private teardown(): void {
@@ -785,7 +1204,13 @@ export class PoomsaeSession {
     this.teardown();
     this.samples = [];
     this.resultSeqs = [];
-    this.state = { ...INITIAL, useGpu: this.state.useGpu, gpuMissing: this.state.gpuMissing, formId: this.state.formId };
+    this.state = {
+      ...INITIAL,
+      useGpu: this.state.useGpu,
+      gpuMissing: this.state.gpuMissing,
+      formId: this.state.formId,
+      liveStrategy: this.flags.liveStrategy,
+    };
     this.flush();
   }
 
