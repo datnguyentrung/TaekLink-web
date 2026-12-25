@@ -61,6 +61,10 @@ export function stanceView(r: Run): StanceView {
     return {
       pelvis: body(origin), neck: body({ x: (shl.x + shr.x) / 2, y: (shl.y + shr.y) / 2, z: (shl.z + shr.z) / 2 }),
       hipL: body(hl), hipR: body(hr), kneeL: body(P(f, IDX.kneeL)), kneeR: body(P(f, IDX.kneeR)), ankleL: body(P(f, IDX.ankleL)), ankleR: body(P(f, IDX.ankleR)),
+      heelL: body(P(f, IDX.heelL)), heelR: body(P(f, IDX.heelR)),
+      toeL: body(P(f, IDX.toeL)), toeR: body(P(f, IDX.toeR)),
+      footVisL: Math.min(f[IDX.heelL * STRIDE + 3], f[IDX.toeL * STRIDE + 3]),
+      footVisR: Math.min(f[IDX.heelR * STRIDE + 3], f[IDX.toeR * STRIDE + 3]),
     };
   });
   return { joints, heading };

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { classifyStance } from './stance';
 import type { PoseJoints, StanceName } from './stance';
+import { computeStanceTolerance } from './stance-spec';
+import { DEFAULT_RULES } from './rules';
 import type { Vec3 } from './types';
 import { liveFrames } from './live';
 import { retarget } from './skeleton';
@@ -11,7 +13,6 @@ const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 function knee(hip: Vec3, ankle: Vec3, deg: number): Vec3 {
   const d = v(ankle.x - hip.x, ankle.y - hip.y, ankle.z - hip.z), len = Math.hypot(d.x, d.y, d.z);
   const off = len / 2 / Math.tan(((deg / 2) * Math.PI) / 180);
-  // unit vector perpendicular to the leg, in the y-z plane
   const n = Math.hypot(d.y, d.z), px = 0, py = d.z / n, pz = -d.y / n;
   return v((hip.x + ankle.x) / 2 + px * off, (hip.y + ankle.y) / 2 + py * off, (hip.z + ankle.z) / 2 + pz * off);
 }
@@ -25,29 +26,176 @@ function pose(across: number, along: number, kneeL: number, kneeR: number, weigh
 }
 const name = (p: PoseJoints, heading = 0): StanceName => classifyStance([p], heading, 1).name;
 
-describe('classifyStance', () => {
+describe('computeStanceTolerance', () => {
+  it('returns exact nominal spec margins at 0%', () => {
+    const t = computeStanceTolerance(0);
+    expect(t.marginL(2)).toBeCloseTo(0.05);
+    expect(t.marginDeg).toBeCloseTo(5);
+    expect(t.marginPct).toBeCloseTo(5);
+    expect(t.heelFlatL).toBeCloseTo(0.03);
+  });
+
+  it('scales margins proportionally at 15% default', () => {
+    const t = computeStanceTolerance(15);
+    expect(t.marginL(3.5)).toBeCloseTo(0.525);
+    expect(t.marginDeg).toBeCloseTo(11);
+    expect(t.marginPct).toBeCloseTo(12.5);
+    expect(t.heelFlatL).toBeCloseTo(0.105);
+  });
+});
+
+describe('classifyStance (L units)', () => {
   it.each<[string, StanceName, PoseJoints]>([
-    ['feet together', 'moa', pose(0.1, 0, 175, 175)],
-    ['feet a foot apart sideways', 'naranhi', pose(0.27, 0.02, 172, 172)],
-    ['short walking stance', 'apSeogi', pose(0.1, 0.24, 172, 172)],
-    ['normal walking stance', 'apSeogi', pose(0.12, 0.5, 170, 170)],
-    ['long front stance', 'apKubi', pose(0.2, 0.9, 120, 172, 0.66)],
-    ['long stance with both knees straight', 'apKubi', pose(0.15, 0.95, 170, 170, 0.5)],
-    ['back stance', 'dwitKubi', pose(0.05, 0.62, 140, 120, 0.3)],
-    ['horse stance', 'juchum', pose(0.65, 0, 125, 125)],
-    ['tiger stance', 'beom', pose(0.05, 0.32, 130, 120, 0.15)],
+    ['feet together', 'moa', pose(0.1, 0, 178, 178)],
+    ['feet a foot apart sideways', 'naranhi', pose(0.35, 0, 178, 178)],
+    ['short walking stance', 'apSeogi', pose(0.1, 0.25, 178, 178)],
+    ['normal walking stance', 'apSeogi', pose(0.1, 0.5, 178, 178)],
+    ['long front stance', 'apKubi', pose(0.28, 0.82, 120, 178, 0.7)],
+    ['back stance', 'dwitKubi', pose(0.05, 0.56, 140, 120, 0.3)],
+    ['horse stance', 'juchum', pose(0.6, 0, 125, 125)],
+    ['tiger stance', 'beom', pose(0.05, 0.22, 130, 120, 0.1)],
   ])('%s is %s', (_, expected, joints) => {
     expect(name(joints)).toBe(expected);
   });
 
   it('keeps a long stance long when the camera looks straight down it', () => {
-    expect(name(pose(0.2, 0.9, 120, 172, 0.66), 0)).toBe(name(pose(0.2, 0.9, 120, 172, 0.66), Math.PI / 2));
+    expect(name(pose(0.28, 0.82, 120, 178, 0.7), 0)).toBe(name(pose(0.28, 0.82, 120, 178, 0.7), Math.PI / 2));
   });
 
-  it('flags a short walking stance as a fault instead of renaming it', () => {
-    const st = classifyStance([pose(0.1, 0.32, 172, 172)], Math.PI / 2, 1);
+  it('flags a short walking stance with ST03 instead of renaming it', () => {
+    const st = classifyStance([pose(0.1, 0.32, 178, 178)], Math.PI / 2, 1);
     expect(st.name).toBe('apSeogi');
-    expect(st.issues.map((i) => i.key)).toContain('short');
+    expect(st.issues.map((i) => i.key)).toContain('ST03');
+  });
+});
+
+describe('ST01–ST11 criteria & viewMode', () => {
+  const SIDE = Math.PI / 2;
+  const keys = (p: PoseJoints, heading = SIDE, viewMode?: 'front' | 'left' | 'right') =>
+    classifyStance([p], heading, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, viewMode).issues.map((i) => i.key);
+
+  it.each<[string, PoseJoints, number, string]>([
+    ['bent knee in a walking stance', pose(0.1, 0.5, 148, 178), SIDE, 'ST09'],
+    ['very short walking stance', pose(0.1, 0.25, 178, 178), SIDE, 'ST03'],
+    ['bent back leg in a front stance', pose(0.28, 0.82, 120, 150, 0.7), SIDE, 'ST10'],
+    ['weight too far back in a front stance (single ST05 fault)', pose(0.28, 0.82, 120, 178, 0.45), SIDE, 'ST05'],
+    ['front leg locked straight in a back stance', pose(0.05, 0.56, 178, 120, 0.3), SIDE, 'ST09'],
+    ['straight knees in a horse stance', pose(0.6, 0, 175, 175), 0, 'ST09'],
+    ['bent knees while standing parallel', pose(0.35, 0, 140, 140), 0, 'ST09'],
+  ])('%s reports %s', (_, joints, heading, key) => {
+    expect(keys(joints, heading)).toContain(key);
+  });
+
+  it('deducts ST05 only once (never double-deducts ST05 + ST06)', () => {
+    const out = keys(pose(0.28, 0.82, 120, 178, 0.4), SIDE);
+    expect(out).toContain('ST05');
+    expect(out).not.toContain('ST06');
+  });
+
+  it('checks ST01/ST02 toe angles and ST07/ST08 heel lift when foot landmarks are visible', () => {
+    const p = pose(0.35, 0, 178, 178);
+    // Point left toe sideways (90 deg yaw) and lift right heel
+    p.heelL = v(0.175, 0.0, 0);
+    p.toeL = v(0.375, 0.0, 0);
+    p.heelR = v(-0.175, 0.08, 0);
+    p.toeR = v(-0.175, 0.0, 0.2);
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const out = keys(p, 0, 'front');
+    expect(out.some((k) => k === 'ST01' || k === 'ST02')).toBe(true);
+    expect(out).toContain('ST08');
+  });
+
+  it('marks depth unseen and skips ST03 in front viewMode', () => {
+    const res = classifyStance([pose(0.1, 0.3, 178, 178)], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
+    expect(res.unseen).toContain('length');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST03');
+  });
+
+  it('accepts textbook tan.xlsx stances with zero faults', () => {
+    expect(keys(pose(0.1, 0, 178, 178), 0, 'front')).toEqual([]); // Moa
+    expect(keys(pose(0.35, 0, 178, 178), 0, 'front')).toEqual([]); // Naranhi
+    expect(keys(pose(0.6, 0, 125, 125), 0, 'front')).toEqual([]); // Juchum
+    expect(keys(pose(0.28, 0.82, 120, 178, 0.7), SIDE, 'right')).toEqual([]); // Ap kubi
+  });
+
+  it('Plan A: classifies Ap seogi facing right with twisted shoulders and skips ST04 in front camera mode', () => {
+    const p = pose(0.425, 0.08, 178, 178, 0.5); // 1.7L along X in twisted body frame
+    p.heelL = v(0.16, 0, 0.04);
+    p.toeL = v(0.36, 0, 0.04); // left foot pointing +X (right)
+    p.heelR = v(-0.24, 0, -0.04);
+    p.toeR = v(-0.07, 0, 0.06); // right foot angled ~30 deg
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const res = classifyStance([p], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
+    expect(res.name).toBe('apSeogi');
+    expect(res.unseen).toContain('width');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST04');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST01');
+  });
+
+  it('Plan A: classifies Ap seogi facing left with twisted shoulders as apSeogi (never naranhi)', () => {
+    const p = pose(0.4, 0.08, 178, 178, 0.5); // 1.6L along -X in twisted body frame
+    p.heelR = v(-0.14, 0, 0.04);
+    p.toeR = v(-0.34, 0, 0.04); // right foot pointing -X (left)
+    p.heelL = v(0.22, 0, -0.04);
+    p.toeL = v(0.05, 0, 0.06); // left foot angled ~30 deg
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const res = classifyStance([p], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
+    expect(res.name).toBe('apSeogi');
+    expect(res.unseen).toContain('width');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST04');
+  });
+
+  it('Plan A: skips noisy ST01/ST02 when horizontal foot projection is too short (<0.08m)', () => {
+    const p = pose(0.1, 0.425, 178, 178, 0.5);
+    p.heelL = v(0.05, 0, 0.2);
+    p.toeL = v(0.08, 0, 0.22); // foreshortened ~0.036m
+    p.heelR = v(-0.05, 0, -0.2);
+    p.toeR = v(-0.02, 0, -0.18);
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const res = classifyStance([p], SIDE, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST01');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST02');
+  });
+
+  it('PA1: splayed back foot (~76 deg) flags only ST02 while keeping front foot ST01 and length ST03 accurate', () => {
+    const p = pose(0.425, 0.04, 178, 178, 0.5); // 1.7L step along -X (facing left)
+    p.heelR = v(-0.15, 0, 0.02);
+    p.toeR = v(-0.35, 0, 0.02); // front right foot straight along -X (0 deg)
+    p.heelL = v(0.22, 0, -0.02);
+    p.toeL = v(0.17, 0, 0.17); // rear left foot splayed ~76 deg toward camera
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const res = classifyStance([p], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
+    expect(res.name).toBe('apSeogi');
+    expect(res.length).toBeGreaterThan(1.5);
+    const issueKeys = res.issues.map((i) => i.key);
+    expect(issueKeys).toContain('ST02');
+    expect(issueKeys).not.toContain('ST01');
+    expect(issueKeys).not.toContain('ST03');
+  });
+
+  it('tan_1.mp4 regression (0:07.5): keeps true length and suppresses false ST01 when Z-depth twists both feet', () => {
+    const p = pose(0.55, 0.01, 172, 166, 0.44);
+    p.ankleL = v(0.08, 0.08, -0.2);
+    p.ankleR = v(-0.25, 0.08, 0.11);
+    p.kneeL = knee(p.hipL, p.ankleL, 172);
+    p.kneeR = knee(p.hipR, p.ankleR, 172);
+    p.heelL = v(0.05, 0, -0.24);
+    p.toeL = v(0.11, 0, -0.15); // vecL = (+0.06, +0.09)
+    p.heelR = v(-0.26, 0, 0.03);
+    p.toeR = v(-0.23, 0, 0.18); // vecR = (+0.03, +0.15)
+    p.footVisL = 0.9;
+    p.footVisR = 0.85;
+    const res = classifyStance([p], (-83 * Math.PI) / 180, 1, undefined, DEFAULT_RULES, undefined, true, 0.161, 'front');
+    expect(res.name).toBe('apSeogi');
+    expect(res.length).toBeGreaterThan(2.5);
+    const issueKeys = res.issues.map((i) => i.key);
+    expect(issueKeys).not.toContain('ST01');
+    expect(issueKeys).not.toContain('ST02');
   });
 });
 
@@ -58,7 +206,6 @@ describe('liveFrames', () => {
       const set = (i: number, x: number, y: number, z: number) => { f.splice(i * 4, 4, x, y, z, 1); };
       set(11, 0.18, -0.5, 0); set(12, -0.18, -0.5, 0); set(23, 0.1, 0, 0); set(24, -0.1, 0, 0);
       set(25, 0.12, 0.42, 0); set(27, 0.13, 0.84, 0);
-      // raised: the right knee comes up toward the camera with the shin hanging under it
       if (lift) { set(26, -0.12, 0.05, -0.4); set(28, -0.13, 0.47, -0.4); } else { set(26, -0.12, 0.42, 0); set(28, -0.13, 0.84, 0); }
       for (const [heel, toe, x] of [[29, 31, 0.13], [30, 32, -0.13]]) { set(heel, x, 0.88, 0.03); set(toe, x, 0.9, -0.15); }
       return f;
@@ -67,42 +214,5 @@ describe('liveFrames', () => {
     const live = liveFrames(run, stanceView(run), 0.92);
     expect(live.map((l) => l.stance)).toEqual(new Array(45).fill('naranhi'));
     expect(live[44].moving).toBe(true);
-  });
-});
-
-describe('strict shape rules', () => {
-  const SIDE = Math.PI / 2; // the camera sees a long stance side-on, so knees and lengths are measurable
-  const keys = (p: PoseJoints, heading = SIDE) => classifyStance([p], heading, 1).issues.map((i) => i.key);
-
-  it.each<[string, PoseJoints, number, string]>([
-    ['bent front knee in a walking stance', pose(0.1, 0.5, 148, 172), SIDE, 'kneesBent'],
-    ['bent knee in a short walking stance', pose(0.1, 0.55, 140, 172), SIDE, 'kneesBent'],
-    ['very short walking stance', pose(0.05, 0.22, 172, 172), SIDE, 'short'],
-    ['bent back leg in a front stance', pose(0.2, 0.9, 120, 155, 0.66), SIDE, 'backKneeBent'],
-    ['weight too far back in a front stance', pose(0.2, 0.9, 120, 172, 0.5), SIDE, 'weightBack'],
-    ['front leg locked straight in a back stance', pose(0.05, 0.62, 172, 120, 0.3), SIDE, 'frontKneeStraight'],
-    ['straight knees in a horse stance', pose(0.7, 0, 158, 140), 0, 'kneesStraight'],
-    ['bent knees while standing parallel', pose(0.27, 0.02, 140, 140), 0, 'kneesBent'],
-  ])('%s is penalised', (_, joints, heading, key) => {
-    expect(keys(joints, heading)).toContain(key);
-  });
-
-  it('judges only a clearly bent knee when the camera faces the stance', () => {
-    expect(keys(pose(0.1, 0.5, 162, 172), 0)).not.toContain('kneesBent');
-    expect(keys(pose(0.1, 0.5, 135, 172), 0)).toContain('kneesBent');
-  });
-
-  it('accepts textbook stances', () => {
-    expect(keys(pose(0.12, 0.55, 170, 170))).toEqual([]);
-    expect(keys(pose(0.2, 0.95, 120, 172, 0.66))).toEqual([]);
-    expect(classifyStance([pose(0.65, 0, 125, 125)], 0, 1.15).issues).toEqual([]); // hips 20 cm below standing
-  });
-});
-
-describe('straight legs', () => {
-  it('asks for at least 170 degrees in a walking stance seen from the side', () => {
-    const keys = (knee: number) => classifyStance([pose(0.12, 0.55, knee, knee)], Math.PI / 2, 1).issues.map((i) => i.key);
-    expect(keys(165)).toContain('kneesBent');
-    expect(keys(175)).not.toContain('kneesBent');
   });
 });

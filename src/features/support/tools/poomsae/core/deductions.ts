@@ -34,6 +34,17 @@ export const deductionColor = (points: number) => (points > 0.2 ? '#ff5a5a' : '#
 export function faultText(i: FaultIssue): string {
   const v = i.value, [a, b] = i.ideal;
   const T: Record<string, string> = {
+    ST01: `[ST01] Hướng mũi chân trước lệch: ${v}° (chuẩn ${a}–${b}°)`,
+    ST02: `[ST02] Hướng mũi chân sau lệch: ${v}° (chuẩn ${a}–${b}°)`,
+    ST03: `[ST03] Chiều dài tấn (cổ chân): ${v}L (chuẩn ${a}–${b}L)`,
+    ST04: `[ST04] Chiều rộng tấn (cổ chân): ${v}L (chuẩn ${a}–${b}L)`,
+    ST05: `[ST05] Trọng lượng chân trước: ${v}% (chuẩn ${a}–${b}%)`,
+    ST06: `[ST06] Trọng lượng chân sau: ${v}% (chuẩn ${a}–${b}%)`,
+    ST07: `[ST07] Gót chân trước: ${v}L (chuẩn ${a}–${b}L)`,
+    ST08: `[ST08] Gót chân sau: ${v}L (chuẩn ${a}–${b}L)`,
+    ST09: `[ST09] Góc đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
+    ST10: `[ST10] Góc đầu gối sau: ${v}° (chuẩn ${a}–${b}°)`,
+    ST11: `[ST11] Thân người nghiêng: ${v}° (tối đa ${b}°)`,
     short: `Tấn quá ngắn: ${v} bàn chân (chuẩn ${a}–${b})`, long: `Tấn quá dài: ${v} bàn chân (chuẩn ${a}–${b})`,
     narrow: `Tấn quá hẹp: ${v} bàn chân (chuẩn ${a}–${b})`, wide: `Tấn quá rộng: ${v} bàn chân (chuẩn ${a}–${b})`,
     apart: `Hai chân tách xa: ${v} bàn chân (chuẩn: chụm)`,

@@ -67,13 +67,14 @@ export function frameIndexAt(times: readonly number[], t: number): number {
  * Sizes the overlay canvas to the part of the picture that is visible (a full-screen picture may run past the frame's
  * edges) and says where the whole picture sits on it, so labels stay on screen and the skeleton stays on the body.
  */
-export function fitOverlay(canvas: HTMLCanvasElement, box: HTMLElement) {
+export function fitOverlay(canvas: HTMLCanvasElement, box: HTMLElement, density = 1) {
   const frame = box.parentElement ?? box;
   const w = box.clientWidth;
   const h = box.clientHeight;
   const W = Math.min(w, frame.clientWidth);
   const H = Math.min(h, frame.clientHeight);
-  const dpr = window.devicePixelRatio || 1;
+  // Keep at least 2x supersampling so small popup labels stay sharp on 1x displays and when zoomed in.
+  const dpr = Math.min(4, Math.max(2, (window.devicePixelRatio || 1) * Math.max(1, density)));
   const cw = Math.round(W * dpr);
   const ch = Math.round(H * dpr);
   if (canvas.width !== cw || canvas.height !== ch) {

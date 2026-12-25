@@ -1,6 +1,7 @@
 import { measureLatest } from '../core/live-now';
 import type { LiveFrame } from '../core/live';
 import { scorePoomsae } from '../core/scoring';
+import type { ScoringViewMode } from '../core/stance-spec';
 import { DEFAULT_RULES, levelOf } from '../core/rules';
 import type { ScoringRules } from '../core/rules';
 import type { PoseSample, ScoreReport } from '../core/scoring';
@@ -77,6 +78,8 @@ export interface SessionState {
   gpuPrompt: GpuPrompt | null;
   /** The form being performed; null = free practice (no choreography faults). Kept across resets. */
   formId: string | null;
+  /** Camera scoring viewpoint ('front' | 'left' | 'right'). Default 'front'. */
+  viewMode: ScoringViewMode;
   phase: SessionPhase;
   mode: SessionMode | null;
   /** 0..1 for upload analysis; null when not applicable. */
@@ -174,6 +177,7 @@ const INITIAL: SessionState = {
   gpuMissing: null,
   gpuPrompt: null,
   formId: null,
+  viewMode: 'front',
   phase: 'idle',
   mode: null,
   progress: null,
@@ -435,6 +439,26 @@ export class PoomsaeSession {
     this.patch({ formId });
   }
 
+  setViewMode(viewMode: ScoringViewMode): void {
+    this.patch({ viewMode });
+  }
+
+  /** Re-score the already-analysed pose samples immediately with the latest rules/tolerance/mode. */
+  async rescore(): Promise<void> {
+    if (this.state.phase !== 'done' || this.samples.length === 0) return;
+    const gen = this.generation;
+    this.snapshotRules();
+    this.scoringClient ??= createScoringClient({ useWorker: this.flags.scoringInWorker });
+    const report = await this.scoringClient.score(this.samples, {
+      live: true,
+      form: this.state.formId,
+      viewMode: this.state.viewMode,
+      ...this.scoring,
+    });
+    if (!this.alive(gen)) return;
+    this.patch({ report });
+  }
+
   /** The user's answer to `state.gpuPrompt`. */
   resolveGpuPrompt(useCpu: boolean): void {
     const answer = this.gpuAnswer;
@@ -665,7 +689,7 @@ export class PoomsaeSession {
       try {
         if (this.isEstimating()) {
           const last = this.samples[this.samples.length - 1];
-          this.patch({ estimate: scorePoomsae(this.samples, { live: true, running: true, ...this.scoring }), estimateAtSec: last ? last.t : 0 }, false);
+          this.patch({ estimate: scorePoomsae(this.samples, { live: true, running: true, viewMode: this.state.viewMode, ...this.scoring }), estimateAtSec: last ? last.t : 0 }, false);
         }
       } finally {
         this.lastEstimateCost = performance.now() - t0;
@@ -1116,6 +1140,7 @@ export class PoomsaeSession {
     const report = await this.scoringClient.score(reconciled.samples, {
       live: true,
       form: this.state.formId,
+      viewMode: this.state.viewMode,
       ...this.scoring,
     });
     if (!this.alive(gen)) return;

@@ -9,6 +9,7 @@ import { stanceView } from './stance-view';
 import { standingPelvisY } from './stance';
 import type { PoomsaeReport } from './analyze';
 import type { ScoringRules } from './rules';
+import type { ScoringViewMode } from './stance-spec';
 import { faultText } from './deductions';
 import type { Deduction } from './deductions';
 import { NUM_LANDMARKS, STRIDE } from './types';
@@ -130,7 +131,7 @@ function liveOverAll(segments: TimedFrame[][], scored: TimedFrame[], detail: Poo
  * `running` keeps faults from being shown and then taken back: the form is left out, since half a performance lines up with
  * the wrong counts, and a movement is faulted only once it is over.
  */
-export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; /** The video is still being read: `samples` is only its beginning. */ running?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string } = {}): ScoreReport {
+export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; /** The video is still being read: `samples` is only its beginning. */ running?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string; viewMode?: ScoringViewMode } = {}): ScoreReport {
   const frames: TimedFrame[] = [];
   for (const s of samples) {
     if (s.world.length !== NUM_LANDMARKS * STRIDE) continue;
@@ -146,7 +147,7 @@ export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: bool
   }
   const seg = segments.reduce((best, cur) => (cur.length > best.length ? cur : best));
   const fs = 1 / medianDt(seg.map((f) => f.t));
-  const detail = analyzeRun(smoothedRun(seg, fs), opts.live === true, opts.running ? null : findForm(opts.form), opts.rules, opts.running);
+  const detail = analyzeRun(smoothedRun(seg, fs), opts.live === true, opts.running ? null : findForm(opts.form), opts.rules, opts.running, opts.viewMode);
   if (opts.ruleSet) detail.ruleSet = opts.ruleSet;
 
   if (opts.live === true && segments.length > 1) Object.assign(detail, liveOverAll(segments, seg, detail, fs));

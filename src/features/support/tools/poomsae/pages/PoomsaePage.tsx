@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Play, RotateCcw, SlidersHorizontal, Upload, X } from 'lucide-react';
+import { Camera, Play, RefreshCw, RotateCcw, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
 import { useRuleLibrary } from '../hooks/useRuleLibrary';
-import { selectSet } from '../storage/rule-sets';
+import { activeSet, editActive, selectSet } from '../storage/rule-sets';
+import { stanceTolerancePct } from '../core/rules';
 import { RuleSetSelect } from '../ui/RuleSetSelect';
 import { useSession } from '../hooks/useSession';
 import { clearHistory, entryFromReport, listHistory, saveHistory } from '../storage/history';
@@ -14,6 +15,7 @@ import type { SkeletonTrack } from '../pipeline/session';
 import type { HistoryEntry } from '../storage/history';
 import { FormSelect } from '../ui/FormSelect';
 import { ScoringModeSelect, type ScoringViewMode } from '../ui/ScoringModeSelect';
+import { StanceToleranceField } from '../ui/StanceToleranceField';
 import { GpuDialog } from '../ui/GpuDialog';
 import { GpuSwitch } from '../../../workbench/GpuSwitch';
 import { HistoryDrawer } from '../ui/HistoryDrawer';
@@ -162,7 +164,27 @@ export function PoomsaePage() {
         }}
       />
       <RuleSetSelect library={ruleSets.library} onChange={(id) => ruleSets.update((l) => selectSet(l, id))} />
-      <ScoringModeSelect value={scoringMode} onChange={setScoringMode} />
+      <ScoringModeSelect
+        value={scoringMode}
+        onChange={(mode) => {
+          setScoringMode(mode);
+          session.setViewMode(mode);
+        }}
+      />
+      <StanceToleranceField
+        value={stanceTolerancePct(activeSet(ruleSets.library).rules)}
+        onChange={(pct) =>
+          ruleSets.update((l) =>
+            editActive(l, (rules) => ({
+              ...rules,
+              params: {
+                ...rules.params,
+                'camera.stanceTolerancePct': { on: true, min: 0, max: pct },
+              },
+            })),
+          )
+        }
+      />
     </>
   );
   const emptySlot =
@@ -279,10 +301,16 @@ export function PoomsaePage() {
             </button>
           ) : (
             phase === 'done' && (
-              <button type="button" className={controls.barButton} data-strong onClick={retry} aria-label="Chấm bài mới">
-                <RotateCcw size={15} aria-hidden="true" />
-                <span>Chấm bài mới</span>
-              </button>
+              <>
+                <button type="button" className={controls.barButton} onClick={() => void session.rescore()} aria-label="Chấm lại">
+                  <RefreshCw size={15} aria-hidden="true" />
+                  <span>Chấm lại</span>
+                </button>
+                <button type="button" className={controls.barButton} data-strong onClick={retry} aria-label="Chấm bài mới">
+                  <RotateCcw size={15} aria-hidden="true" />
+                  <span>Chấm bài mới</span>
+                </button>
+              </>
             )
           )}
         </div>

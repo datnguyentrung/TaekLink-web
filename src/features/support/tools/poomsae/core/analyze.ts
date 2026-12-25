@@ -2,6 +2,7 @@
 import type { Run } from './skeleton';
 import { findHolds, findSoftHolds, findCranes, findWobble } from './holds';
 import { FOOT, classifyStance, estimateFootLength, standingPelvisY } from './stance';
+import type { ScoringViewMode } from './stance-spec';
 import type { KneeRead, StanceIssue, StanceResult } from './stance';
 import { limbAngles, shownAngle, sideOn, MIN_VIS } from './limbs';
 import { detectArmTechniques, detectKicks, judgeArm } from './techniques';
@@ -157,7 +158,7 @@ function bentAgainstForm(r: Run, view: StanceView, k0: number, k1: number, knees
 
 /** Full single-athlete poomsae analysis of a retargeted run. Accuracy cannot be scored without the form's choreography. */
 /** head: per-frame head yaw (rad, same convention as Run.heading) or null when not visible; aligned with r.joints. */
-export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null = null, rules: ScoringRules = DEFAULT_RULES, running = false): PoomsaeReport {
+export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null = null, rules: ScoringRules = DEFAULT_RULES, running = false, viewMode?: ScoringViewMode): PoomsaeReport {
   // a fault priced 0 is not reported anywhere, not on the overlay either
   const counted = <T extends { key: string }>(issues: T[]) => issues.filter((i) => levelOf(rules, i.key) > 0);
   const stand = standingPelvisY(r.joints.map((j) => j.pelvis.y));
@@ -209,13 +210,13 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     const k0 = techniques.reduce((k, t) => { const stop = at(t.t); return stop >= s.k0 - Math.round(r.rate * 0.4) && stop <= s.k1 - settle ? Math.max(k, stop) : k; }, s.k0);
     const knees = readKnees(r, k0, s.k1);
     const footUnit = estimateFootLength(r.world);
-    const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1), footUnit);
+    const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1), footUnit, viewMode);
     // only a loosely matching stance is named but never deducted
     stance.issues = counted(stance.sure && !(stance.name === 'naranhi' && expectedAt(graded, r, k0, s.k1) === 'apSeogi') ? stance.issues : [...bentAgainstForm(r, view, k0, s.k1, knees, graded, rules), ...sideAgainstForm(r, view, k0, s.k1, stance, knees, graded, rules)]);
-    // too short to be recognised: call it by the name it is judged under
+    // too short to be recognised: call it by the name it is judged under (legacy 'short' fault only)
     if (stance.name === 'naranhi' && stance.issues.some((i) => i.key === 'short')) stance.name = 'apSeogi';
     let judged = Math.round((k0 + s.k1) / 2);
-    const bad = stance.issues.find((i) => /knee/i.test(i.key));
+    const bad = stance.issues.find((i) => /knee|ST09|ST10/i.test(i.key));
     for (const k of [knees.L, knees.R]) {
       if (bad && k && Math.round(k.straight) === bad.value) judged = k.straightAt;
       else if (bad && k && Math.round(k.bent) === bad.value) judged = k.bentAt;

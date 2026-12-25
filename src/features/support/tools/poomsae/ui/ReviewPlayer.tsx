@@ -58,6 +58,10 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
   const { full, toggle: toggleFull } = usePageFullscreen();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [ratio, setRatio] = useState(16 / 9);
@@ -69,7 +73,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const [exporting, setExporting] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const exportAbort = useRef<AbortController | null>(null);
-  const live = useRef({ mode, flowOn });
+  const live = useRef({ mode, flowOn, zoom: 1 });
   const data = useMemo(() => {
     if (!detail) return null;
     const pic = toPicture(track);
@@ -87,8 +91,8 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   useImperativeHandle(ref, () => ({ seek }), [seek]);
 
   useEffect(() => {
-    live.current = { mode, flowOn };
-  }, [mode, flowOn]);
+    live.current = { mode, flowOn, zoom };
+  }, [mode, flowOn, zoom]);
 
   // Metadata: aspect, duration. MediaRecorder files report an infinite duration until the end has been seeked once.
   useEffect(() => {
@@ -136,7 +140,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
       const c = canvasRef.current;
       const b = boxRef.current;
       if (v && c && b) {
-        const { ctx, W, H, place } = fitOverlay(c, b);
+        const { ctx, W, H, place } = fitOverlay(c, b, live.current.zoom);
         if (ctx) {
           render(ctx, W, H, place, v.currentTime, performance.now() / 1000, live.current.mode, live.current.flowOn);
         }
@@ -210,13 +214,118 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const length = dur || 1;
   const at = (time: number) => `${Math.min(100, (time / length) * 100)}%`;
 
+  const resetZoom = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  // Mouse-wheel zoom (1x..5x) centered around the cursor inside the review frame.
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - (rect.left + rect.width / 2);
+      const cy = e.clientY - (rect.top + rect.height / 2);
+      setZoom((prev) => {
+        const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        const next = Math.max(1, Math.min(5, Number((prev * factor).toFixed(2))));
+        if (next === 1) {
+          setPan({ x: 0, y: 0 });
+        } else if (next !== prev) {
+          const ratio = next / prev;
+          setPan((p) => {
+            const maxX = (rect.width * (next - 1)) / 2;
+            const maxY = (rect.height * (next - 1)) / 2;
+            return {
+              x: Math.max(-maxX, Math.min(maxX, cx - (cx - p.x) * ratio)),
+              y: Math.max(-maxY, Math.min(maxY, cy - (cy - p.y) * ratio)),
+            };
+          });
+        }
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const handleFramePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (zoom <= 1 || e.button !== 0) return;
+    dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false };
+    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+  };
+
+  const handleFramePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (Math.hypot(dx, dy) > 4) d.moved = true;
+    const el = frameRef.current;
+    const maxX = el ? (el.clientWidth * (zoom - 1)) / 2 : 0;
+    const maxY = el ? (el.clientHeight * (zoom - 1)) / 2 : 0;
+    setPan({
+      x: Math.max(-maxX, Math.min(maxX, d.px + dx)),
+      y: Math.max(-maxY, Math.min(maxY, d.py + dy)),
+    });
+  };
+
+  const handleFramePointerUp = () => {
+    if (dragRef.current && !dragRef.current.moved) {
+      toggle();
+    }
+    dragRef.current = null;
+  };
+
   return (
     <div className={styles.player} data-full={full || undefined}>
-      <div className={styles.frame} style={{ ['--ratio' as string]: ratio }}>
-        <div ref={boxRef} className={styles.box}>
-          <video title="Khung xương: xanh là bên trái VĐV, cam là bên phải" ref={videoRef} src={url} muted playsInline preload="auto" className={styles.video} onClick={toggle} />
+      <div
+        ref={frameRef}
+        className={styles.frame}
+        style={{ ['--ratio' as string]: ratio, cursor: zoom > 1 ? 'grab' : undefined }}
+        onPointerDown={handleFramePointerDown}
+        onPointerMove={handleFramePointerMove}
+        onPointerUp={handleFramePointerUp}
+        onDoubleClick={resetZoom}
+      >
+        <div
+          className={styles.zoomLayer}
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+          }}
+        >
+          <div ref={boxRef} className={styles.box}>
+            <video
+              title="Cuộn chuột để phóng to / thu nhỏ, kéo để di chuyển, nhấp đúp để đặt lại"
+              ref={videoRef}
+              src={url}
+              muted
+              playsInline
+              preload="auto"
+              className={styles.video}
+              onClick={() => {
+                if (zoom <= 1) toggle();
+              }}
+            />
+          </div>
+          <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
         </div>
-        <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
+        {zoom > 1 && (
+          <button
+            type="button"
+            className={styles.zoomBadge}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              resetZoom();
+            }}
+            title="Đặt lại tỷ lệ phóng (hoặc nhấp đúp)"
+          >
+            {zoom.toFixed(1)}× · Đặt lại
+          </button>
+        )}
         <div className={styles.hud}>
           <ScoreOverlay flashes={visibleAt(deductions, t)} accuracy={accuracyAt(deductions, t)} />
         </div>

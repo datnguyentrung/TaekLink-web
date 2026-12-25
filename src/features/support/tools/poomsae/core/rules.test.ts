@@ -37,22 +37,24 @@ describe('scoring rules', () => {
   });
 
   it('judges a stance with the limits and switches it is given', () => {
-    expect(keys(DEFAULT_RULES)).toContain('kneesBent');
-    expect(keys(change({ params: { 'apSeogi.knee': { on: true, min: 140, max: 180 } } }))).not.toContain('kneesBent');
-    expect(keys(change({ params: { 'apSeogi.knee': { on: false, min: 170, max: 180 } } }))).not.toContain('kneesBent');
+    expect(keys(DEFAULT_RULES)).toContain('ST09');
+    expect(keys(DEFAULT_RULES)).toContain('ST10');
+    expect(keys(change({ params: { 'camera.stanceTolerancePct': { on: true, min: 0, max: 50 } } }))).toContain('ST09');
+    expect(classifyStance([walking(160)], Math.PI / 2, 0.9, undefined, change({ params: { 'camera.stanceTolerancePct': { on: true, min: 0, max: 50 } } })).issues.map((i) => i.key)).not.toContain('ST09');
     expect(keys(change({ groups: { apSeogi: false } }))).toEqual([]);
   });
 
   it('has a price for every fault and a sound default for every limit', () => {
     for (const f of FAULTS) expect(DEFAULT_RULES.levels[f.id]).toBe(f.level);
     for (const p of PARAMS.values()) expect(paramError(p, p.def[0], p.def[1])).toBeNull();
-    expect(activeParam(DEFAULT_RULES, 'apSeogi.knee')).toEqual({ on: true, min: 170, max: 180 });
+    expect(activeParam(DEFAULT_RULES, 'apSeogi.knee')).toEqual({ on: true, min: 180, max: 180 });
+    expect(activeParam(DEFAULT_RULES, 'camera.stanceTolerancePct')).toEqual({ on: true, min: 0, max: 15 });
   });
 
   it('rejects an upside down or impossible range', () => {
-    const knee = PARAMS.get('apSeogi.knee')!;
-    expect(paramError(knee, 175, 170)).toMatch(/từ/);
-    expect(paramError(knee, 100, 200)).toMatch(/Chỉ nhận/);
-    expect(paramError(knee, Number.NaN, 180)).toMatch(/nhập/);
+    const length = PARAMS.get('apKubi.length')!;
+    expect(paramError(length, 4, 3)).toMatch(/từ/);
+    expect(paramError(length, -1, 3)).toMatch(/Chỉ nhận/);
+    expect(paramError(length, Number.NaN, 3.5)).toMatch(/nhập/);
   });
 });
