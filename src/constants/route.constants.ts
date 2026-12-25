@@ -25,6 +25,7 @@ export const ROUTES = {
   SUPPORT_POOMSAE: '/support/poomsae',
   SUPPORT_POOMSAE_LIMITS: '/support/poomsae/thong-so',
   SUPPORT_POOMSAE_LEVELS: '/support/poomsae/diem-tru',
+  TAKE_A_PHOTO: '/take-a-photo',
   NOT_FOUND: '*',
 } as const;
 

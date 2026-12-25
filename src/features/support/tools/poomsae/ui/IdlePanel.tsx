@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Lightbulb, PersonStanding, Ruler, Smartphone } from 'lucide-react';
 import styles from './styles/panel.module.scss';
 
@@ -8,10 +9,17 @@ const TIPS = [
   { icon: Lightbulb, text: 'Đủ sáng, chỉ một người trong khung hình.' },
 ];
 
-/** Before a run: how to film so the score is meaningful. */
-export function IdlePanel() {
+/** Before a run: setup controls (form, rules, scoring mode) and filming tips. */
+export function IdlePanel({ setup }: { setup?: ReactNode }) {
   return (
-    <section className={styles.section}>
+    <>
+      {setup && (
+        <section className={styles.section}>
+          <h2>Thiết lập chấm điểm</h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{setup}</div>
+        </section>
+      )}
+      <section className={styles.section}>
         <h2>Quay thế nào để chấm chính xác</h2>
         <ul className={styles.tips}>
           {TIPS.map(({ icon: Icon, text }) => (
@@ -22,6 +30,7 @@ export function IdlePanel() {
           ))}
         </ul>
         <p className={styles.note}>Điểm tối đa 10: kỹ thuật 4.0 và trình diễn 6.0.</p>
-    </section>
+      </section>
+    </>
   );
 }

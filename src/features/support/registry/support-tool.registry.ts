@@ -37,6 +37,18 @@ export const supportToolRegistry: readonly SupportToolDefinition[] = [
     status: 'AVAILABLE',
     sortOrder: 3,
   },
+  {
+    id: 'photo-lab',
+    title: 'Photo Lab',
+    description:
+      'Chụp ảnh thông minh bằng cử chỉ hoặc bắt đòn đá tự động, lưu trữ cục bộ và phân tích 33 điểm mốc kỹ thuật Taekwondo ngay trên trình duyệt.',
+    icon: 'camera',
+    category: 'MEDIA',
+    tags: ['Camera', 'Gesture', 'Kick Capture', 'Pose Analysis'],
+    route: ROUTES.TAKE_A_PHOTO,
+    status: 'AVAILABLE',
+    sortOrder: 4,
+  },
 ];
 
 export function getRegisteredSupportTools(): SupportToolDefinition[] {

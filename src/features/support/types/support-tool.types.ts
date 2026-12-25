@@ -6,7 +6,7 @@ export interface SupportToolDefinition {
   id: string;
   title: string;
   description: string;
-  icon: 'spritesheet' | 'motion' | 'wrench';
+  icon: 'spritesheet' | 'motion' | 'camera' | 'wrench';
   category: SupportToolCategory;
   tags?: readonly string[];
   route: string;

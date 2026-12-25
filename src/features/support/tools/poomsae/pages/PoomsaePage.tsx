@@ -13,6 +13,7 @@ import type { ScoreReport } from '../core/scoring';
 import type { SkeletonTrack } from '../pipeline/session';
 import type { HistoryEntry } from '../storage/history';
 import { FormSelect } from '../ui/FormSelect';
+import { ScoringModeSelect, type ScoringViewMode } from '../ui/ScoringModeSelect';
 import { GpuDialog } from '../ui/GpuDialog';
 import { GpuSwitch } from '../../../workbench/GpuSwitch';
 import { HistoryDrawer } from '../ui/HistoryDrawer';
@@ -43,6 +44,7 @@ interface Replay {
 export function PoomsaePage() {
   const { session, state } = useSession();
   const [tab, setTab] = useState<Tab>('upload');
+  const [scoringMode, setScoringMode] = useState<ScoringViewMode>('front');
   const ruleSets = useRuleLibrary();
   const [modalOpen, setModalOpen] = useState(false);
   const [resultTab, setResultTab] = useState<InspectorTab>('overview');
@@ -149,20 +151,20 @@ export function PoomsaePage() {
     setResultTab('deds');
   }, []);
 
-  const prompt = { disabled: busy, error: phase === 'error' ? state.error : null, onDismissError: retry,
-    options: (
-      <>
-        <FormSelect
-          value={state.formId}
-          onChange={(id) => {
-            writeForm(id);
-            session.setForm(id);
-          }}
-        />
-        <RuleSetSelect library={ruleSets.library} onChange={(id) => ruleSets.update((l) => selectSet(l, id))} />
-      </>
-    ),
-  };
+  const prompt = { disabled: busy, error: phase === 'error' ? state.error : null, onDismissError: retry };
+  const setupControls = (
+    <>
+      <FormSelect
+        value={state.formId}
+        onChange={(id) => {
+          writeForm(id);
+          session.setForm(id);
+        }}
+      />
+      <RuleSetSelect library={ruleSets.library} onChange={(id) => ruleSets.update((l) => selectSet(l, id))} />
+      <ScoringModeSelect value={scoringMode} onChange={setScoringMode} />
+    </>
+  );
   const emptySlot =
     tab === 'upload' ? <UploadPrompt {...prompt} onPick={pickFile} /> : <LivePrompt {...prompt} onOpen={() => void session.prepareLive()} />;
 
@@ -223,7 +225,7 @@ export function PoomsaePage() {
           ) : showResult ? (
             <Inspector report={report} summary={summary} footer={runRemarks} {...inspectorProps} />
           ) : (
-            <IdlePanel />
+            <IdlePanel setup={setupControls} />
           )
         }
       />

@@ -110,16 +110,17 @@
 
   span {
     font-weight: 700;
+    color: var(--text-primary, #111827);
   }
 
   select {
     min-height: 42px;
     width: 100%;
     padding: 0 10px;
-    border: 1px solid var(--pm-arena-line);
+    border: 1px solid var(--border-subtle, #d1d5db);
     border-radius: 8px;
-    background: #171a22;
-    color: var(--pm-arena-text);
+    background: var(--bg-surface, #ffffff);
+    color: var(--text-primary, #111827);
     font-size: 14px;
 
     &:focus-visible {
@@ -129,7 +130,7 @@
   }
 
   small {
-    color: var(--pm-arena-dim);
+    color: var(--text-secondary, #6b7280);
     line-height: 1.4;
   }
 }

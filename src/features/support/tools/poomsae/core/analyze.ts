@@ -1,7 +1,7 @@
 // Port of the Poomsae analysis spec (see docs: analysis/algorithms/poomsae-analysis.md) into TaekLink. Algorithm unchanged; module layout is TaekLink-owned.
 import type { Run } from './skeleton';
 import { findHolds, findSoftHolds, findCranes, findWobble } from './holds';
-import { FOOT, classifyStance, standingPelvisY } from './stance';
+import { FOOT, classifyStance, estimateFootLength, standingPelvisY } from './stance';
 import type { KneeRead, StanceIssue, StanceResult } from './stance';
 import { limbAngles, shownAngle, sideOn, MIN_VIS } from './limbs';
 import { detectArmTechniques, detectKicks, judgeArm } from './techniques';
@@ -53,14 +53,14 @@ function expectedAt(graded: FormResult | null, r: Run, k0: number, k1: number) {
 }
 
 /** Distance between the ankles across the picture in foot lengths, sized by the trunk: the least the stance can measure. */
-function pictureLength(r: Run, k0: number, k1: number): number | null {
+function pictureLength(r: Run, k0: number, k1: number, footUnit = FOOT): number | null {
   if (!r.world || !r.image) return null;
   const scale = legScale(r.world), feet: number[] = [];
   for (let k = k0; k <= k1; k++) {
     const p = r.image[k], w = r.world[k];
     if (!p?.length || [11, 12, 23, 24, 27, 28].some((i) => w[i * 4 + 3] < MIN_VIS)) continue;
     const trunk = (v: number[], n: number) => Math.hypot(...Array.from({ length: Math.min(n, 3) - (n === 3 ? 1 : 0) }, (_, c) => (v[11 * n + c] + v[12 * n + c] - v[23 * n + c] - v[24 * n + c]) / 2));
-    feet.push(((Math.abs(p[27 * 3] - p[28 * 3]) / trunk(p, 3)) * trunk(w, 4) * scale) / FOOT);
+    feet.push(((Math.abs(p[27 * 3] - p[28 * 3]) / trunk(p, 3)) * trunk(w, 4) * scale) / footUnit);
   }
   return feet.length >= 3 ? median(feet) : null;
 }
@@ -208,7 +208,8 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     const settle = Math.round(r.rate * 0.15);
     const k0 = techniques.reduce((k, t) => { const stop = at(t.t); return stop >= s.k0 - Math.round(r.rate * 0.4) && stop <= s.k1 - settle ? Math.max(k, stop) : k; }, s.k0);
     const knees = readKnees(r, k0, s.k1);
-    const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1));
+    const footUnit = estimateFootLength(r.world);
+    const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1), footUnit);
     // only a loosely matching stance is named but never deducted
     stance.issues = counted(stance.sure && !(stance.name === 'naranhi' && expectedAt(graded, r, k0, s.k1) === 'apSeogi') ? stance.issues : [...bentAgainstForm(r, view, k0, s.k1, knees, graded, rules), ...sideAgainstForm(r, view, k0, s.k1, stance, knees, graded, rules)]);
     // too short to be recognised: call it by the name it is judged under

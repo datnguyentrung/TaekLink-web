@@ -15,7 +15,34 @@ export interface StanceResult { name: StanceName; sure: boolean; length: number;
 export interface KneeRead { straight: number; bent: number; shown: number }
 export type KneeReads = Record<'L' | 'R', KneeRead | null>;
 
-export const FOOT = 0.25; // metres per "foot" unit
+export const FOOT = 0.25; // fallback metres per "foot" unit when heel/toe landmarks are unavailable
+
+/**
+ * Estimate the athlete's real foot length (metres in the MediaPipe world frame)
+ * using the median distance from heel (29/30) to foot_index (31/32) across
+ * high-visibility frames. Falls back to `FOOT` (0.25 m) when insufficient
+ * reliable samples exist.
+ */
+export function estimateFootLength(world?: number[][], minVis = 0.7): number {
+  if (!world || world.length === 0) return FOOT;
+  const samples: number[] = [];
+  for (const w of world) {
+    if (!w || w.length < 33 * 4) continue;
+    for (const [heel, toe] of [
+      [29, 31],
+      [30, 32],
+    ] as const) {
+      if (w[heel * 4 + 3] < minVis || w[toe * 4 + 3] < minVis) continue;
+      const d = Math.hypot(
+        w[heel * 4] - w[toe * 4],
+        w[heel * 4 + 1] - w[toe * 4 + 1],
+        w[heel * 4 + 2] - w[toe * 4 + 2],
+      );
+      if (d >= 0.16 && d <= 0.36) samples.push(d);
+    }
+  }
+  return samples.length >= 3 ? median(samples) : FOOT;
+}
 const mean = (f: PoseJoints[], pick: (j: PoseJoints) => Vec3): Vec3 => {
   const o = { x: 0, y: 0, z: 0 };
   for (const j of f) { const p = pick(j); o.x += p.x; o.y += p.y; o.z += p.z; }
@@ -50,7 +77,7 @@ function pickStance({ dist, along, across, wide, front, back, weight, depthOK, w
  * Classify a stance hold. frames: joints (metres, y up, depth axis = z) for the hold; heading: trunk yaw (rad, median over hold);
  * standingPelvisY: standing pelvis height (e.g. 95th percentile over the clip); crane: explicit crane flag ('L'|'R') for hakdari.
  */
-export function classifyStance(frames: PoseJoints[], heading: number, standingPelvisY: number, crane?: 'L' | 'R', rules: ScoringRules = DEFAULT_RULES, knees?: KneeReads, depthSeen = true): StanceResult {
+export function classifyStance(frames: PoseJoints[], heading: number, standingPelvisY: number, crane?: 'L' | 'R', rules: ScoringRules = DEFAULT_RULES, knees?: KneeReads, depthSeen = true, footUnit = FOOT): StanceResult {
   const mid = frames.slice(Math.floor(frames.length / 4), Math.max(Math.floor(frames.length / 4) + 1, Math.ceil((frames.length * 3) / 4)));
   const p = { pelvis: mean(mid, (j) => j.pelvis), neck: mean(mid, (j) => j.neck), hipL: mean(mid, (j) => j.hipL), hipR: mean(mid, (j) => j.hipR),
     kneeL: mean(mid, (j) => j.kneeL), kneeR: mean(mid, (j) => j.kneeR), ankleL: mean(mid, (j) => j.ankleL), ankleR: mean(mid, (j) => j.ankleR) };
@@ -67,7 +94,8 @@ export function classifyStance(frames: PoseJoints[], heading: number, standingPe
   const wide = across > along * 1.2;
   const { name, sure } = crane ? { name: 'hakdari' as const, sure: true } : pickStance({ dist, along, across, wide, front, back, weight, depthOK, widthOK });
 
-  const S = dist / FOOT, T = S, issues: StanceIssue[] = [], unseen = new Set<string>();
+  const safeFoot = Number.isFinite(footUnit) && footUnit > 0.1 ? footUnit : FOOT;
+  const S = dist / safeFoot, T = S, issues: StanceIssue[] = [], unseen = new Set<string>();
   const add = (key: string, value: number, ideal: readonly [number, number], unit: StanceIssue['unit'], when: boolean) => {
     if (when) issues.push({ key, value: unit === 'pct' || unit === 'deg' ? Math.round(value) : Math.round(value * 10) / 10, ideal: [ideal[0], ideal[1]], unit });
   };
@@ -75,7 +103,7 @@ export function classifyStance(frames: PoseJoints[], heading: number, standingPe
   const width = (k: string) => { if (!widthOK) unseen.add(k); return widthOK; };
   const rule = (param: string) => activeParam(rules, `${name}.${param}`);
   // what the camera cannot tell from the limit itself is not a fault
-  const slackOf = (unit: StanceIssue['unit']) => (!knees ? 0 : unit === 'foot' ? noiseCm(rules) / (FOOT * 100) : unit === 'cm' ? noiseCm(rules) : unit === 'deg' ? noiseDeg(rules) : 0);
+  const slackOf = (unit: StanceIssue['unit']) => (!knees ? 0 : unit === 'foot' ? noiseCm(rules) / (safeFoot * 100) : unit === 'cm' ? noiseCm(rules) : unit === 'deg' ? noiseDeg(rules) : 0);
   /** Both ends of a range, each with its own fault. */
   const range = (param: string, value: number, unit: StanceIssue['unit'], below: string, above: string) => {
     const x = rule(param);
