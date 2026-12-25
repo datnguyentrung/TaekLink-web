@@ -3,12 +3,27 @@ import { scan } from './pose'
 import { camera, replay, type Live, type Recording } from './session'
 import { profile } from './profile'
 import type { CanvasOverlayState, Options } from './Visual'
-import type { Clip, Config } from './types'
+import type { Clip, Config, Rep } from './types'
 import { useRound } from './useRound'
 import { playMotionSuccessTone } from '../motion-core/motion-feedback-audio'
 
 export const formats = { '9:16': 9 / 16, '3:4': 3 / 4, '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9, Gốc: 0 }
 export type Format = keyof typeof formats
+export type StartMode = 'auto' | 'manual' | 'punch'
+export const startModeLabels: Record<StartMode, string> = {
+  auto: 'Tự động đếm ngược (3-2-1)',
+  manual: 'Thủ công bắt đầu',
+  punch: 'Chạm để bắt đầu',
+}
+const readStartMode = (): StartMode => {
+  try {
+    const saved = localStorage.getItem('motion.camera.startMode')
+    if (saved === 'auto' || saved === 'manual' || saved === 'punch') return saved
+  } catch {
+    /* Private browsing */
+  }
+  return 'auto'
+}
 const empty: Clip = { name: '', url: '', exercise: 'raise', view: 'front', fps: 30, rough: '' }
 // The sample clips are private recordings that only the dev server lists, so builds are camera-only.
 export const localClips = import.meta.env.DEV
@@ -42,6 +57,69 @@ export function useMotionLab() {
   const [mirror, flip] = useState(true)
   const [singlePerson, setSinglePerson] = useState(true)
   const [fastShutter, setFastShutter] = useState(true)
+  const [startMode, setStartModeState] = useState<StartMode>(readStartMode)
+  const [roundArmed, setRoundArmed] = useState(false)
+  const [triggerCountdown, setTriggerCountdown] = useState<number | undefined>(undefined)
+  const [targetHit, setTargetHit] = useState(false)
+  const [holdProgress, setHoldProgress] = useState(0)
+  const [hasPose, setHasPose] = useState(false)
+  const targetPos = { x: 0.5, y: 0.24 }
+  const [roundBaseIndex, setRoundBaseIndex] = useState(0)
+  const [frozenReps, setFrozenReps] = useState<Rep[] | null>(null)
+  const triggerTimerRef = useRef<number | null>(null)
+  const punchHitRef = useRef(false)
+  const punchHoldStartRef = useRef<number | null>(null)
+  const lastHoldPctRef = useRef(0)
+  const startModeRef = useRef<StartMode>(startMode)
+  const roundArmedRef = useRef(roundArmed)
+  const mirrorRef = useRef(mirror)
+  const hasPoseRef = useRef(hasPose)
+  useEffect(() => {
+    hasPoseRef.current = hasPose
+  }, [hasPose])
+  useEffect(() => {
+    startModeRef.current = startMode
+  }, [startMode])
+  useEffect(() => {
+    roundArmedRef.current = roundArmed
+  }, [roundArmed])
+  useEffect(() => {
+    mirrorRef.current = mirror
+  }, [mirror])
+  const liveRawCountRef = useRef(0)
+  function clearTriggerTimer() {
+    if (triggerTimerRef.current !== null) {
+      window.clearInterval(triggerTimerRef.current)
+      triggerTimerRef.current = null
+    }
+  }
+  function triggerCountdownStart() {
+    if (!hasPoseRef.current || roundArmedRef.current || triggerTimerRef.current !== null) return
+    setTriggerCountdown(3)
+    const started = performance.now()
+    triggerTimerRef.current = window.setInterval(() => {
+      const left = Math.ceil((3000 - (performance.now() - started)) / 1000)
+      if (left <= 0) {
+        clearTriggerTimer()
+        setTriggerCountdown(undefined)
+        setTargetHit(false)
+        punchHitRef.current = false
+        setRoundBaseIndex(liveRawCountRef.current)
+        setFrozenReps(null)
+        setRoundArmed(true)
+      } else {
+        setTriggerCountdown(left)
+      }
+    }, 100)
+  }
+  function changeStartMode(next: StartMode) {
+    setStartModeState(next)
+    try {
+      localStorage.setItem('motion.camera.startMode', next)
+    } catch {
+      /* Session only */
+    }
+  }
   const [live, stream] = useState<Live>()
   const liveRef = useRef<CanvasOverlayState | undefined>(undefined)
   const liveLogRef = useRef<
@@ -200,6 +278,18 @@ export function useMotionLab() {
     liveLogRef.current = []
     setLiveLogCount(0)
     setActualDelegate(null)
+    clearTriggerTimer()
+    punchHitRef.current = false
+    punchHoldStartRef.current = null
+    lastHoldPctRef.current = 0
+    setHoldProgress(0)
+    setTargetHit(false)
+    setHasPose(false)
+    setTriggerCountdown(undefined)
+    setRoundBaseIndex(0)
+    setFrozenReps(null)
+    setRoundArmed(startMode === 'auto')
+    liveRawCountRef.current = 0
     round.clear()
     start(true)
     try {
@@ -219,9 +309,11 @@ export function useMotionLab() {
         {
           singlePerson,
           fastShutter,
+          calibrationMs: startMode === 'auto' ? 3000 : 0,
           enableDualPipeline: false,
           enableTelemetry: true,
           onVisualUpdate: (next) => {
+            liveRawCountRef.current = next.reps.length
             const prev = liveLogRef.current.at(-1)
             liveLogRef.current.push({
               t: Number(next.frame.t.toFixed(2)),
@@ -238,14 +330,64 @@ export function useMotionLab() {
               side: next.sample.side,
               eventsCount: next.sample.events.length,
             })
-            liveRef.current =
-              next.startedAt !== undefined
-                ? {
-                    sample: next.sample,
-                    frame: next.frame,
-                    visualFrame: next.visualFrame,
-                  }
-                : undefined
+            // Always show the skeleton while live camera runs so the user can test framing before countdown finishes.
+            liveRef.current = {
+              sample: next.sample,
+              frame: next.frame,
+              visualFrame: next.visualFrame,
+            }
+            const detected = next.frame.people.length === 1 && !next.sample.issue
+            if (detected !== hasPoseRef.current) {
+              hasPoseRef.current = detected
+              setHasPose(detected)
+            }
+            // Punch-to-start: hold either hand inside the fixed upper-center target for 2 seconds.
+            if (
+              detected &&
+              startModeRef.current === 'punch' &&
+              !roundArmedRef.current &&
+              !punchHitRef.current
+            ) {
+              const p = next.frame.people[0]
+              const targetX = 0.5
+              const targetY = 0.24
+              const hitRadius = 0.13
+              const HOLD_MS = 2000
+              const hands = [p[15], p[16], p[19], p[20]].filter(Boolean)
+              const inside = hands.some((h) => {
+                const vis = Math.min(h.visibility ?? 1, h.presence ?? 1)
+                if (vis < 0.4) return false
+                const hx = mirrorRef.current ? 1 - h.x : h.x
+                const hy = h.y
+                return Math.hypot(hx - targetX, hy - targetY) <= hitRadius
+              })
+              if (inside) {
+                const nowMs = performance.now()
+                if (punchHoldStartRef.current === null) punchHoldStartRef.current = nowMs
+                const progress = Math.min(1, (nowMs - punchHoldStartRef.current) / HOLD_MS)
+                const pct = Math.round(progress * 100)
+                if (pct !== lastHoldPctRef.current) {
+                  lastHoldPctRef.current = pct
+                  setHoldProgress(progress)
+                }
+                if (progress >= 1) {
+                  punchHitRef.current = true
+                  punchHoldStartRef.current = null
+                  setHoldProgress(1)
+                  setTargetHit(true)
+                  if (audio.current && sound) playMotionSuccessTone(audio.current)
+                  window.setTimeout(() => triggerCountdownStart(), 180)
+                }
+              } else if (punchHoldStartRef.current !== null || lastHoldPctRef.current !== 0) {
+                punchHoldStartRef.current = null
+                lastHoldPctRef.current = 0
+                setHoldProgress(0)
+              }
+            } else if (punchHoldStartRef.current !== null || lastHoldPctRef.current !== 0) {
+              punchHoldStartRef.current = null
+              lastHoldPctRef.current = 0
+              setHoldProgress(0)
+            }
           },
         },
       )
@@ -276,17 +418,42 @@ export function useMotionLab() {
   const index = recording?.frames.findLastIndex((f) => f.t <= time + 0.01) ?? -1
   const sample = cam ? live?.sample : analysis?.samples[index]
   const frame = cam ? live?.frame : recording?.frames[index]
-  const all = cam ? (live?.reps ?? []) : (analysis?.result.reps ?? [])
-  const reps = cam ? all : all.filter((r) => r.end <= time + 0.01)
+  const rawAll = cam ? (live?.reps ?? []) : (analysis?.result.reps ?? [])
+  const rawReps = cam ? rawAll : rawAll.filter((r) => r.end <= time + 0.01)
+  const rawValid = rawReps.filter((r) => r.status === 'valid').length
+  const liveReady =
+    cam && active && live?.startedAt !== undefined && (startMode === 'auto' || roundArmed)
+  const round = useRound({ valid: rawValid, cam, active, ready: liveReady })
+  // Freeze displayed round reps when time expires so overview "Đạt" always matches the final round score.
+  useEffect(() => {
+    if (!cam) return
+    if (round.state.expired) {
+      setFrozenReps((prev) => prev ?? rawAll.slice(roundBaseIndex))
+    } else if (round.state.startedAt === null) {
+      setFrozenReps(null)
+    }
+  }, [cam, round.state.expired, round.state.startedAt, rawAll, roundBaseIndex])
+  // Keep round-scoped slice in sync when user manually resets the round.
+  const lastPulseRef = useRef(round.state.pulse)
+  useEffect(() => {
+    if (round.state.pulse !== lastPulseRef.current) {
+      lastPulseRef.current = round.state.pulse
+      setRoundBaseIndex(rawAll.length)
+      setFrozenReps(null)
+    }
+  }, [round.state.pulse, rawAll.length])
+  useEffect(() => () => clearTriggerTimer(), [])
+  const all = cam ? (frozenReps ?? rawAll.slice(roundBaseIndex)) : rawAll
+  const reps = cam ? all : rawReps
   const valid = reps.filter((r) => r.status === 'valid').length
-  const liveReady = cam && active && live?.startedAt !== undefined
-  const round = useRound({ valid, cam, active, ready: liveReady })
   const last = reps.at(-1)
   const now = cam ? (frame?.t ?? 0) : time
   const recent =
     (cam ? active : playing) && last && now - last.end < 850 && now >= last.end ? last : undefined
-  const preparing = cam && active && live?.startedAt === undefined
-  const starting = cam && active && live?.startedAt !== undefined && now - live.startedAt < 900
+  const awaitingStart = cam && active && startMode !== 'auto' && !roundArmed
+  const effectiveCountdown = startMode === 'auto' ? live?.countdown : triggerCountdown
+  const preparing = cam && active && (startMode === 'auto' ? live?.startedAt === undefined : !roundArmed)
+  const starting = cam && active && liveReady && now - (live?.startedAt ?? now) < 900
   const prompt = cam
     ? active
       ? (live?.prompt ?? 'Đang mở camera…')
@@ -392,6 +559,7 @@ export function useMotionLab() {
     clips, clip, select, config, set, tab, show, student, preview, cam, changeSource, front, face, simVideo, setSimVideo,
     delegate, setDelegate, scanMaxEdge, setScanMaxEdge, scanNumPoses, setScanNumPoses, scanMode, setScanMode,
     actualDelegate, setActualDelegate, mirror, flip, singlePerson, setSinglePerson, fastShutter, setFastShutter,
+    startMode, changeStartMode, awaitingStart, hasPose, targetHit, holdProgress, targetPos, effectiveCountdown, triggerCountdownStart,
     live, stream, liveRef, liveLogCount, exportLiveLog, active, begin, run, task, video, clipsError, secure,
     options, toggle, time, clock, duration, length, format, changeFormat, size, measure, angle, rotate: turn, sideways,
     aspect, display, playing, play, speed, rate, error, warn, progress, busy, locked, sound, toggleSound, recording,

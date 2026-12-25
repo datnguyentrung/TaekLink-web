@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { RotateCw } from 'lucide-react'
 import controls from '../../support/workbench/styles/controls.module.scss'
 import type { Options } from '../Visual'
-import { formats, initial, localClips, type Format, type MotionLabState } from '../useMotionLab'
+import { formats, initial, localClips, startModeLabels, type Format, type MotionLabState, type StartMode } from '../useMotionLab'
 import { Goals } from './Fields'
 import styles from './lab.module.scss'
 
@@ -31,6 +31,16 @@ export function Settings({ lab }: { lab: MotionLabState }) {
       {cam && (
         <>
           <Goals lab={lab} />
+          <label className={styles.row}>
+            <span>Chế độ bắt đầu</span>
+            <select disabled={locked} value={lab.startMode} onChange={(e) => lab.changeStartMode(e.target.value as StartMode)}>
+              {(Object.keys(startModeLabels) as StartMode[]).map((mode) => (
+                <option key={mode} value={mode}>
+                  {startModeLabels[mode]}
+                </option>
+              ))}
+            </select>
+          </label>
           {!student && (
             <div className={styles.row}>
               <span id="lab-source">Camera</span>

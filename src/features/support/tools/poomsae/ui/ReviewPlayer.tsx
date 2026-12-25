@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Pause, Play, Waves } from 'lucide-react';
+import { Download, Loader2, Maximize2, Minimize2, Pause, Play, Waves, X } from 'lucide-react';
+import { exportVideoWithMode } from '../pipeline/export-video';
 import type { ScoreReport } from '../core/scoring';
 import { accuracyAt, deductionColor, KIND_LABEL, subjectLabel, visibleAt } from '../core/deductions';
 import { flowCount } from '../core/handflow';
@@ -31,22 +32,27 @@ interface Props {
   track: SkeletonTrack;
   /** Playback position, in quarter seconds, for highlighting the list beside the video. */
   onTime?: (t: number) => void;
+  /** Initial overlay mode (e.g. carried over from live camera). */
+  initialMode?: Mode;
 }
 
 /** Replays the analysed video with the recorded skeleton, deduction pop-ups, running accuracy and a finish summary. */
-export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({ url, report, track, onTime }, ref) {
+export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({ url, report, track, onTime, initialMode = 'subtle' }, ref) {
   const detail = report.detail;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const { full, toggle: toggleFull } = usePageFullscreen();
-  const [mode, setMode] = useState<Mode>('subtle');
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [ratio, setRatio] = useState(16 / 9);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(report.durationSec);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const [flowOn, setFlowOn] = useState(true);
+  const [exporting, setExporting] = useState<number | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
   const live = useRef({ mode, flowOn });
   const data = useMemo(() => {
     if (!detail) return null;
@@ -146,6 +152,42 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
     if (videoRef.current) videoRef.current.playbackRate = r;
   };
 
+  useEffect(() => () => exportAbort.current?.abort(), []);
+
+  const handleDownload = useCallback(async () => {
+    if (exporting !== null) {
+      exportAbort.current?.abort();
+      exportAbort.current = null;
+      setExporting(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    exportAbort.current = ctrl;
+    setExportError(null);
+    setExporting(0);
+    try {
+      await exportVideoWithMode({
+        url,
+        mode,
+        data,
+        flowOn,
+        durationSec: dur,
+        onProgress: (ratio) => setExporting(ratio),
+        signal: ctrl.signal,
+      });
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setExportError(err instanceof Error ? err.message : 'Không tải được video.');
+      }
+    } finally {
+      if (exportAbort.current === ctrl) exportAbort.current = null;
+      setExporting(null);
+    }
+  }, [exporting, url, mode, data, flowOn, dur]);
+
+  const modeLabel = mode === 'off' ? 'gốc' : mode === 'subtle' ? 'Tinh gọn' : 'Chi tiết';
+  const downloadLabel = exporting !== null ? `Hủy xuất (${Math.round(exporting * 100)}%)` : `Tải video (${modeLabel})`;
+
   const deductions = detail?.deductions ?? [];
   const flow = data?.flow ?? null;
   const fc = flowCount(flow);
@@ -168,7 +210,32 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
           <button type="button" className={styles.toggle} aria-label="Luồng tay" title="Luồng tay" aria-pressed={flowOn} onClick={() => setFlowOn((x) => !x)}>
             <Waves size={16} aria-hidden="true" /> <span className={controls.label}>Luồng tay</span>
           </button>
+          <button
+            type="button"
+            className={styles.toggle}
+            aria-label={downloadLabel}
+            title={downloadLabel}
+            onClick={() => void handleDownload()}
+          >
+            {exporting !== null ? (
+              <>
+                <Loader2 size={16} aria-hidden="true" />
+                <span className={controls.label}>{Math.round(exporting * 100)}%</span>
+                <X size={14} aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                <Download size={16} aria-hidden="true" />
+                <span className={controls.label}>Tải video</span>
+              </>
+            )}
+          </button>
         </div>
+        {exportError && (
+          <p role="alert" style={{ margin: 0, padding: '4px 10px', fontSize: 12, color: '#ff8a8a' }}>
+            {exportError}
+          </p>
+        )}
       </div>
 
       <div className={styles.transport}>

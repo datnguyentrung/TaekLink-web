@@ -6,6 +6,7 @@ import { Inspector } from './Inspector';
 import type { InspectorTab } from './Inspector';
 import { ReviewPlayer } from './ReviewPlayer';
 import type { PlayerApi } from './ReviewPlayer';
+import type { Mode } from './overlay-renderer';
 import { Workspace } from '../../../workbench/Workspace';
 
 interface Props {
@@ -15,11 +16,12 @@ interface Props {
   summary?: SessionSummary | null;
   tab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
+  initialMode?: Mode;
   footer?: ReactNode;
 }
 
 /** After scoring: the replay on the left, everything about the score on the right. Nothing lives below the fold. */
-export function ReviewPanel({ url, report, track, summary, tab, onTabChange, footer }: Props) {
+export function ReviewPanel({ url, report, track, summary, tab, onTabChange, initialMode, footer }: Props) {
   const player = useRef<PlayerApi>(null);
   const [time, setTime] = useState(0);
   const seek = (t: number) => {
@@ -31,7 +33,7 @@ export function ReviewPanel({ url, report, track, summary, tab, onTabChange, foo
     <Workspace id="poomsae-workspace"
       flush
       stickyArena
-      arena={<ReviewPlayer ref={player} url={url} report={report} track={track} onTime={setTime} />}
+      arena={<ReviewPlayer ref={player} url={url} report={report} track={track} onTime={setTime} initialMode={initialMode} />}
       panel={<Inspector report={report} summary={summary} tab={tab} onTabChange={onTabChange} replay={{ track, time, seek }} footer={footer} />}
     />
   );

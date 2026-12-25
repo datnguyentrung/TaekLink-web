@@ -21,10 +21,13 @@ interface Props {
   emptySlot: ReactNode;
   /** Session actions, docked under the picture. */
   actions: ReactNode;
+  /** Controlled overlay mode, shared with ReviewPanel after live recording ends. */
+  viewMode?: Mode;
+  onViewModeChange?: (mode: Mode) => void;
 }
 
 /** The single large viewing area. What it shows depends only on mode + phase. */
-export function Stage({ session, state, emptySlot, actions }: Props) {
+export function Stage({ session, state, emptySlot, actions, viewMode, onViewModeChange }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -33,8 +36,10 @@ export function Stage({ session, state, emptySlot, actions }: Props) {
   const rendererRef = useRef<ReturnType<typeof createRenderer> | null>(null);
   // The detailed panel covers most of a phone-sized picture, so small screens start with the light overlay.
   const [initialView] = useState<Mode>(() => (window.matchMedia?.('(max-width: 639px)').matches ? 'subtle' : 'detailed'));
-  const viewRef = useRef<Mode>(initialView);
-  const [view, setView] = useState<Mode>(initialView);
+  const [localView, setLocalView] = useState<Mode>(initialView);
+  const view = viewMode ?? localView;
+  const setView = onViewModeChange ?? setLocalView;
+  const viewRef = useRef<Mode>(view);
   const [videoAspect, setVideoAspect] = useState<number | null>(null);
   const [frameAspect, setFrameAspect] = useState<number | null>(null);
   const { mode, phase } = state;

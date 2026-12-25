@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import clsx from 'clsx'
 import { Camera, Maximize, Minimize, Pause, Play, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react'
 import controls from '../../support/workbench/styles/controls.module.scss'
@@ -10,6 +10,8 @@ import { initial, type MotionLabState } from '../useMotionLab'
 import { Choices, Goals } from './Fields'
 import { Reps, TimeLeft, Timer } from './RoundHud'
 import { RoundOverlay } from './RoundOverlay'
+import { RoundResultModal } from './RoundResultModal'
+import { NoPoseBanner, StartTarget } from './StartTarget'
 import { useAutoHide } from './useAutoHide'
 import immersive from './immersive.module.scss'
 import styles from './lab.module.scss'
@@ -31,6 +33,10 @@ interface Props {
 export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
   const { cam, active, student, video, round, config, sample, options, mirror, aspect, display, angle, sideways } = lab
   const { full, toggle } = usePageFullscreen()
+  const [resultDismissed, setResultDismissed] = useState(false)
+  useEffect(() => {
+    if (!round.state.expired) setResultDismissed(false)
+  }, [round.state.expired])
 
   // A phone gets the whole screen while the camera runs; give it back once it stops.
   const autoFull = useRef(false)
@@ -113,7 +119,7 @@ export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
                   active={active}
                   options={
                     lab.preparing
-                      ? { ...options, target: false, skeleton: !student && options.skeleton }
+                      ? { ...options, target: options.target, skeleton: !student && options.skeleton }
                       : student
                         ? { ...initial, skeleton: false }
                         : options
@@ -140,13 +146,25 @@ export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
             {!cam && <div className={styles.chip}><b key={lab.valid}>{lab.valid}</b> đạt</div>}
           </div>
           <MotionFeedback
-            preparing={lab.preparing}
-            countdown={lab.live?.countdown}
+            preparing={lab.preparing && lab.effectiveCountdown !== undefined}
+            countdown={lab.effectiveCountdown}
             prompt={lab.prompt}
             result={lab.recent && { id: lab.recent.end, status: lab.recent.status, reason: lab.recent.reason }}
             starting={lab.starting}
             swing={config.exercise === 'swing'}
           />
+          {cam && active && !lab.hasPose && !round.state.expired && <NoPoseBanner />}
+          {lab.awaitingStart && lab.effectiveCountdown === undefined && (lab.startMode === 'manual' || lab.startMode === 'punch') && (
+            <StartTarget
+              mode={lab.startMode}
+              hasPose={lab.hasPose}
+              x={lab.targetPos.x}
+              y={lab.targetPos.y}
+              holdProgress={lab.holdProgress}
+              hit={lab.targetHit}
+              onManualStart={lab.triggerCountdownStart}
+            />
+          )}
         </div>
         {hud && !over && <Timer round={round} />}
         </div>
@@ -267,10 +285,12 @@ export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
               type="button"
               className={clsx(active ? controls.stop : controls.primary, styles.main)}
               disabled={!active && (needsClip || !lab.secure)}
+              aria-label={active ? 'Dừng camera' : 'Mở camera'}
+              title={active ? 'Dừng camera' : 'Mở camera'}
               onClick={() => (active ? lab.task.current?.abort() : openCamera())}
             >
-              {active ? <i aria-hidden="true" /> : <Camera size={19} aria-hidden="true" />}
-              {active ? <span>Dừng<span className={styles.long}> camera</span></span> : 'Mở camera'}
+              {active ? <i aria-hidden="true" /> : <Camera size={22} aria-hidden="true" />}
+              {!active && <span>Mở camera</span>}
             </button>
           ) : (
             (!student || !lab.analysis) && (
@@ -293,6 +313,19 @@ export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
           </button>
         )}
       </div>
+      <RoundResultModal
+        open={cam && round.state.expired && !resultDismissed}
+        lab={lab}
+        onClose={() => setResultDismissed(true)}
+        onRetry={() => {
+          setResultDismissed(false)
+          round.reset()
+        }}
+        onDetails={() => {
+          setResultDismissed(true)
+          onResults()
+        }}
+      />
     </div>
   )
 }

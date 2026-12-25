@@ -363,17 +363,8 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
               let status: LiveMotionStatus
 
               if (!active) {
-                // Allow slower inference during setup while still dropping the hold on tracking gaps.
-                if (!isStandingForCalibration(sample, frame.aspect) || frameGap > 500) {
-                  readySince = undefined
-                } else {
-                  readySince ??= t
-                }
-                const left =
-                  readySince === undefined
-                    ? Infinity
-                    : Math.ceil((calibrationMs - (t - readySince)) / 1000)
-                if (left <= 0) {
+                // Skip standing calibration when disabled by caller (manual/punch modes use their own trigger).
+                if (calibrationMs <= 0) {
                   active = true
                   startedAt = t
                   engine = createEngine(config)
@@ -381,11 +372,30 @@ export function startMotionSession(options: MotionSessionOptions): MotionSession
                   prompt = 'Bắt đầu!'
                   status = 'active'
                 } else {
-                  status = sample.issue ? 'tracking_lost' : 'calibrating'
-                  prompt =
-                    sample.issue ||
-                    (Number.isFinite(left) ? 'Giữ yên · ' + left : 'Đứng thẳng, hai chân chạm đất')
-                  if (Number.isFinite(left)) countdown = left
+                  // Allow slower inference during setup while still dropping the hold on tracking gaps.
+                  if (!isStandingForCalibration(sample, frame.aspect) || frameGap > 500) {
+                    readySince = undefined
+                  } else {
+                    readySince ??= t
+                  }
+                  const left =
+                    readySince === undefined
+                      ? Infinity
+                      : Math.ceil((calibrationMs - (t - readySince)) / 1000)
+                  if (left <= 0) {
+                    active = true
+                    startedAt = t
+                    engine = createEngine(config)
+                    engine.push(frame)
+                    prompt = 'Bắt đầu!'
+                    status = 'active'
+                  } else {
+                    status = sample.issue ? 'tracking_lost' : 'calibrating'
+                    prompt =
+                      sample.issue ||
+                      (Number.isFinite(left) ? 'Giữ yên · ' + left : 'Đứng thẳng, hai chân chạm đất')
+                    if (Number.isFinite(left)) countdown = left
+                  }
                 }
               } else {
                 status = sample.issue ? 'tracking_lost' : 'active'

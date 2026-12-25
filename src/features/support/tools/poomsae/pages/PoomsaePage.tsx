@@ -24,6 +24,7 @@ import { Inspector } from '../ui/Inspector';
 import type { InspectorTab } from '../ui/Inspector';
 import { Diagnostics, Notices, RunPanel } from '../ui/SessionPanel';
 import { Stage } from '../ui/Stage';
+import type { Mode } from '../ui/overlay-renderer';
 import { Workspace } from '../../../workbench/Workspace';
 import { BUSY_PHASES, formatClock } from '../ui/format';
 import controls from '../../../workbench/styles/controls.module.scss';
@@ -45,6 +46,7 @@ export function PoomsaePage() {
   const ruleSets = useRuleLibrary();
   const [modalOpen, setModalOpen] = useState(false);
   const [resultTab, setResultTab] = useState<InspectorTab>('overview');
+  const [viewMode, setViewMode] = useState<Mode>(() => (window.matchMedia?.('(max-width: 639px)').matches ? 'subtle' : 'detailed'));
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [recordingIds, setRecordingIds] = useState<ReadonlySet<string>>(new Set());
   const [replay, setReplay] = useState<Replay | null>(null);
@@ -204,17 +206,17 @@ export function PoomsaePage() {
   const inspectorProps = { tab: resultTab, onTabChange: setResultTab };
   let content;
   if (replay) {
-    content = <ReviewPanel key={replay.id} url={replay.url} report={replay.report} track={replay.track} {...inspectorProps} />;
+    content = <ReviewPanel key={replay.id} url={replay.url} report={replay.report} track={replay.track} initialMode={viewMode} {...inspectorProps} />;
   } else if (phase === 'done' && state.reviewUrl && report?.detail) {
     content = (
-      <ReviewPanel key={state.reviewUrl} url={state.reviewUrl} report={report} track={session.getSkeletonTrack()} summary={summary} footer={runRemarks} {...inspectorProps} />
+      <ReviewPanel key={state.reviewUrl} url={state.reviewUrl} report={report} track={session.getSkeletonTrack()} summary={summary} initialMode={viewMode} footer={runRemarks} {...inspectorProps} />
     );
   } else {
     const showResult = phase === 'done' && report;
     content = (
       <Workspace
         flush={Boolean(showResult)}
-        arena={<Stage session={session} state={state} emptySlot={emptySlot} actions={stageActions} />}
+        arena={<Stage session={session} state={state} emptySlot={emptySlot} actions={stageActions} viewMode={viewMode} onViewModeChange={setViewMode} />}
         panel={
           busy || phase === 'ready' ? (
             <RunPanel state={state} />

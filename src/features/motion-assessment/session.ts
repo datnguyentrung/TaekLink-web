@@ -62,6 +62,7 @@ export type CameraOptions = {
   fastShutter?: boolean
   enableDualPipeline?: boolean
   enableTelemetry?: boolean
+  calibrationMs?: number
   onVisualUpdate?: (live: Live) => void
 }
 
@@ -123,7 +124,7 @@ export async function camera(
       pose,
       facingMode: front ? 'user' : 'environment',
       sourceVideoUrl,
-      calibrationMs: sourceVideoUrl ? 0 : 3000,
+      calibrationMs: sourceVideoUrl ? 0 : (options.calibrationMs ?? 3000),
       signal,
       getRotation,
       preferFastCapture: true,
