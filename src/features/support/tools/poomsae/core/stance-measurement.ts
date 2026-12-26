@@ -1,6 +1,7 @@
 import { AVATAR } from './skeleton';
-import { clamp01, median } from './geometry';
+import { clamp01, len, median, sub } from './geometry';
 import { STRIDE } from './types';
+import type { Vec3 } from './types';
 
 export const AVATAR_LEG_M = AVATAR.thigh + AVATAR.shin; // 0.90 m
 export const FALLBACK_FOOT_M = 0.25;
@@ -276,5 +277,221 @@ export function resolveFootUnit(input: FootUnitInput): FootUnitEstimate {
     confidence: 0.5,
     validSampleCount: Math.max(samples2dAvatar.length, samples3dAvatar.length),
     fallbackReason: reasons.join('; '),
+  };
+}
+
+// -------------------------------------------------------------------------------------------------
+// Phase 2 — Hip-Invariant Ground Plane Estimation & Stance Frame Projection
+// -------------------------------------------------------------------------------------------------
+
+export type GroundPlaneSource = 'floor_contacts' | 'default_vertical';
+
+export interface GroundPlane {
+  /** Unit normal pointing upward from the floor (in the body/world Y-up, Z-forward convention). */
+  normal: Vec3;
+  source: GroundPlaneSource;
+  confidence: number;
+  /** Estimated floor pitch (forward tilt, deg). */
+  pitchDeg: number;
+  /** Estimated floor roll (lateral tilt, deg). */
+  rollDeg: number;
+  validSampleCount: number;
+  fallbackReason: string | null;
+}
+
+export interface StanceProjection {
+  /** Raw 3D Euclidean distance between the two ankles (for diagnostics only, never ST03 directly). */
+  raw3DAnkleDistance: number;
+  /** Ankle-to-ankle height difference along the ground normal. */
+  verticalDifference: number;
+  /** Overall ankle-to-ankle distance projected onto the ground plane. */
+  ankleDistance: number;
+  /** Longitudinal (front-back) stance length along ground-projected forward axis. */
+  projectedStanceLength: number;
+  /** Lateral (side-to-side) stance width along ground-projected lateral axis. */
+  projectedStanceWidth: number;
+  /** Orthonormal stance axes on the ground plane. */
+  uForward: Vec3;
+  uLateral: Vec3;
+}
+
+const DEFAULT_UP: Vec3 = { x: 0, y: 1, z: 0 };
+const GROUND_MIN_SAMPLES = 5;
+const GROUND_MAX_TILT_DEG = 25;
+const GROUND_MAX_MAD_DEG = 12;
+const GROUND_MIN_SIN = 0.30; // minimum sin(angle) between paired vectors to avoid collinear noise
+
+const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
+const cross = (a: Vec3, b: Vec3): Vec3 => ({
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x,
+});
+const normalize = (v: Vec3): Vec3 => {
+  const l = len(v);
+  return l > 1e-8 ? { x: v.x / l, y: v.y / l, z: v.z / l } : DEFAULT_UP;
+};
+const worldUp = (w: number[], idx: number): Vec3 => ({
+  x: w[idx * STRIDE],
+  y: -w[idx * STRIDE + 1],
+  z: -w[idx * STRIDE + 2],
+});
+
+/**
+ * Estimate the floor normal from **within-frame** translation-invariant floor contact vectors
+ * (`heelL/R`, `toeL/R` — never ankles, and never pooling raw hip-centered points across frames).
+ * Falls back honestly to `(0, 1, 0)` with lower confidence when insufficient non-collinear
+ * floor contact pairs exist or angular dispersion is too high.
+ */
+export function estimateGroundPlane(world?: number[][], liftedMask?: boolean[], minVis = 0.7): GroundPlane {
+  if (!world || world.length === 0) {
+    return {
+      normal: DEFAULT_UP,
+      source: 'default_vertical',
+      confidence: 0.4,
+      pitchDeg: 0,
+      rollDeg: 0,
+      validSampleCount: 0,
+      fallbackReason: 'missing_world_landmarks',
+    };
+  }
+
+  const maxTiltCos = Math.cos((GROUND_MAX_TILT_DEG * Math.PI) / 180);
+  const normals: Vec3[] = [];
+
+  for (let k = 0; k < world.length; k++) {
+    if (liftedMask?.[k]) continue;
+    const w = world[k];
+    if (!w || w.length < 33 * STRIDE) continue;
+    if ([29, 30, 31, 32].some((i) => w[i * STRIDE + 3] < minVis)) continue;
+
+    const heelL = worldUp(w, 29);
+    const heelR = worldUp(w, 30);
+    const toeL = worldUp(w, 31);
+    const toeR = worldUp(w, 32);
+
+    // Translation-invariant floor-contact vectors within this single frame.
+    const fL = sub(toeL, heelL);
+    const fR = sub(toeR, heelR);
+    const acrossH = sub(heelL, heelR);
+    const acrossT = sub(toeL, toeR);
+    const pairs: [Vec3, Vec3][] = [
+      [fL, acrossH],
+      [fR, acrossH],
+      [fL, acrossT],
+      [fR, acrossT],
+    ];
+
+    let sumX = 0, sumY = 0, sumZ = 0, count = 0;
+    for (const [u, v] of pairs) {
+      const lu = len(u), lv = len(v);
+      if (lu < 0.06 || lv < 0.06) continue;
+      const c = cross(u, v);
+      const lc = len(c);
+      if (lc / (lu * lv) < GROUND_MIN_SIN) continue;
+      let n = { x: c.x / lc, y: c.y / lc, z: c.z / lc };
+      if (n.y < 0) n = { x: -n.x, y: -n.y, z: -n.z };
+      if (n.y < maxTiltCos) continue;
+      sumX += n.x; sumY += n.y; sumZ += n.z; count += 1;
+    }
+
+    if (count > 0) {
+      normals.push(normalize({ x: sumX / count, y: sumY / count, z: sumZ / count }));
+    }
+  }
+
+  if (normals.length < GROUND_MIN_SAMPLES) {
+    return {
+      normal: DEFAULT_UP,
+      source: 'default_vertical',
+      confidence: 0.45,
+      pitchDeg: 0,
+      rollDeg: 0,
+      validSampleCount: normals.length,
+      fallbackReason: 'insufficient_floor_contacts',
+    };
+  }
+
+  const medN = normalize({
+    x: median(normals.map((n) => n.x)),
+    y: median(normals.map((n) => n.y)),
+    z: median(normals.map((n) => n.z)),
+  });
+
+  const angles = normals.map((n) => (Math.acos(Math.max(-1, Math.min(1, dot(n, medN)))) * 180) / Math.PI);
+  const madDeg = median(angles);
+
+  if (madDeg > GROUND_MAX_MAD_DEG) {
+    return {
+      normal: DEFAULT_UP,
+      source: 'default_vertical',
+      confidence: 0.45,
+      pitchDeg: 0,
+      rollDeg: 0,
+      validSampleCount: normals.length,
+      fallbackReason: 'high_normal_dispersion',
+    };
+  }
+
+  const pitchDeg = Math.round(((Math.atan2(medN.z, medN.y) * 180) / Math.PI) * 10) / 10;
+  const rollDeg = Math.round(((Math.atan2(medN.x, medN.y) * 180) / Math.PI) * 10) / 10;
+  const countScore = clamp01(normals.length / 25);
+  const dispScore = clamp01(1 - madDeg / GROUND_MAX_MAD_DEG);
+  const confidence = Math.round((0.55 + 0.25 * countScore + 0.20 * dispScore) * 100) / 100;
+
+  return {
+    normal: medN,
+    source: 'floor_contacts',
+    confidence,
+    pitchDeg,
+    rollDeg,
+    validSampleCount: normals.length,
+    fallbackReason: null,
+  };
+}
+
+/**
+ * Project the ankle-to-ankle vector onto the estimated ground plane and separate it into
+ * orthonormal longitudinal (`projectedStanceLength`), lateral (`projectedStanceWidth`),
+ * vertical (`verticalDifference`), and planar (`ankleDistance`) components.
+ */
+export function projectStanceToGround(
+  frontAnkle: Vec3,
+  rearAnkle: Vec3,
+  forwardHint: { x: number; z: number },
+  groundPlane: GroundPlane,
+): StanceProjection {
+  const n = groundPlane.normal;
+  const d = sub(frontAnkle, rearAnkle);
+  const raw3DAnkleDistance = len(d);
+  const vert = dot(d, n);
+  const verticalDifference = Math.abs(vert);
+  const dGround: Vec3 = {
+    x: d.x - vert * n.x,
+    y: d.y - vert * n.y,
+    z: d.z - vert * n.z,
+  };
+  const ankleDistance = len(dGround);
+
+  // Project the stance forward hint onto the ground plane (independent of camera view).
+  const fRaw: Vec3 = { x: forwardHint.x, y: 0, z: forwardHint.z };
+  const fDotN = dot(fRaw, n);
+  let fProj: Vec3 = { x: fRaw.x - fDotN * n.x, y: fRaw.y - fDotN * n.y, z: fRaw.z - fDotN * n.z };
+  if (len(fProj) < 1e-4) {
+    fProj = { x: 0, y: 0, z: 1 };
+    const fn = dot(fProj, n);
+    fProj = { x: fProj.x - fn * n.x, y: fProj.y - fn * n.y, z: fProj.z - fn * n.z };
+  }
+  const uForward = normalize(fProj);
+  const uLateral = normalize(cross(n, uForward));
+
+  return {
+    raw3DAnkleDistance,
+    verticalDifference,
+    ankleDistance,
+    projectedStanceLength: Math.abs(dot(dGround, uForward)),
+    projectedStanceWidth: Math.abs(dot(dGround, uLateral)),
+    uForward,
+    uLateral,
   };
 }

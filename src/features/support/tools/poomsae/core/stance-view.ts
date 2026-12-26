@@ -4,7 +4,10 @@ import { STRIDE } from './types';
 import type { Vec3 } from './types';
 import { AVATAR } from './skeleton';
 import type { Run } from './skeleton';
+import { FOOT } from './stance';
 import type { PoseJoints } from './stance';
+import { estimateGroundPlane, resolveFootUnit } from './stance-measurement';
+import type { AthleteCalibration, FootUnitEstimate, GroundPlane } from './stance-measurement';
 import { butterworthZeroPhase, medianFilter } from './smoothing';
 import { median } from './geometry';
 
@@ -13,6 +16,12 @@ export interface StanceView {
   joints: PoseJoints[];
   /** Facing yaw per frame (rad), from the trunk and, when they agree with it, the direction the feet point. */
   heading: number[];
+  /** Athlete foot length (L) in the same avatar-metre scale as `joints`. */
+  footUnit: number;
+  /** Full Adaptive Foot Unit estimate with source, confidence, and diagnostics. */
+  footUnitInfo: FootUnitEstimate;
+  /** Hip-invariant ground plane estimate derived from within-frame floor contacts. */
+  groundPlane: GroundPlane;
 }
 
 const IDX = { shL: 11, shR: 12, hipL: 23, hipR: 24, kneeL: 25, kneeR: 26, ankleL: 27, ankleR: 28, heelL: 29, heelR: 30, toeL: 31, toeR: 32 } as const;
@@ -27,10 +36,15 @@ export function legScale(world: number[][]): number {
   return leg > 0.3 ? (AVATAR.thigh + AVATAR.shin) / leg : 1;
 }
 
-export function stanceView(r: Run): StanceView {
-  if (!r.world) return { joints: r.joints, heading: r.heading };
+export function stanceView(r: Run, calibration?: AthleteCalibration, liftedMask?: boolean[]): StanceView {
+  const defaultFootInfo = resolveFootUnit({ world: undefined, scale: 1, calibration });
+  const defaultGround = estimateGroundPlane(undefined);
+  if (!r.world) return { joints: r.joints, heading: r.heading, footUnit: defaultFootInfo.footUnit ?? FOOT, footUnitInfo: defaultFootInfo, groundPlane: defaultGround };
   const unit2 = (x: number, z: number): [number, number] => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
   const scale = legScale(r.world);
+  const footUnitInfo = resolveFootUnit({ world: r.world, image: r.image, scale, liftedMask, calibration });
+  const groundPlane = estimateGroundPlane(r.world, liftedMask);
+  const footUnit = footUnitInfo.footUnit;
 
   const raw: number[] = [];
   for (const f of r.world) {
@@ -71,5 +85,5 @@ export function stanceView(r: Run): StanceView {
       footSpan2DR: span2D(IDX.heelR, IDX.toeR),
     };
   });
-  return { joints, heading };
+  return { joints, heading, footUnit, footUnitInfo, groundPlane };
 }

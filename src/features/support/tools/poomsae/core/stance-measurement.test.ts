@@ -3,6 +3,8 @@ import {
   ANATOMICAL_FOOT_TO_LEG,
   AVATAR_LEG_M,
   FALLBACK_FOOT_M,
+  estimateGroundPlane,
+  projectStanceToGround,
   quantileSorted,
   resolveFootUnit,
 } from './stance-measurement';
@@ -158,5 +160,65 @@ describe('Phase 1 — Adaptive Foot Unit (resolveFootUnit)', () => {
     expect(res.source).toBe('fallback');
     expect(res.footUnit).toBe(FALLBACK_FOOT_M);
     expect(res.confidence).toBeLessThanOrEqual(0.25);
+  });
+});
+
+describe('Phase 2 — Ground Plane & Stance Projection', () => {
+  const makeTiltedFloorWorld = (count: number, pitchDeg: number, rollDeg: number, hipDriftPerFrame = 0.05) => {
+    const rx = (pitchDeg * Math.PI) / 180;
+    const rz = (rollDeg * Math.PI) / 180;
+    const rot = (x: number, y: number, z: number): [number, number, number] => {
+      // Rotate Y-up floor points by pitch (X) then roll (Z), then convert back to MediaPipe Y-down, Z-flipped.
+      const y1 = y * Math.cos(rx) - z * Math.sin(rx);
+      const z1 = y * Math.sin(rx) + z * Math.cos(rx);
+      const x2 = x * Math.cos(rz) - y1 * Math.sin(rz);
+      const y2 = x * Math.sin(rz) + y1 * Math.cos(rz);
+      return [x2, -y2, -z1];
+    };
+    return Array.from({ length: count }, (_, k) => {
+      const w = new Array(33 * STRIDE).fill(0);
+      const hipShift = ((k % 5) - 2) * hipDriftPerFrame;
+      const set = (i: number, x: number, y: number, z: number, vis = 0.95) => {
+        const [wx, wy, wz] = rot(x, y + hipShift, z);
+        w[i * STRIDE] = wx; w[i * STRIDE + 1] = wy; w[i * STRIDE + 2] = wz; w[i * STRIDE + 3] = vis;
+      };
+      set(29, 0.15, 0, -0.1);
+      set(31, 0.15, 0, 0.15);
+      set(30, -0.15, 0, -0.2);
+      set(32, -0.15, 0, 0.05);
+      return w;
+    });
+  };
+
+  it('recovers tilted ground plane normal despite per-frame hip-height drift', () => {
+    const world = makeTiltedFloorWorld(15, 12, -6, 0.08);
+    const gp = estimateGroundPlane(world);
+    expect(gp.source).toBe('floor_contacts');
+    expect(gp.confidence).toBeGreaterThan(0.75);
+    expect(gp.pitchDeg).toBeCloseTo(12, 0);
+    expect(gp.rollDeg).toBeCloseTo(6, 0);
+  });
+
+  it('falls back honestly to default_vertical when contacts are insufficient or occluded', () => {
+    const world = makeTiltedFloorWorld(3, 10, 0);
+    const gp = estimateGroundPlane(world);
+    expect(gp.source).toBe('default_vertical');
+    expect(gp.confidence).toBeLessThanOrEqual(0.5);
+    expect(gp.normal).toEqual({ x: 0, y: 1, z: 0 });
+  });
+
+  it('separates stance length, width, vertical difference, and overall ankle distance cleanly', () => {
+    const gp = estimateGroundPlane([]);
+    const proj = projectStanceToGround(
+      { x: 0.25, y: 0.16, z: 0.90 },
+      { x: 0.0, y: 0.08, z: 0.0 },
+      { x: 0, z: 1 },
+      gp,
+    );
+    expect(proj.projectedStanceLength).toBeCloseTo(0.90, 4);
+    expect(proj.projectedStanceWidth).toBeCloseTo(0.25, 4);
+    expect(proj.verticalDifference).toBeCloseTo(0.08, 4);
+    expect(proj.ankleDistance).toBeCloseTo(Math.hypot(0.90, 0.25), 4);
+    expect(proj.raw3DAnkleDistance).toBeGreaterThan(proj.ankleDistance);
   });
 });
