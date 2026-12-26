@@ -1,6 +1,8 @@
-import { AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, Play } from 'lucide-react';
 import type { SessionPhase, SessionState } from '../pipeline/session';
-import { PHASE_LABEL, fmt1 } from './format';
+import type { ScoreReport } from '../core/scoring';
+import { stanceName } from '../core/names';
+import { PHASE_LABEL, fmt1, mmss } from './format';
 import { findForm } from '../core/forms';
 import styles from './styles/panel.module.scss';
 
@@ -71,6 +73,145 @@ export function Diagnostics({ state }: { state: SessionState }) {
             <li key={p}>{p}</li>
           ))}
         </ul>
+      )}
+    </details>
+  );
+}
+
+const fmtM = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${v.toFixed(3)} m`);
+const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${Math.round(v * 100)}%`);
+const STATUS_COLOR = { PASS: '#22c55e', FAIL: '#f59e0b', UNOBSERVABLE: '#94a3b8' } as const;
+
+/**
+ * Collapsible stance measurement engine diagnostics (closed by default so scoring UI stays clean).
+ * Supports clip-level Foot Unit / Ground Plane / Coverage metrics and per-stance inspection synced
+ * with replay playback time.
+ */
+export function MeasurementDiagnostics({
+  report,
+  time = -1,
+  seek,
+}: {
+  report: ScoreReport;
+  time?: number;
+  seek?: (t: number) => void;
+}) {
+  const detail = report.detail;
+  const foot = detail?.footUnitInfo;
+  const gp = detail?.groundPlane;
+  const holds = detail?.holds ?? [];
+  if (!detail || (!foot && !gp && !holds.length)) return null;
+
+  const activeHoldIdx = holds.findIndex((h) => time >= h.t0 && time <= h.t1);
+  const selectedIdx = activeHoldIdx >= 0 ? activeHoldIdx : 0;
+  const hold = holds[selectedIdx];
+  const dbg = hold?.stance.debug;
+  const criteria = hold?.stance.criteria ?? [];
+  const cov = report.measurementCoverage;
+
+  return (
+    <details className={styles.diag}>
+      <summary>
+        <ChevronRight size={14} aria-hidden="true" /> Chẩn đoán đo lường thế tấn
+      </summary>
+      <dl>
+        {foot && (
+          <>
+            <Row label="Raw Foot Length" value={fmtM(foot.rawFootLength)} />
+            <Row label="Calibrated Foot Unit" value={fmtM(foot.calibratedFootUnit)} />
+            <Row label="Estimated Foot Unit" value={fmtM(foot.estimatedFootUnit)} />
+            <Row label="Foot Unit Source" value={foot.source} />
+            <Row label="Foot Unit Confidence" value={fmtPct(foot.confidence)} warn={foot.confidence < 0.55} />
+            <Row label="Valid Sample Count" value={foot.validSampleCount} />
+            {foot.fallbackReason && <Row label="Fallback Reason" value={foot.fallbackReason} warn />}
+          </>
+        )}
+        {gp && (
+          <>
+            <Row label="Ground Plane Source" value={gp.source} />
+            <Row label="Ground Plane Confidence" value={fmtPct(gp.confidence)} warn={gp.confidence < 0.55} />
+            <Row label="Ground Pitch / Roll" value={`${gp.pitchDeg}° / ${gp.rollDeg}°`} />
+          </>
+        )}
+        {cov !== undefined && (
+          <Row label="Measurement Coverage" value={fmtPct(cov)} warn={cov < 0.5} />
+        )}
+      </dl>
+
+      {hold && dbg && (
+        <>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              margin: '10px 0 6px',
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'inherit',
+            }}
+          >
+            <span>
+              #{selectedIdx + 1} {stanceName(hold.stance)} · {mmss(hold.tJudge ?? hold.t0)}
+            </span>
+            {seek && (
+              <button
+                type="button"
+                onClick={() => seek(hold.tJudge ?? hold.t0)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '2px 8px',
+                  fontSize: 11,
+                  borderRadius: 6,
+                  border: '1px solid currentColor',
+                  background: 'transparent',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                }}
+              >
+                <Play size={10} aria-hidden="true" /> Xem khung
+              </button>
+            )}
+          </div>
+          <dl>
+            <Row label="Raw 2D Ankle Distance" value={fmtM(dbg.raw2DAnkleDistance)} />
+            <Row label="Raw 3D Ankle Distance" value={fmtM(dbg.raw3DAnkleDistance)} />
+            <Row label="Projected Stance Length" value={fmtM(dbg.projectedStanceLength)} />
+            <Row label="Projected Stance Width" value={fmtM(dbg.projectedStanceWidth)} />
+            <Row label="Vertical Difference" value={fmtM(dbg.verticalDifference)} />
+            <Row label="Camera View Angle" value={`${dbg.cameraViewAngle}°`} />
+            <Row label="Length Confidence" value={fmtPct(dbg.lengthConfidence)} warn={dbg.lengthConfidence < 0.5} />
+            <Row label="Width Confidence" value={fmtPct(dbg.widthConfidence)} warn={dbg.widthConfidence < 0.5} />
+            <Row label="Measurement Confidence" value={fmtPct(dbg.measurementConfidence)} warn={dbg.measurementConfidence < 0.5} />
+            <Row label="2D/3D Fusion Weight" value={fmtPct(dbg.fusionWeight2D)} />
+            <Row label="2D/3D Disagreement" value={fmtM(dbg.disagreement2D3D)} warn={(dbg.disagreement2D3D ?? 0) > 0.25} />
+            <Row label="Measurement Source" value={dbg.measurementSource} warn={dbg.measurementSource === 'low_confidence'} />
+            <Row label="Final Normalized (L)" value={`${dbg.finalNormalizedValue.lengthL}L / ${dbg.finalNormalizedValue.widthL}L`} />
+          </dl>
+          {criteria.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+              {criteria.map((c) => (
+                <span
+                  key={c.key}
+                  title={c.reason ?? ''}
+                  style={{
+                    fontSize: 11,
+                    padding: '2px 6px',
+                    borderRadius: 4,
+                    border: `1px solid ${STATUS_COLOR[c.status]}`,
+                    color: STATUS_COLOR[c.status],
+                    fontWeight: 600,
+                  }}
+                >
+                  {c.key}: {c.status}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </details>
   );

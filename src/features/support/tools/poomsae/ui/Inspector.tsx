@@ -9,6 +9,7 @@ import type { FaultGroup } from '../core/rules';
 import { stanceDesc, stanceName, techGloss, techName } from '../core/names';
 import type { SessionSummary, SkeletonTrack } from '../pipeline/session';
 import { FixList } from './FixList';
+import { MeasurementDiagnostics } from './SessionPanel';
 import { mmss } from './format';
 import { ScoreCautions, ScoreHeadline, ScoreParts } from './ScoreSummary';
 import styles from './styles/inspector.module.scss';
@@ -136,6 +137,7 @@ export function Inspector({ report, summary, tab, onTabChange, replay, footer }:
             <ScoreParts report={report} />
             <ScoreCautions report={report} summary={summary} />
             {replay && <FixList report={report} track={replay.track} onSeek={replay.seek} />}
+            <MeasurementDiagnostics report={report} time={time} seek={replay?.seek} />
             {footer}
           </>
         )}
