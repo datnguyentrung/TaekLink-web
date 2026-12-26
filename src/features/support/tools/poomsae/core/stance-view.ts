@@ -57,6 +57,8 @@ export function stanceView(r: Run): StanceView {
       const x = (p.x - origin.x) * scale, z = (p.z - origin.z) * scale;
       return { x: x * c - z * s, y: (p.y - origin.y) * scale + height, z: x * s + z * c };
     };
+    const img = r.image?.[i];
+    const span2D = (h: number, t: number) => (img ? Math.abs(img[t * 3] - img[h * 3]) : undefined);
     const shl = P(f, IDX.shL), shr = P(f, IDX.shR);
     return {
       pelvis: body(origin), neck: body({ x: (shl.x + shr.x) / 2, y: (shl.y + shr.y) / 2, z: (shl.z + shr.z) / 2 }),
@@ -65,6 +67,8 @@ export function stanceView(r: Run): StanceView {
       toeL: body(P(f, IDX.toeL)), toeR: body(P(f, IDX.toeR)),
       footVisL: Math.min(f[IDX.heelL * STRIDE + 3], f[IDX.toeL * STRIDE + 3]),
       footVisR: Math.min(f[IDX.heelR * STRIDE + 3], f[IDX.toeR * STRIDE + 3]),
+      footSpan2DL: span2D(IDX.heelL, IDX.toeL),
+      footSpan2DR: span2D(IDX.heelR, IDX.toeR),
     };
   });
   return { joints, heading };

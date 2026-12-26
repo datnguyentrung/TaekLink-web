@@ -16,6 +16,7 @@ const EMPTY: Library = { activeId: BUILT_IN_ID, sets: [] };
 
 const looseRules = z.object({
   groups: z.record(z.string(), z.unknown()).optional(),
+  detect: z.record(z.string(), z.unknown()).optional(),
   params: z.record(z.string(), z.unknown()).optional(),
   levels: z.record(z.string(), z.unknown()).optional(),
 });
@@ -27,13 +28,14 @@ const levelShape = z.union([z.literal(0), z.literal(1), z.literal(3)]);
 export function cleanRules(input: unknown): ScoringRules {
   const raw = looseRules.safeParse(input).data ?? {};
   const groups = Object.fromEntries(Object.entries(DEFAULT_RULES.groups).map(([id, on]) => [id, typeof raw.groups?.[id] === 'boolean' ? (raw.groups[id] as boolean) : on]));
+  const detect = Object.fromEntries(Object.entries(DEFAULT_RULES.detect ?? {}).map(([id, on]) => [id, typeof raw.detect?.[id] === 'boolean' ? (raw.detect[id] as boolean) : on]));
   const params: Record<string, ParamRule> = {};
   for (const [id, spec] of PARAMS) {
     const got = paramShape.safeParse(raw.params?.[id]).data;
     params[id] = got && !paramError(spec, got.min, got.max) ? got : DEFAULT_RULES.params[id];
   }
   const levels: Record<string, Level> = Object.fromEntries(FAULTS.map((f) => [f.id, levelShape.safeParse(raw.levels?.[f.id]).data ?? f.level]));
-  return { groups, params, levels };
+  return { groups, detect, params, levels };
 }
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

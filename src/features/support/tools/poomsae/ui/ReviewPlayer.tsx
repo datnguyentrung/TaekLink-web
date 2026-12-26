@@ -264,6 +264,10 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
+  const isInteractiveTarget = (target: EventTarget | null) =>
+    target instanceof Element &&
+    Boolean(target.closest('button, a, input, select, textarea, [role="button"], [role="tablist"], [role="radio"]'));
+
   const hitOverlayAt = (clientX: number, clientY: number) => {
     const c = canvasRef.current;
     const render = rendererRef.current;
@@ -279,7 +283,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const hasOffsets = Object.values(offsets).some((o) => !!o && (Math.abs(o.dx) > 0.002 || Math.abs(o.dy) > 0.002));
 
   const handleFramePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || isInteractiveTarget(e.target)) return;
     const found = hitOverlayAt(e.clientX, e.clientY);
     if (found) {
       const { hit, rect } = found;
@@ -338,6 +342,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   };
 
   const handleFrameDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isInteractiveTarget(e.target)) return;
     const found = hitOverlayAt(e.clientX, e.clientY);
     if (found) {
       setOffsets((prev) => {

@@ -12,7 +12,7 @@ describe('rule sets', () => {
     expect(lib.sets).toHaveLength(1);
     expect(activeSet(lib).name).toBe('Bộ của tôi');
     expect(activeSet(lib).rules.params['apSeogi.knee'].min).toBe(155);
-    expect(DEFAULT_RULES.params['apSeogi.knee'].min).toBe(170);
+    expect(DEFAULT_RULES.params['apSeogi.knee'].min).toBe(180);
     expect(relax(lib).sets).toHaveLength(1);
     expect(activeSet(removeActive(lib)).id).toBe(BUILT_IN_ID);
   });
@@ -31,11 +31,11 @@ describe('rule sets', () => {
   });
 
   it('replaces invalid stored values with the defaults', () => {
-    const rules = cleanRules({ params: { 'apSeogi.knee': { on: true, min: 999, max: 180 }, nonsense: 1 }, levels: { lean: 7, short: 3 } });
-    expect(rules.params['apSeogi.knee'].min).toBe(170);
+    const rules = cleanRules({ params: { 'apSeogi.knee': { on: true, min: 999, max: 180 }, nonsense: 1 }, levels: { d01_10: 7, d01_01: 3 } });
+    expect(rules.params['apSeogi.knee'].min).toBe(180);
     expect(rules.params.nonsense).toBeUndefined();
-    expect(rules.levels.lean).toBe(1);
-    expect(rules.levels.short).toBe(3);
+    expect(rules.levels.d01_10).toBe(1);
+    expect(rules.levels.d01_01).toBe(3);
     expect(parseLibrary('not json')).toEqual(empty);
   });
 });

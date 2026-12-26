@@ -12,7 +12,7 @@ export interface GroupSpec { id: string; title: string; section: Section; /** Th
 export interface ParamRule { on: boolean; min: number; max: number }
 /** Price of a fault in tenths of a point; 0 = not deducted. */
 export type Level = 0 | 1 | 3;
-export interface ScoringRules { groups: Record<string, boolean>; params: Record<string, ParamRule>; levels: Record<string, Level> }
+export interface ScoringRules { groups: Record<string, boolean>; detect?: Record<string, boolean>; params: Record<string, ParamRule>; levels: Record<string, Level> }
 
 const spec = (group: string) => (key: string, label: string, unit: Unit, bounds: Bounds, min: number, max: number, extra: { limit?: [number, number]; step?: number; hint?: string } = {}): ParamSpec => ({
   id: `${group}.${key}`, label, unit, bounds, def: [min, max],
@@ -134,42 +134,132 @@ export const CATALOG: GroupSpec[] = [
   ], false),
 ];
 
-export interface FaultSpec { id: string; label: string; group: string; level: Level }
-const fault = (group: string, level: Level = 1) => (id: string, label: string): FaultSpec => ({ id, label, group, level });
-/** Can be switched on, but costs nothing by default: on real video it still marks turns that are not faults. */
-const unproven = fault('Lỗi chung', 0);
-const st = fault('Thế tấn'), te = fault('Đòn tay và đá'), co = fault('Lỗi chung'), coMajor = fault('Lỗi chung', 3), fm = fault('Theo bài quyền'), fmMajor = fault('Theo bài quyền', 3);
+export type FaultGroup = 'Tấn' | 'Tay' | 'Đòn chân';
+export const FAULT_GROUPS: readonly FaultGroup[] = ['Tấn', 'Tay', 'Đòn chân'];
+export interface FaultSpec { id: string; stt: number; label: string; group: FaultGroup; level: Level }
+const fault = (group: FaultGroup, level: Level) => (id: string, stt: number, label: string): FaultSpec => ({ id, stt, label, group, level });
 
-/** One entry per fault the scorer can report (`id` is the issue key), with its built-in price. */
+const st01 = fault('Tấn', 1);
+const hand01 = fault('Tay', 1);
+const kick01 = fault('Đòn chân', 1);
+const st03 = fault('Tấn', 3);
+const hand03 = fault('Tay', 3);
+const kick03 = fault('Đòn chân', 3);
+
+/** Canonical deduction faults (35 at 0.1, 15 at 0.3), grouped strictly by Tấn / Tay / Đòn chân. */
 export const FAULTS: FaultSpec[] = [
-  st('ST01', '[ST01] Hướng mũi chân trước'), st('ST02', '[ST02] Hướng mũi chân sau'),
-  st('ST03', '[ST03] Chiều dài tấn (cổ chân)'), st('ST04', '[ST04] Chiều rộng tấn (cổ chân)'),
-  st('ST05', '[ST05] Trọng lượng chân trước'), st('ST06', '[ST06] Trọng lượng chân sau'),
-  st('ST07', '[ST07] Gót chân trước'), st('ST08', '[ST08] Gót chân sau'),
-  st('ST09', '[ST09] Góc đầu gối trước'), st('ST10', '[ST10] Góc đầu gối sau'),
-  st('ST11', '[ST11] Độ nghiêng thân người'),
-  st('short', 'Tấn quá ngắn'), st('long', 'Tấn quá dài'), st('narrow', 'Tấn quá hẹp'), st('wide', 'Tấn quá rộng'), st('apart', 'Hai chân tách xa'),
-  st('kneesBent', 'Gối phải thẳng nhưng bị gập'), st('kneesStraight', 'Gối chưa gập đủ'), st('kneesDeep', 'Gối gập quá sâu'),
-  st('frontKneeStraight', 'Gối trước gập chưa đủ'), st('frontKneeDeep', 'Gối trước gập quá sâu'),
-  st('backKneeBent', 'Gối sau bị gập'), st('backKneeStraight', 'Gối sau gập chưa đủ'), st('backKneeDeep', 'Gối sau gập quá sâu'),
-  st('weightBack', 'Trọng tâm dồn quá sau'), st('weightForward', 'Trọng tâm dồn quá trước'), st('weightUneven', 'Trọng tâm không đều'),
-  st('high', 'Hông còn cao'), st('lean', 'Thân nghiêng'),
-  te('punchBent', 'Khuỷu tay chưa thẳng khi đấm'), te('punchLow', 'Đấm quá thấp'), te('offCentre', 'Đấm lệch đường giữa'),
-  te('armBent', 'Tay đỡ bị gập'), te('armStraight', 'Tay đỡ duỗi quá thẳng'), te('handLow', 'Tay đỡ, tay chém quá thấp'), te('handLoose', 'Tay còn lại buông lỏng'), te('blockLow', 'Đỡ quá thấp'), te('noHikite', 'Nắm tay còn lại chưa kéo về hông'), te('hikiteHeight', 'Nắm tay còn lại sai độ cao'),
-  te('kickLow', 'Đá thấp hơn đai'), te('kickBent', 'Gối chưa duỗi khi đá'),
-  co('wobble', 'Chao đảo trong tấn'), coMajor('wobbleStrong', 'Chao đảo mạnh'), co('rock', 'Thân trên lắc'), coMajor('rockStrong', 'Thân trên lắc mạnh'),
-  co('footShift', 'Chân xê dịch khi giữ tấn'), coMajor('balance', 'Mất thăng bằng'), co('gazeOff', 'Ánh mắt lệch hướng'), unproven('heelTurn', 'Xoay bằng gót (thử nghiệm)'), co('offLine', 'Hướng tấn lệch trục'), co('endAway', 'Kết thúc xa điểm xuất phát'),
-  fm('otherStance', 'Sai tấn so với bài'), fmMajor('wrongMove', 'Sai động tác của nhịp'), fmMajor('skipped', 'Thiếu nhịp'), fmMajor('swapped', 'Đổi thứ tự nhịp'),
+  // Bảng 0.1 — Tấn (1–12)
+  st01('d01_01', 1, 'Tấn quá dài hoặc quá ngắn'),
+  st01('d01_02', 2, 'Tấn quá rộng hoặc quá hẹp'),
+  st01('d01_03', 3, 'Sai góc mũi chân trước'),
+  st01('d01_04', 4, 'Sai góc mũi chân sau'),
+  st01('d01_05', 5, 'Sai độ gập đầu gối trước'),
+  st01('d01_06', 6, 'Sai độ gập đầu gối sau'),
+  st01('d01_07', 7, 'Sai hướng đầu gối'),
+  st01('d01_08', 8, 'Sai phân bổ trọng lượng'),
+  st01('d01_09', 9, 'Trọng tâm quá cao hoặc quá thấp'),
+  st01('d01_10', 10, 'Thân người không thẳng'),
+  st01('d01_11', 11, 'Sai vị trí gót chân'),
+  st01('d01_12', 12, 'Mất thăng bằng nhẹ'),
+
+  // Bảng 0.1 — Tay (13–22)
+  hand01('d01_13', 13, 'Sai vị trí chuẩn bị tay'),
+  hand01('d01_14', 14, 'Sai vị trí kết thúc tay'),
+  hand01('d01_15', 15, 'Sai độ cao đòn tay'),
+  hand01('d01_16', 16, 'Sai quỹ đạo đòn tay'),
+  hand01('d01_17', 17, 'Sai góc khuỷu tay'),
+  hand01('d01_18', 18, 'Sai góc cổ tay'),
+  hand01('d01_19', 19, 'Sai hướng nắm đấm'),
+  hand01('d01_20', 20, 'Sai hình dạng bàn tay'),
+  hand01('d01_21', 21, 'Sai vị trí tay thu về'),
+  hand01('d01_22', 22, 'Tay và chân kết thúc không đồng bộ'),
+
+  // Bảng 0.1 — Đòn chân (23–35)
+  kick01('d01_23', 23, 'Sai độ cao nâng gối'),
+  kick01('d01_24', 24, 'Sai góc nâng gối'),
+  kick01('d01_25', 25, 'Sai độ cao đòn đá'),
+  kick01('d01_26', 26, 'Sai quỹ đạo đòn đá'),
+  kick01('d01_27', 27, 'Chân đá chưa duỗi đủ'),
+  kick01('d01_28', 28, 'Sai góc xoay chân trụ'),
+  kick01('d01_29', 29, 'Sai góc xoay hông'),
+  kick01('d01_30', 30, 'Sai tư thế bàn chân đá'),
+  kick01('d01_31', 31, 'Sai bề mặt tiếp xúc của bàn chân'),
+  kick01('d01_32', 32, 'Sai kỹ thuật thu chân'),
+  kick01('d01_33', 33, 'Sai vị trí hạ chân'),
+  kick01('d01_34', 34, 'Thân người nghiêng quá mức'),
+  kick01('d01_35', 35, 'Mất thăng bằng nhẹ'),
+
+  // Bảng 0.3 — Tấn (1–4)
+  st03('d03_01', 1, 'Sai loại tấn'),
+  st03('d03_02', 2, 'Sai chân trước, chân sau'),
+  st03('d03_03', 3, 'Sai hướng tấn'),
+  st03('d03_04', 4, 'Mất thăng bằng nghiêm trọng'),
+
+  // Bảng 0.3 — Tay (5–9)
+  hand03('d03_05', 5, 'Sai loại đòn tay'),
+  hand03('d03_06', 6, 'Sai tay thực hiện'),
+  hand03('d03_07', 7, 'Sai hướng thực hiện đòn tay'),
+  hand03('d03_08', 8, 'Thiếu đòn tay'),
+  hand03('d03_09', 9, 'Thừa đòn tay'),
+
+  // Bảng 0.3 — Đòn chân (10–15)
+  kick03('d03_10', 10, 'Sai loại đòn đá'),
+  kick03('d03_11', 11, 'Sai chân thực hiện'),
+  kick03('d03_12', 12, 'Sai hướng đá'),
+  kick03('d03_13', 13, 'Thiếu đòn đá'),
+  kick03('d03_14', 14, 'Thừa đòn đá'),
+  kick03('d03_15', 15, 'Mất thăng bằng nghiêm trọng'),
 ];
+
+/** Maps analyzer issue keys to their canonical fault ID. Keys outside the 50-fault list are not mapped and score 0. */
+const FAULT_KEY_ALIAS: Readonly<Record<string, string>> = {
+  // 0.1 — Tấn
+  ST03: 'd01_01', short: 'd01_01', long: 'd01_01',
+  ST04: 'd01_02', narrow: 'd01_02', wide: 'd01_02', apart: 'd01_02',
+  ST01: 'd01_03',
+  ST02: 'd01_04',
+  ST09: 'd01_05', frontKneeStraight: 'd01_05', frontKneeDeep: 'd01_05', kneesBent: 'd01_05', kneesStraight: 'd01_05', kneesDeep: 'd01_05',
+  ST10: 'd01_06', backKneeBent: 'd01_06', backKneeStraight: 'd01_06', backKneeDeep: 'd01_06',
+  ST05: 'd01_08', ST06: 'd01_08', weightBack: 'd01_08', weightForward: 'd01_08', weightUneven: 'd01_08',
+  high: 'd01_09',
+  ST11: 'd01_10', lean: 'd01_10',
+  ST07: 'd01_11', ST08: 'd01_11',
+  wobble: 'd01_12', rock: 'd01_12', footShift: 'd01_12',
+
+  // 0.1 — Tay
+  offCentre: 'd01_14',
+  punchLow: 'd01_15', punchHigh: 'd01_15', handLow: 'd01_15', blockLow: 'd01_15',
+  punchBent: 'd01_17', armBent: 'd01_17', armStraight: 'd01_17',
+  handLoose: 'd01_21', noHikite: 'd01_21', hikiteHeight: 'd01_21',
+
+  // 0.1 — Đòn chân
+  kickLow: 'd01_25',
+  kickBent: 'd01_27',
+
+  // 0.3 — Tấn
+  otherStance: 'd03_01',
+  offLine: 'd03_03',
+  balance: 'd03_04', wobbleStrong: 'd03_04', rockStrong: 'd03_04',
+
+  // 0.3 — Tay
+  wrongMove: 'd03_05',
+  skipped: 'd03_08',
+};
+
+export const canonicalFaultId = (key: string): string => FAULT_KEY_ALIAS[key] ?? key;
 
 export const PARAMS: ReadonlyMap<string, ParamSpec> = new Map(CATALOG.flatMap((g) => g.params.map((p) => [p.id, p])));
 
 export const defaultParam = (p: ParamSpec): ParamRule => ({ on: true, min: p.def[0], max: p.def[1] });
 export const DEFAULT_RULES: ScoringRules = {
   groups: Object.fromEntries(CATALOG.filter((g) => g.switchable).map((g) => [g.id, true])),
+  detect: Object.fromEntries(CATALOG.filter((g) => g.switchable && g.section === 'stance').map((g) => [g.id, true])),
   params: Object.fromEntries([...PARAMS.values()].map((p) => [p.id, defaultParam(p)])),
   levels: Object.fromEntries(FAULTS.map((f) => [f.id, f.level])),
 };
+
+/** Whether a stance/group is allowed to be output by recognition (default: true). */
+export const isDetectEnabled = (rules: ScoringRules, id: string): boolean => rules.detect?.[id] !== false;
 
 /** The rule to judge `id` ("apSeogi.knee") with, or null when it, or its whole group, is switched off. */
 export function activeParam(rules: ScoringRules, id: string): ParamRule | null {
@@ -194,7 +284,7 @@ export function stanceTolerancePct(rules: ScoringRules): number {
   return rule && rule.on ? Math.max(0, Math.min(50, rule.max)) : 0;
 }
 
-export const levelOf = (rules: ScoringRules, key: string): Level => rules.levels[key] ?? 0;
+export const levelOf = (rules: ScoringRules, key: string): Level => rules.levels[canonicalFaultId(key)] ?? 0;
 
 /** Valid as typed: finite, inside what the field allows, and not upside down. */
 export function paramError(p: ParamSpec, min: number, max: number): string | null {

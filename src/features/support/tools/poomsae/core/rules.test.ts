@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyLevels } from './deductions';
 import type { Deduction } from './deductions';
-import { DEFAULT_RULES, FAULTS, PARAMS, activeParam, paramError } from './rules';
+import { DEFAULT_RULES, FAULTS, PARAMS, activeParam, levelOf, paramError } from './rules';
 import type { ScoringRules } from './rules';
 import { classifyStance } from './stance';
 import type { PoseJoints } from './stance';
@@ -31,7 +31,7 @@ describe('scoring rules', () => {
   });
 
   it('drops a fault priced 0, and the deduction with no fault left', () => {
-    const off = change({ levels: { kneesBent: 0 } });
+    const off = change({ levels: { d01_05: 0 } });
     expect(applyLevels(one('kneesBent', 'lean'), off)[0].points).toBe(0.1);
     expect(applyLevels(one('kneesBent'), off)).toEqual([]);
   });
@@ -49,6 +49,24 @@ describe('scoring rules', () => {
     for (const p of PARAMS.values()) expect(paramError(p, p.def[0], p.def[1])).toBeNull();
     expect(activeParam(DEFAULT_RULES, 'apSeogi.knee')).toEqual({ on: true, min: 180, max: 180 });
     expect(activeParam(DEFAULT_RULES, 'camera.stanceTolerancePct')).toEqual({ on: true, min: 0, max: 15 });
+  });
+
+  it('contains only the exact 35 minor and 15 major faults grouped by Tấn / Tay / Đòn chân', () => {
+    const minor = FAULTS.filter((f) => f.level === 1);
+    const major = FAULTS.filter((f) => f.level === 3);
+    expect(FAULTS).toHaveLength(50);
+    expect(minor).toHaveLength(35);
+    expect(major).toHaveLength(15);
+    expect(minor.filter((f) => f.group === 'Tấn')).toHaveLength(12);
+    expect(minor.filter((f) => f.group === 'Tay')).toHaveLength(10);
+    expect(minor.filter((f) => f.group === 'Đòn chân')).toHaveLength(13);
+    expect(major.filter((f) => f.group === 'Tấn')).toHaveLength(4);
+    expect(major.filter((f) => f.group === 'Tay')).toHaveLength(5);
+    expect(major.filter((f) => f.group === 'Đòn chân')).toHaveLength(6);
+    expect(levelOf(DEFAULT_RULES, 'gazeOff')).toBe(0);
+    expect(levelOf(DEFAULT_RULES, 'heelTurn')).toBe(0);
+    expect(levelOf(DEFAULT_RULES, 'endAway')).toBe(0);
+    expect(levelOf(DEFAULT_RULES, 'swapped')).toBe(0);
   });
 
   it('rejects an upside down or impossible range', () => {

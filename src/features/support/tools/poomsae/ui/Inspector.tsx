@@ -1,8 +1,11 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Play } from 'lucide-react';
 import type { ScoreReport } from '../core/scoring';
 import { KIND_LABEL, faultText, subjectLabel, visibleAt } from '../core/deductions';
+import type { Deduction } from '../core/deductions';
+import { FAULTS, FAULT_GROUPS, canonicalFaultId } from '../core/rules';
+import type { FaultGroup } from '../core/rules';
 import { stanceDesc, stanceName, techGloss, techName } from '../core/names';
 import type { SessionSummary, SkeletonTrack } from '../pipeline/session';
 import { FixList } from './FixList';
@@ -69,15 +72,31 @@ function Rows({ rows, seek, empty }: { rows: Row[]; seek?: (t: number) => void; 
   );
 }
 
+const FAULT_GROUP_BY_ID = new Map<string, FaultGroup>(FAULTS.map((f) => [f.id, f.group]));
+const deductionGroup = (d: Deduction): FaultGroup | null => {
+  const key = d.issues[0]?.key;
+  if (!key) return null;
+  return FAULT_GROUP_BY_ID.get(canonicalFaultId(key)) ?? null;
+};
+
 /** The one place results are read, beside the video: score on top, then tabs. Only the tab body scrolls. */
 export function Inspector({ report, summary, tab, onTabChange, replay, footer }: Props) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [groupFilter, setGroupFilter] = useState<'all' | FaultGroup>('all');
+  const [levelFilter, setLevelFilter] = useState<'all' | 0.1 | 0.3>('all');
   const d = report.detail;
+  const allDeds = d?.deductions ?? [];
+  const filteredDeds = allDeds.filter((x) => {
+    if (groupFilter !== 'all' && deductionGroup(x) !== groupFilter) return false;
+    if (levelFilter === 0.1 && x.points > 0.2) return false;
+    if (levelFilter === 0.3 && x.points <= 0.2) return false;
+    return true;
+  });
   const time = replay?.time ?? -10;
   const playing = d ? new Set(visibleAt(d.deductions, time)) : null;
   const tabs: [InspectorTab, string, number | null][] = [
     ['overview', 'Tổng quan', null],
-    ['deds', 'Lỗi', d?.deductions.length ?? 0],
+    ['deds', 'Lỗi', allDeds.length],
     ['stances', 'Thế tấn', d?.holds.length ?? 0],
     ['techs', 'Đòn', d?.techniques.length ?? 0],
   ];
@@ -121,18 +140,70 @@ export function Inspector({ report, summary, tab, onTabChange, replay, footer }:
           </>
         )}
         {d && tab === 'deds' && (
-          <Rows
-            seek={replay?.seek}
-            empty="Không có điểm trừ trong những gì camera nhìn thấy."
-            rows={d.deductions.map((x, i) => ({
-              key: `${x.t}-${i}`,
-              t: x.t,
-              active: playing?.has(x) ?? false,
-              title: `${KIND_LABEL[x.kind]}${subjectLabel(x) ? `: ${subjectLabel(x)}` : ''}`,
-              lines: x.issues.map(faultText),
-              points: x.points,
-            }))}
-          />
+          <>
+            {allDeds.length > 0 && (
+              <div className={styles.filters} role="group" aria-label="Bộ lọc lỗi">
+                <div className={styles.filterGroup}>
+                  {(['all', ...FAULT_GROUPS] as const).map((g) => {
+                    const count = g === 'all' ? allDeds.length : allDeds.filter((x) => deductionGroup(x) === g).length;
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        className={styles.chip}
+                        aria-pressed={groupFilter === g}
+                        onClick={() => setGroupFilter(g)}
+                      >
+                        {g === 'all' ? 'Tất cả' : g} <small>{count}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className={styles.filterGroup}>
+                  {([
+                    ['all', 'Mọi mức'],
+                    [0.1, '0.1'],
+                    [0.3, '0.3'],
+                  ] as const).map(([lv, label]) => {
+                    const count =
+                      lv === 'all'
+                        ? allDeds.length
+                        : lv === 0.1
+                          ? allDeds.filter((x) => x.points <= 0.2).length
+                          : allDeds.filter((x) => x.points > 0.2).length;
+                    return (
+                      <button
+                        key={String(lv)}
+                        type="button"
+                        className={styles.chip}
+                        data-major={lv === 0.3 || undefined}
+                        aria-pressed={levelFilter === lv}
+                        onClick={() => setLevelFilter(lv)}
+                      >
+                        {label} <small>{count}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <Rows
+              seek={replay?.seek}
+              empty={
+                allDeds.length === 0
+                  ? 'Không có điểm trừ trong những gì camera nhìn thấy.'
+                  : 'Không có lỗi khớp bộ lọc đang chọn.'
+              }
+              rows={filteredDeds.map((x, i) => ({
+                key: `${x.t}-${i}`,
+                t: x.t,
+                active: playing?.has(x) ?? false,
+                title: `${KIND_LABEL[x.kind]}${subjectLabel(x) ? `: ${subjectLabel(x)}` : ''}`,
+                lines: x.issues.map(faultText),
+                points: x.points,
+              }))}
+            />
+          </>
         )}
         {d && tab === 'stances' && (
           <Rows

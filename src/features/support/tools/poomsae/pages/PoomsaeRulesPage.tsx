@@ -81,16 +81,29 @@ function ParamRow({ spec, rule, groupOn, onChange }: { spec: ParamSpec; rule: Pa
 
 function Group({ group, rules, edit }: { group: GroupSpec; rules: ScoringRules; edit: (change: (r: ScoringRules) => ScoringRules) => void }) {
   const on = rules.groups[group.id] !== false;
+  const detectOn = rules.detect?.[group.id] !== false;
   return (
     <fieldset className={styles.group}>
       <legend className={styles.srOnly}>{group.title}</legend>
       <div className={styles.groupHead}>
         <h3>{group.title}</h3>
         {group.switchable && (
-          <label className={styles.check}>
-            <input type="checkbox" checked={on} onChange={(e) => edit((r) => ({ ...r, groups: { ...r.groups, [group.id]: e.target.checked } }))} />
-            <span>Chấm kỹ thuật này</span>
-          </label>
+          <div className={styles.groupToggles}>
+            {group.section === 'stance' && (
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={detectOn}
+                  onChange={(e) => edit((r) => ({ ...r, detect: { ...r.detect, [group.id]: e.target.checked } }))}
+                />
+                <span>Nhận diện kỹ thuật này</span>
+              </label>
+            )}
+            <label className={styles.check}>
+              <input type="checkbox" checked={on} onChange={(e) => edit((r) => ({ ...r, groups: { ...r.groups, [group.id]: e.target.checked } }))} />
+              <span>Chấm kỹ thuật này</span>
+            </label>
+          </div>
         )}
       </div>
       <ul>
@@ -109,7 +122,7 @@ export function PoomsaeRulesPage() {
   return (
     <div className={styles.page}>
       <RuleSetBar page={ROUTES.SUPPORT_POOMSAE_LIMITS} rules={library} />
-      <p className={styles.hint}>Bỏ dấu chọn để không chấm. Máy vẫn gọi tên tấn theo luật riêng; các số ở đây chỉ quyết định có bị lỗi hay không.</p>
+      <p className={styles.hint}>Bỏ chọn "Chấm kỹ thuật này" để không trừ lỗi. Bỏ chọn "Nhận diện kỹ thuật này" ở thế tấn để không bao giờ xuất ra tên tấn đó (máy tự chọn tấn gần nhất đang bật).</p>
       {SECTIONS.map((section) => (
         <section key={section.id} aria-labelledby={`sec-${section.id}`}>
           <h2 id={`sec-${section.id}`}>{section.title}</h2>
