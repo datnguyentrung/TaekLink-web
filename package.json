@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:e2e": "playwright test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ws:motion": "node --experimental-strip-types server/motion-room-server.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
@@ -44,6 +45,7 @@
     "recharts": "^3.11.1",
     "sass": "^1.108.2",
     "sonner": "^2.0.8",
+    "ws": "^8.23.4",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -56,6 +58,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/devtools": "^0.8.3",
     "@vitejs/devtools-rolldown": "^0.8.3",
     "@vitejs/devtools-vite": "^0.8.3",

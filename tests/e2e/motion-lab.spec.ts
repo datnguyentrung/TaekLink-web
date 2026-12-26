@@ -50,6 +50,7 @@ test('layout changes never remount or restart the camera', async ({ page }) => {
   await fakeCamera(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/support/motion-lab');
+  await page.getByRole('button', { name: /Tạo phòng/ }).click();
   await page.getByRole('button', { name: 'Mở camera', exact: true }).first().click();
   // Wait for measured frames, not just an open stream: the model loads after the camera.
   await page.waitForFunction(() => document.body.textContent?.includes('khung đã đo'), null, { timeout: 45000 });
@@ -83,6 +84,7 @@ test('a phone shows the setup and the camera button without scrolling', async ({
   const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, baseURL });
   const page = await context.newPage();
   await page.goto('/support/motion-lab');
+  await page.getByRole('button', { name: /Tạo phòng/ }).click();
   await expect(page.getByRole('button', { name: 'Mở camera', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel('Bài tập')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('spinbutton', { name: 'Số lượt' })).toBeInViewport({ ratio: 1 });
@@ -102,6 +104,7 @@ test('the running phone view fills the screen, and its buttons come and go', asy
   const page = await context.newPage();
   await fakeCamera(page);
   await page.goto('/support/motion-lab');
+  await page.getByRole('button', { name: /Tạo phòng/ }).click();
   await page.getByRole('button', { name: 'Mở camera', exact: true }).click();
   await page.waitForFunction(() => document.body.textContent?.includes('khung đã đo'), null, { timeout: 45000 });
 
@@ -145,6 +148,53 @@ test('the running phone view fills the screen, and its buttons come and go', asy
 test('an insecure address is explained before anything loads', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
   await page.goto('/support/motion-lab');
+  await page.getByRole('button', { name: /Tạo phòng/ }).click();
   await expect(page.getByText('Camera chỉ mở được qua HTTPS hoặc localhost.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mở camera', exact: true })).toBeDisabled();
+});
+
+test('host creates room and viewer joins read-only stream with camera-off state', async ({ browser, baseURL }) => {
+  const hostContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, baseURL });
+  const viewerContext = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL });
+  const hostPage = await hostContext.newPage();
+  const viewerPage = await viewerContext.newPage();
+
+  await fakeCamera(hostPage);
+  await hostPage.goto('/support/motion-lab');
+  await expect(hostPage.getByRole('button', { name: /Tạo phòng/ })).toBeVisible();
+  await expect(hostPage.getByRole('button', { name: /Vào phòng/ })).toBeVisible();
+  await hostPage.getByRole('button', { name: /Tạo phòng/ }).click();
+
+  const roomIdLocator = hostPage.getByTestId('motion-room-id');
+  await expect(roomIdLocator).toHaveText(/^\d{4}$/, { timeout: 10000 });
+  const roomId = (await roomIdLocator.textContent())!.trim();
+
+  // Viewer enters room before host opens camera -> must enter and display "Camera đang tắt"
+  await viewerPage.goto('/support/motion-lab');
+  await viewerPage.getByRole('button', { name: /Vào phòng/ }).click();
+  await viewerPage.getByLabel('Mã phòng').fill(roomId);
+  await viewerPage.getByRole('button', { name: 'Vào xem' }).click();
+  await expect(viewerPage.getByRole('heading', { name: /Motion Lab/ })).toBeVisible();
+  await expect(viewerPage.getByText('Camera đang tắt').first()).toBeVisible({ timeout: 10000 });
+
+  // Host starts camera -> viewer automatically transitions to read-only live video
+  await hostPage.getByRole('button', { name: 'Mở camera', exact: true }).click();
+  const viewerVideo = viewerPage.locator('video');
+  await expect(viewerVideo).toBeVisible({ timeout: 15000 });
+  await viewerPage.waitForFunction(
+    () => {
+      const v = document.querySelector('video');
+      return Boolean(v && v.readyState >= 2 && !v.controls);
+    },
+    null,
+    { timeout: 15000 },
+  );
+  await expect(viewerPage.getByRole('button', { name: /Mở camera|Dừng camera|Phát|Tạm dừng/ })).toHaveCount(0);
+
+  // Host stops camera -> viewer returns to "Camera đang tắt"
+  await hostPage.getByRole('button', { name: /^Dừng/ }).click();
+  await expect(viewerPage.getByText('Camera đang tắt').first()).toBeVisible({ timeout: 10000 });
+
+  await hostContext.close();
+  await viewerContext.close();
 });

@@ -6,4 +6,5 @@ export const envConfig = {
   apiTimeoutMs: Number(import.meta.env.VITE_API_TIMEOUT_MS ?? 30000),
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL?.trim() ?? '',
   supabasePublishableKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? '',
+  motionWsUrl: import.meta.env.VITE_MOTION_WS_URL?.trim() ?? '',
 } as const;

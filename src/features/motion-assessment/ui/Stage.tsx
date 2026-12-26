@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import clsx from 'clsx'
 import { Camera, Maximize, Minimize, Pause, Play, RotateCcw, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react'
 import controls from '../../support/workbench/styles/controls.module.scss'
@@ -24,13 +24,14 @@ interface Props {
   settingsOpen: boolean
   onSettings: () => void
   onResults: () => void
+  overlayCanvasRef?: RefObject<HTMLCanvasElement | null>
 }
 
 /**
  * The picture and everything needed while moving. It keeps one place in the tree: layout changes are CSS only, so
  * the video element, the camera and the inference session are never remounted.
  */
-export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
+export function Stage({ lab, settingsOpen, onSettings, onResults, overlayCanvasRef }: Props) {
   const { cam, active, student, video, round, config, sample, options, mirror, aspect, display, angle, sideways } = lab
   const { full, toggle } = usePageFullscreen()
   const [resultDismissed, setResultDismissed] = useState(false)
@@ -117,6 +118,7 @@ export function Stage({ lab, settingsOpen, onSettings, onResults }: Props) {
                 <CanvasOverlay
                   stateRef={lab.liveRef}
                   active={active}
+                  canvasRef={overlayCanvasRef}
                   options={
                     lab.preparing
                       ? { ...options, target: options.target, skeleton: !student && options.skeleton }

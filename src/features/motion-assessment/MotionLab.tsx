@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import * as Dialog from '@radix-ui/react-dialog'
 import { GraduationCap, SlidersHorizontal, X } from 'lucide-react'
@@ -8,6 +9,11 @@ import controls from '../support/workbench/styles/controls.module.scss'
 import bench from '../support/workbench/styles/workbench.module.scss'
 import { Profiles } from './Profiles'
 import { Annotations, Benchmark } from './Review'
+import { HostRoomPill } from './room/HostRoomPill'
+import { MotionRoomViewer } from './room/MotionRoomViewer'
+import { RoomEntryModal } from './room/RoomEntryModal'
+import { normalizeRoomId } from './room/roomTypes'
+import { useMotionRoomHost } from './room/useMotionRoomHost'
 import { localClips, useMotionLab } from './useMotionLab'
 import { Results } from './ui/Results'
 import { Settings } from './ui/Settings'
@@ -25,8 +31,12 @@ const tabs = [
 
 const showResults = () => document.getElementById('lab-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
-export default function MotionLab() {
+type RoomMode = 'lobby' | 'host' | 'viewer'
+
+function MotionLabHost() {
   const lab = useMotionLab()
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const room = useMotionRoomHost(lab, overlayCanvasRef, true)
   const { cam, student, tab, show, locked } = lab
   const [sheet, setSheet] = useState(false)
 
@@ -80,6 +90,7 @@ export default function MotionLab() {
           </div>
         )}
         <div className={bench.barActions}>
+          <HostRoomPill room={room} />
           <button
             type="button"
             className={controls.barButton}
@@ -109,7 +120,7 @@ export default function MotionLab() {
           )}
         </div>
       </div>
-      <Workspace solo={student} arena={<Stage lab={lab} settingsOpen={sheet} onSettings={() => setSheet(true)} onResults={showResults} />} panel={student ? null : panel} />
+      <Workspace solo={student} arena={<Stage lab={lab} settingsOpen={sheet} onSettings={() => setSheet(true)} onResults={showResults} overlayCanvasRef={overlayCanvasRef} />} panel={student ? null : panel} />
       <Dialog.Root open={sheet} onOpenChange={setSheet}>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.backdrop} />
@@ -126,4 +137,41 @@ export default function MotionLab() {
       </Dialog.Root>
     </div>
   )
+}
+
+export default function MotionLab() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialRoomParam = normalizeRoomId(searchParams.get('room') ?? '')
+  const [mode, setMode] = useState<RoomMode>(() => (initialRoomParam.length === 4 ? 'viewer' : 'lobby'))
+  const [joinedRoomId, setJoinedRoomId] = useState(initialRoomParam)
+
+  if (mode === 'lobby') {
+    return (
+      <RoomEntryModal
+        onCreateRoom={() => setMode('host')}
+        onJoinRoom={(id) => {
+          setJoinedRoomId(id)
+          setSearchParams({ room: id }, { replace: true })
+          setMode('viewer')
+        }}
+      />
+    )
+  }
+
+  if (mode === 'viewer') {
+    return (
+      <MotionRoomViewer
+        roomId={joinedRoomId}
+        onLeave={() => {
+          const next = new URLSearchParams(searchParams)
+          next.delete('room')
+          setSearchParams(next, { replace: true })
+          setJoinedRoomId('')
+          setMode('lobby')
+        }}
+      />
+    )
+  }
+
+  return <MotionLabHost />
 }

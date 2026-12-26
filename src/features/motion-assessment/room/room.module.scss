@@ -1,0 +1,390 @@
+@use '../../support/workbench/styles/theme' as pm;
+@use '../../../styles/mixins/breakpoints' as bp;
+
+/* ---- Entry Gate (2 choices: Tạo phòng / Vào phòng) ---- */
+
+.gatePage {
+  @include pm.tokens;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: safe center;
+  padding: 24px 16px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.gateCard {
+  width: min(100%, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 32px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-surface);
+
+  @include bp.phone {
+    padding: 24px 18px;
+    gap: 20px;
+  }
+}
+
+.gateHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  h1 {
+    margin: 0;
+    font-size: clamp(24px, 4vw, 30px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+
+  p {
+    margin: 0;
+    max-width: 52ch;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+}
+
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+
+  @media (max-width: 560px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.choiceCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 152px;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &:hover {
+    border-color: var(--brand-primary);
+    background: var(--bg-surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+
+  strong {
+    font-size: 16.5px;
+    font-weight: 750;
+    line-height: 1.25;
+  }
+
+  span {
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+}
+
+.choicePrimary {
+  border-color: color-mix(in srgb, var(--brand-primary) 55%, var(--border-subtle));
+}
+
+.choiceIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.choicePrimary .choiceIcon {
+  background: var(--brand-primary);
+  color: var(--text-on-brand);
+}
+
+.joinForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fieldLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.roomInput {
+  @include pm.number;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+
+  &::placeholder {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text-secondary);
+  }
+
+  &:focus {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 1px;
+    border-color: var(--brand-primary);
+  }
+}
+
+.formError {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #e5484d;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  button {
+    min-height: 46px;
+  }
+
+  > button:first-child {
+    flex: 1 1 160px;
+  }
+}
+
+/* ---- Host Room Pill in Top Bar ---- */
+
+.hostPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-size: 13px;
+  white-space: nowrap;
+
+  @include bp.below-desktop {
+    min-height: 40px;
+  }
+}
+
+.statusDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-secondary);
+
+  &[data-state='connected'] {
+    background: var(--pm-ok);
+  }
+
+  &[data-state='connecting'] {
+    background: var(--pm-warn);
+  }
+
+  &[data-state='error'] {
+    background: #e5484d;
+  }
+}
+
+.roomCodeLabel {
+  @include pm.number;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.pillButton {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  @include bp.below-desktop {
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
+
+.viewerCount {
+  @include pm.number;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* ---- Read-only Viewer Arena ---- */
+
+.viewerBarTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.viewerStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+
+  &[data-live='true'] {
+    color: var(--pm-ok);
+  }
+}
+
+.viewerVideo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #080a0f;
+}
+
+.viewerStandby {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: var(--pm-arena-text);
+  background: var(--pm-arena);
+
+  svg {
+    color: var(--pm-arena-dim);
+  }
+
+  strong {
+    font-size: 20px;
+    font-weight: 750;
+    line-height: 1.25;
+  }
+
+  p {
+    margin: 0;
+    max-width: 34ch;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--pm-arena-dim);
+  }
+}
+
+.viewerOverlayStatus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(8, 10, 15, 0.72);
+  color: var(--pm-arena-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+.viewerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(100%, 620px);
+  margin: 0 auto;
+  padding: 0 12px 12px;
+}
+
+.readOnlyNote {
+  font-size: 13px;
+  color: var(--pm-arena-dim);
+}
+
+.viewerErrorBar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 420px) {
+  .hostPill {
+    gap: 2px;
+    padding: 0 4px 0 8px;
+  }
+
+  .roomCodeLabel {
+    font-size: 13.5px;
+  }
+
+  .viewerCount {
+    padding: 0 4px;
+  }
+}

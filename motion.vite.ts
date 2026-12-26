@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
+import { attachMotionRoomWs, MOTION_ROOM_WS_PATH } from './server/motion-room-ws.ts'
 
 const folder = 'video_test_task'
 // Private recordings and scratch images that must not be published.
@@ -73,9 +74,18 @@ export function motionLab(): Plugin {
           cpSync(resolve('public', entry), resolve(dir, entry), { recursive: true })
       }
     },
+    configurePreviewServer(server) {
+      if (server.httpServer) {
+        attachMotionRoomWs(server.httpServer as Parameters<typeof attachMotionRoomWs>[0], MOTION_ROOM_WS_PATH)
+      }
+    },
     configureServer(server) {
+      if (server.httpServer) {
+        attachMotionRoomWs(server.httpServer as Parameters<typeof attachMotionRoomWs>[0], MOTION_ROOM_WS_PATH)
+      }
       server.middlewares.use((req, res, next) => {
         const url = req.url?.split('?')[0] ?? ''
+        if (url === MOTION_ROOM_WS_PATH) return next()
         let path: string
         try {
           path = decodeURIComponent(url).replaceAll('\\', '/').toLowerCase()

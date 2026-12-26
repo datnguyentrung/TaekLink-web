@@ -168,14 +168,16 @@ type CanvasOverlayProps = {
   options: Options
   mirror: boolean
   active: boolean
+  canvasRef?: RefObject<HTMLCanvasElement | null>
 }
 
 /**
  * rAF-driven Canvas 2D overlay reading directly from a ref to avoid
  * React re-renders on every camera frame during live tracking.
  */
-export function CanvasOverlay({ stateRef, options, mirror, active }: CanvasOverlayProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+export function CanvasOverlay({ stateRef, options, mirror, active, canvasRef: externalCanvasRef }: CanvasOverlayProps) {
+  const internalCanvasRef = useRef<HTMLCanvasElement>(null)
+  const canvasRef = externalCanvasRef ?? internalCanvasRef
   const optionsRef = useRef(options)
   const mirrorRef = useRef(mirror)
   useEffect(() => {
@@ -318,7 +320,7 @@ export function CanvasOverlay({ stateRef, options, mirror, active }: CanvasOverl
     }
     rafId = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(rafId)
-  }, [active, stateRef])
+  }, [active, canvasRef, stateRef])
 
   return <canvas ref={canvasRef} className="mv-overlay" aria-hidden="true" />
 }
