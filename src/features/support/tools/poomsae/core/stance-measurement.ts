@@ -677,3 +677,89 @@ export function measureStanceAdaptive(input: AdaptiveMeasurementInput): Adaptive
     measurementSource,
   };
 }
+
+// -------------------------------------------------------------------------------------------------
+// Reliable Foot Orientation Estimation (normalized by Foot Unit — no hardcoded cm for all athletes)
+// -------------------------------------------------------------------------------------------------
+
+export interface FootOrientationInput {
+  heel?: Vec3;
+  toe?: Vec3;
+  vis: number;
+  /** Foot unit (L) in the same coordinate space as `heel`/`toe`. */
+  footUnit: number;
+  /** Stance camera yaw (`0` = front/back, `±π/2` = pure side). */
+  camYawRad: number;
+  /** Optional per-frame (heel, toe) pairs across the hold to evaluate directional stability. */
+  samples?: { heel?: Vec3; toe?: Vec3 }[];
+}
+
+export interface FootOrientationReliability {
+  observable: boolean;
+  confidence: number;
+  horizLenRatio: number;
+  madDeg: number | null;
+  reason?: string;
+}
+
+const MIN_FOOT_HORIZ_RATIO = 0.55;
+const FRONTAL_DEPTH_RATIO_MIN = 0.72;
+const MAX_FOOT_DIR_MAD_DEG = 18;
+
+/**
+ * Evaluate whether a single foot's horizontal yaw direction can be measured reliably.
+ * - Normalizes heel-to-toe length by the athlete's `footUnit` (never a fixed cm threshold).
+ * - Detects severe 3D depth collapse, frontal foreshortening (only when the foot points near
+ *   the camera Z-axis so true sideways toe-splay remains detectable!), occlusion, and jitter.
+ */
+export function evaluateFootOrientationReliability(input: FootOrientationInput): FootOrientationReliability {
+  const { heel, toe, vis, footUnit, camYawRad, samples } = input;
+  const safeFoot = Number.isFinite(footUnit) && footUnit > 0.1 ? footUnit : FALLBACK_FOOT_M;
+  if (!heel || !toe || vis < 0.7) {
+    return { observable: false, confidence: 0, horizLenRatio: 0, madDeg: null, reason: 'foot_occluded' };
+  }
+  const dx = toe.x - heel.x;
+  const dz = toe.z - heel.z;
+  const horizLen = Math.hypot(dx, dz);
+  const horizLenRatio = Math.round((horizLen / safeFoot) * 100) / 100;
+
+  if (horizLenRatio < MIN_FOOT_HORIZ_RATIO) {
+    return { observable: false, confidence: 0.25, horizLenRatio, madDeg: null, reason: '3d_foot_collapsed_or_foreshortened' };
+  }
+
+  // Frontal foreshortening guard: when viewed nearly head-on and the foot points close to the
+  // camera depth axis (Z), small lateral landmark noise produces huge false yaw angles.
+  // Genuine sideways toe splay has a larger |dx| / |dz| ratio and remains detectable.
+  const cosT = Math.abs(Math.cos(camYawRad));
+  const latOverDepth = Math.abs(dx) / Math.max(1e-4, Math.abs(dz));
+  if (cosT >= 0.7 && latOverDepth < 0.5 && horizLenRatio < FRONTAL_DEPTH_RATIO_MIN) {
+    return { observable: false, confidence: 0.35, horizLenRatio, madDeg: null, reason: 'frontal_depth_foreshortening' };
+  }
+
+  let madDeg: number | null = null;
+  if (samples && samples.length >= 3) {
+    const angles: number[] = [];
+    for (const s of samples) {
+      if (!s.heel || !s.toe) continue;
+      const sdx = s.toe.x - s.heel.x;
+      const sdz = s.toe.z - s.heel.z;
+      if (Math.hypot(sdx, sdz) / safeFoot < 0.35) continue;
+      angles.push(Math.atan2(sdx, sdz));
+    }
+    if (angles.length >= 3) {
+      const refX = median(angles.map(Math.sin));
+      const refZ = median(angles.map(Math.cos));
+      const refAng = Math.atan2(refX, refZ);
+      const diffs = angles.map((a) => (Math.abs(Math.atan2(Math.sin(a - refAng), Math.cos(a - refAng))) * 180) / Math.PI);
+      madDeg = Math.round(median(diffs) * 10) / 10;
+      if (madDeg > MAX_FOOT_DIR_MAD_DEG) {
+        return { observable: false, confidence: 0.35, horizLenRatio, madDeg, reason: 'foot_direction_unstable' };
+      }
+    }
+  }
+
+  const lenScore = clamp01((horizLenRatio - MIN_FOOT_HORIZ_RATIO) / 0.45);
+  const stabScore = madDeg !== null ? clamp01(1 - madDeg / (MAX_FOOT_DIR_MAD_DEG * 1.5)) : 0.8;
+  const confidence = Math.round(clamp01(vis * (0.5 + 0.3 * lenScore + 0.2 * stabScore)) * 100) / 100;
+  return { observable: true, confidence, horizLenRatio, madDeg };
+}

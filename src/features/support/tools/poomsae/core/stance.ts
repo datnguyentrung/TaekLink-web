@@ -7,7 +7,7 @@ import { DEFAULT_RULES, activeParam, isDetectEnabled, stanceTolerancePct } from 
 import type { ScoringRules, FaultId } from './rules';
 import { STANCE_SPECS, computeStanceTolerance } from './stance-spec';
 import type { ScoringViewMode } from './stance-spec';
-import { AVATAR_LEG_M, estimateGroundPlane, measureStanceAdaptive, projectStanceToGround } from './stance-measurement';
+import { AVATAR_LEG_M, estimateGroundPlane, evaluateFootOrientationReliability, measureStanceAdaptive, projectStanceToGround } from './stance-measurement';
 import type { FootUnitEstimate, FootUnitSource, GroundPlane, GroundPlaneSource, MeasurementSource } from './stance-measurement';
 
 export type CriterionStatus = 'PASS' | 'FAIL' | 'UNOBSERVABLE' | 'NOT_APPLICABLE';
@@ -56,7 +56,7 @@ export interface PoseJoints {
   footSpan2DL?: number; footSpan2DR?: number;
 }
 export type StanceName = 'moa' | 'naranhi' | 'juchum' | 'beom' | 'dwitKubi' | 'apKubi' | 'apSeogi' | 'hakdari';
-export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm' }
+export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm'; symmetric?: boolean }
 export interface StanceResult {
   name: StanceName;
   sure: boolean;
@@ -374,8 +374,33 @@ export function classifyStance(
     fallbackReason: null,
   };
   const safeFoot = Number.isFinite(footInfo.footUnit) && footInfo.footUnit > 0.1 ? footInfo.footUnit : FOOT;
+  const frontHeel = lead === 'L' ? heelL : heelR;
+  const frontToe = lead === 'L' ? toeL : toeR;
+  const backHeel = rear === 'L' ? heelL : heelR;
+  const backToe = rear === 'L' ? toeL : toeR;
+  const frontVis = lead === 'L' ? visL : visR;
+  const backVis = rear === 'L' ? visL : visR;
+  const frontFootOK = frontVis >= 0.7 && !!frontHeel && !!frontToe;
+  const backFootOK = backVis >= 0.7 && !!backHeel && !!backToe;
+  const feetParallel = !frontFootOK || !backFootOK || (() => {
+    const f1x = frontToe!.x - frontHeel!.x, f1z = frontToe!.z - frontHeel!.z;
+    const f2x = backToe!.x - backHeel!.x, f2z = backToe!.z - backHeel!.z;
+    const l1 = Math.hypot(f1x, f1z), l2 = Math.hypot(f2x, f2z);
+    if (l1 < 0.04 || l2 < 0.04) return true;
+    return (f1x * f2x + f1z * f2z) / (l1 * l2) >= 0.85;
+  })();
+  // Distinguish lateral/symmetrical stances (e.g. juchum, naranhi, moa) from longitudinal stances
+  // with twisted monocular Z-depth BEFORE checking whether footDir agrees with the ankle line.
+  const anklesBodyLateral = Math.abs(fa.x - ra.x) > Math.abs(fa.z - ra.z) * 1.35;
+  const isLateralGeometry =
+    !crane &&
+    anklesBodyLateral &&
+    effAcross > effAlong * 1.2 &&
+    Math.abs(front - back) < 25 &&
+    (feetParallel || Math.max(front, back) < 165);
   const earlyStepLen = Math.hypot(fa.x - ra.x, fa.z - ra.z);
   const earlyStepInconsistent =
+    !isLateralGeometry &&
     earlyStepLen >= 0.35 &&
     footDir.hasFeet &&
     Math.abs((footDir.x * (fa.x - ra.x) + footDir.z * (fa.z - ra.z)) / earlyStepLen) < 0.7;
@@ -394,26 +419,10 @@ export function classifyStance(
     footStepInconsistent: earlyStepInconsistent,
   });
 
-  const frontHeel = lead === 'L' ? heelL : heelR;
-  const frontToe = lead === 'L' ? toeL : toeR;
-  const backHeel = rear === 'L' ? heelL : heelR;
-  const backToe = rear === 'L' ? toeL : toeR;
-  const frontVis = lead === 'L' ? visL : visR;
-  const backVis = rear === 'L' ? visL : visR;
-  const frontFootOK = frontVis >= 0.7 && !!frontHeel && !!frontToe;
-  const backFootOK = backVis >= 0.7 && !!backHeel && !!backToe;
-
   const distL = adaptive.ankleDistanceM / safeFoot;
   const lengthL = adaptive.lengthM / safeFoot;
   const widthL = adaptive.widthM / safeFoot;
   const bodyLengthL = Math.abs(fa.z - ra.z) / safeFoot;
-  const feetParallel = !frontFootOK || !backFootOK || (() => {
-    const f1x = frontToe!.x - frontHeel!.x, f1z = frontToe!.z - frontHeel!.z;
-    const f2x = backToe!.x - backHeel!.x, f2z = backToe!.z - backHeel!.z;
-    const l1 = Math.hypot(f1x, f1z), l2 = Math.hypot(f2x, f2z);
-    if (l1 < 0.04 || l2 < 0.04) return true;
-    return (f1x * f2x + f1z * f2z) / (l1 * l2) >= 0.85;
-  })();
   const wide = effAcross > effAlong * 1.2;
 
   const canDetect = (s: StanceName) => isDetectEnabled(rules, s);
@@ -431,9 +440,9 @@ export function classifyStance(
     const r = rules.params[`${name}.${param}`];
     return r ? r.on : true;
   };
-  const push = (key: FaultId, value: number, ideal: [number, number], unit: StanceIssue['unit']) => {
+  const push = (key: FaultId, value: number, ideal: [number, number], unit: StanceIssue['unit'], symmetric = false) => {
     if (!groupOn) return;
-    issues.push({ key, value: unit === 'pct' || unit === 'deg' ? Math.round(value) : round1(value), ideal, unit });
+    issues.push({ key, value: unit === 'pct' || unit === 'deg' ? Math.round(value) : round1(value), ideal, unit, ...(symmetric ? { symmetric: true } : {}) });
   };
   const criteria: CriterionResult[] = [];
   const record = (key: FaultId, status: CriterionStatus, extra?: Omit<CriterionResult, 'key' | 'status'>) => {
@@ -459,36 +468,62 @@ export function classifyStance(
       footStepInconsistent = alignStep < 0.7;
     }
   }
+  const isSymmetric = name === 'moa' || name === 'naranhi' || name === 'juchum';
   const canJudgeToeYaw = !isLong || depthOK;
   const minToeLen = isLong ? 0.08 : 0.04;
+  const frontRel = evaluateFootOrientationReliability({
+    heel: frontHeel,
+    toe: frontToe,
+    vis: frontVis,
+    footUnit: safeFoot,
+    camYawRad: camYaw,
+    samples: midWithFeet.map((j) => ({ heel: j[`heel${lead}` as 'heelL'], toe: j[`toe${lead}` as 'toeL'] })),
+  });
+  const backRel = evaluateFootOrientationReliability({
+    heel: backHeel,
+    toe: backToe,
+    vis: backVis,
+    footUnit: safeFoot,
+    camYawRad: camYaw,
+    samples: midWithFeet.map((j) => ({ heel: j[`heel${rear}` as 'heelL'], toe: j[`toe${rear}` as 'toeL'] })),
+  });
 
   // d01_03: front/left toe yaw, compensating diagonal angle between rear->front ankle line and travel axis.
   const diagAlong = Math.max(effAlong, Math.abs(fa.z - ra.z));
   const diagAcross = Math.max(effAcross, Math.abs(fa.x - ra.x));
   const diagOffsetDeg = isLong && diagAlong >= 0.05 ? Math.min(25, (Math.atan2(diagAcross, diagAlong) * 180) / Math.PI) : 0;
   if (paramOn('frontToe')) {
-    if (!canJudgeToeYaw || footStepInconsistent || !frontFootOK || footHorizontalLen(frontHeel, frontToe) < minToeLen) {
-      record('d01_03', 'UNOBSERVABLE', { confidence: frontVis, reason: !canJudgeToeYaw ? 'depth_unseen' : footStepInconsistent ? 'step_axis_mismatch' : 'front_foot_occluded' });
+    if (!canJudgeToeYaw || footStepInconsistent || !frontRel.observable) {
+      record('d01_03', 'UNOBSERVABLE', {
+        confidence: frontRel.confidence,
+        reason: !canJudgeToeYaw ? 'depth_unseen' : footStepInconsistent ? 'step_axis_mismatch' : frontRel.reason ?? 'front_foot_unreliable',
+      });
     } else {
-      const rawYaw = toeYawDeg(frontHeel, frontToe, fwdX, fwdZ, minToeLen);
+      const refX = isSymmetric ? 0 : fwdX;
+      const refZ = isSymmetric ? 1 : fwdZ;
+      const rawYaw = toeYawDeg(frontHeel, frontToe, refX, refZ, minToeLen);
       const yaw = rawYaw !== null ? Math.max(0, rawYaw - diagOffsetDeg) : null;
       const ideal: [number, number] = [Math.max(0, spec.frontToeDeg - Math.round(tol.marginDeg)), spec.frontToeDeg + Math.round(tol.marginDeg)];
       if (yaw === null) {
-        record('d01_03', 'UNOBSERVABLE', { confidence: frontVis, reason: 'foot_foreshortened' });
+        record('d01_03', 'UNOBSERVABLE', { confidence: frontRel.confidence, reason: 'foot_foreshortened' });
       } else if (Math.abs(yaw - spec.frontToeDeg) > tol.marginDeg) {
-        push('d01_03', yaw, ideal, 'deg');
-        record('d01_03', 'FAIL', { value: Math.round(yaw), ideal, unit: 'deg', confidence: frontVis });
+        push('d01_03', yaw, ideal, 'deg', isSymmetric);
+        record('d01_03', 'FAIL', { value: Math.round(yaw), ideal, unit: 'deg', confidence: frontRel.confidence });
       } else {
-        record('d01_03', 'PASS', { value: Math.round(yaw), ideal, unit: 'deg', confidence: frontVis });
+        record('d01_03', 'PASS', { value: Math.round(yaw), ideal, unit: 'deg', confidence: frontRel.confidence });
       }
     }
   }
   // d01_04: back/right toe yaw (3D world angle + 2D image foreshortening)
   if (paramOn('backToe')) {
-    if (!canJudgeToeYaw || !backFootOK) {
-      record('d01_04', 'UNOBSERVABLE', { confidence: backVis, reason: !canJudgeToeYaw ? 'depth_unseen' : 'back_foot_occluded' });
+    if (!canJudgeToeYaw || (!backRel.observable && !(clearSideOn2D && backFootOK))) {
+      record('d01_04', 'UNOBSERVABLE', {
+        confidence: backRel.confidence,
+        reason: !canJudgeToeYaw ? 'depth_unseen' : backRel.reason ?? 'back_foot_unreliable',
+      });
     } else {
-      let refX = fwdX, refZ = fwdZ;
+      let refX = isSymmetric ? 0 : fwdX;
+      let refZ = isSymmetric ? 1 : fwdZ;
       if (isLong && frontFootOK && frontHeel && frontToe) {
         const fdx = frontToe.x - frontHeel.x;
         const fdz = frontToe.z - frontHeel.z;
@@ -499,7 +534,7 @@ export function classifyStance(
         }
       }
       const yaw3D =
-        footHorizontalLen(backHeel, backToe) >= minToeLen
+        backRel.observable && footHorizontalLen(backHeel, backToe) >= minToeLen
           ? toeYawDeg(backHeel, backToe, refX, refZ, minToeLen)
           : null;
       const yaw2D =
@@ -509,12 +544,12 @@ export function classifyStance(
       const yaw = yaw3D !== null || yaw2D !== null ? Math.max(yaw3D ?? 0, yaw2D ?? 0) : null;
       const ideal: [number, number] = [Math.max(0, spec.backToeDeg - Math.round(tol.marginDeg)), spec.backToeDeg + Math.round(tol.marginDeg)];
       if (yaw === null) {
-        record('d01_04', 'UNOBSERVABLE', { confidence: backVis, reason: 'foot_foreshortened' });
+        record('d01_04', 'UNOBSERVABLE', { confidence: backRel.confidence, reason: 'foot_foreshortened' });
       } else if (Math.abs(yaw - spec.backToeDeg) > tol.marginDeg) {
-        push('d01_04', yaw, ideal, 'deg');
-        record('d01_04', 'FAIL', { value: Math.round(yaw), ideal, unit: 'deg', confidence: backVis });
+        push('d01_04', yaw, ideal, 'deg', isSymmetric);
+        record('d01_04', 'FAIL', { value: Math.round(yaw), ideal, unit: 'deg', confidence: backRel.confidence });
       } else {
-        record('d01_04', 'PASS', { value: Math.round(yaw), ideal, unit: 'deg', confidence: backVis });
+        record('d01_04', 'PASS', { value: Math.round(yaw), ideal, unit: 'deg', confidence: backRel.confidence });
       }
     }
   }
