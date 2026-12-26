@@ -22,7 +22,7 @@ export function StanceToleranceField({
       <small>
         {value === 0
           ? 'Chuẩn danh định: ±0,05L · ±5° · ±5% · gót 0,03L.'
-          : `Tự động mở rộng biên độ ST01–ST11 theo ${value}% (mặc định 15%).`}
+          : `Tự động mở rộng biên độ chấm tấn theo ${value}% (mặc định 15%).`}
       </small>
     </label>
   );
