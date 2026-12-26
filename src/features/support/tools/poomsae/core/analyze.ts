@@ -1,7 +1,7 @@
 // Port of the Poomsae analysis spec (see docs: analysis/algorithms/poomsae-analysis.md) into TaekLink. Algorithm unchanged; module layout is TaekLink-owned.
 import type { Run } from './skeleton';
 import { findHolds, findSoftHolds, findCranes, findWobble } from './holds';
-import { FOOT, classifyStance, estimateFootLength, estimateHeelBaseline, standingPelvisY } from './stance';
+import { FOOT, classifyStance, estimateHeelBaseline, standingPelvisY } from './stance';
 import type { ScoringViewMode } from './stance-spec';
 import type { KneeRead, StanceIssue, StanceResult } from './stance';
 import { limbAngles, shownAngle, sideOn, MIN_VIS } from './limbs';
@@ -23,10 +23,11 @@ import { heelTurns } from './feet';
 import { liftedMask, liveFrames } from './live';
 import { legScale, stanceView } from './stance-view';
 import type { StanceView } from './stance-view';
+import type { AthleteCalibration, FootUnitEstimate, GroundPlane } from './stance-measurement';
 import type { LiveFrame } from './live';
 
 export interface HoldReport { t0: number; t1: number; /** Start of the settled part, after the accompanying technique has stopped. */ tStable?: number; /** The frame the stance faults refer to. */ tJudge?: number; heading: number; judged: boolean; soft: boolean; stance: StanceResult; sway: number | null; rock: number | null }
-export interface PoomsaeReport { /** The limits and prices this run was scored with. Absent in records saved before they could be changed. */ rules?: ScoringRules; /** Name of that rule set. */ ruleSet?: string; /** The form that was chosen for this run, even when the video could not be aligned with it. */ formName?: string; /** Alignment with the chosen form, when one was chosen and the run could be aligned. */ form?: FormResult; t0: number; rate: number; duration: number; standingPelvis: number; techniques: (Technique & { t1?: number })[]; holds: HoldReport[]; presentation: Presentation; deductions: Deduction[]; accuracy: number; /** Per-frame measurements for the review overlay; only filled when requested. */ live: LiveFrame[]; /** Time of live[0] when it differs from t0. */ liveT0?: number; /** Standing pelvis height in the stance view (see stance-view.ts). */ stanceStanding?: number; notes: string[] }
+export interface PoomsaeReport { /** The limits and prices this run was scored with. Absent in records saved before they could be changed. */ rules?: ScoringRules; /** Name of that rule set. */ ruleSet?: string; /** The form that was chosen for this run, even when the video could not be aligned with it. */ formName?: string; /** Alignment with the chosen form, when one was chosen and the run could be aligned. */ form?: FormResult; t0: number; rate: number; duration: number; standingPelvis: number; techniques: (Technique & { t1?: number })[]; holds: HoldReport[]; presentation: Presentation; deductions: Deduction[]; accuracy: number; /** Per-frame measurements for the review overlay; only filled when requested. */ live: LiveFrame[]; /** Time of live[0] when it differs from t0. */ liveT0?: number; /** Standing pelvis height in the stance view (see stance-view.ts). */ stanceStanding?: number; /** Adaptive Foot Unit metadata for diagnostics. */ footUnitInfo?: FootUnitEstimate; /** Hip-invariant ground plane metadata for diagnostics. */ groundPlane?: GroundPlane; /** Mean share of applicable stance criteria that were observable (`0..1`). */ measurementCoverage?: number; notes: string[] }
 
 const NAME_OF: Partial<Record<Family, string>> = { blockLow: 'araeMakki', blockMid: 'momtongMakki', blockIn: 'momtongMakki', blockOut: 'momtongMakki', blockHigh: 'eolgulMakki', punchMid: 'momtongJireugi', punchHigh: 'eolgulJireugi', strike: 'chigi' };
 /** Share of counts that must fit before the form may settle a doubtful technique name. */
@@ -100,7 +101,7 @@ function sideAgainstForm(r: Run, view: StanceView, k0: number, k1: number, stanc
   const count = countAt(graded, r.t0 + k0 / r.rate, r.t0 + k1 / r.rate), name = count?.expected ?? stance.name;
   if (!count) return [];
   if (name === 'apSeogi') {
-    const length = activeParam(rules, 'apSeogi.length'), shown = pictureLength(r, k0, k1), long = shown === null ? Infinity : Math.max(shown, stance.length);
+    const length = activeParam(rules, 'apSeogi.length'), shown = pictureLength(r, k0, k1, view.footUnit), long = shown === null ? Infinity : Math.max(shown, stance.length);
     if (!length || long >= length.min - noiseCm(rules) / (FOOT * 100)) return [];
     return [{ key: 'short', value: Math.round(long * 10) / 10, ideal: [length.min, length.max], unit: 'foot' }];
   }
@@ -158,11 +159,12 @@ function bentAgainstForm(r: Run, view: StanceView, k0: number, k1: number, knees
 
 /** Full single-athlete poomsae analysis of a retargeted run. Accuracy cannot be scored without the form's choreography. */
 /** head: per-frame head yaw (rad, same convention as Run.heading) or null when not visible; aligned with r.joints. */
-export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null = null, rules: ScoringRules = DEFAULT_RULES, running = false, viewMode?: ScoringViewMode): PoomsaeReport {
+export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null = null, rules: ScoringRules = DEFAULT_RULES, running = false, viewMode?: ScoringViewMode, calibration?: AthleteCalibration): PoomsaeReport {
   // a fault priced 0 is not reported anywhere, not on the overlay either
   const counted = <T extends { key: string }>(issues: T[]) => issues.filter((i) => levelOf(rules, i.key) > 0);
   const stand = standingPelvisY(r.joints.map((j) => j.pelvis.y));
-  const view = stanceView(r), viewStand = standingPelvisY(view.joints.map((j) => j.pelvis.y));
+  const lifted = liftedMask(r);
+  const view = stanceView(r, calibration, lifted), viewStand = standingPelvisY(view.joints.map((j) => j.pelvis.y));
   const kicks = detectKicks(r, stand, rules);
   const armsRaw = detectArmTechniques(r, rules).filter((a) => !kicks.some((k) => a.t >= k.t0 && a.t <= k.t1 - 0.03)).sort((a, b) => a.t - b.t);
   // both hands within 0.1 s: keep the faster one and drop its hikite fault (the other hand is doing the strike/pull)
@@ -201,8 +203,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
   const cranes = findCranes(r).filter((c) => !kickWindows.some((w) => c.k0 <= w.k1 && c.k1 >= w.k0));
   const soft = findSoftHolds(r, [...strict, ...cranes], kicks.map((k) => ({ k0: at(k.t0), k1: at((k as { t1: number }).t1) })));
   const spans = [...strict.map((s) => ({ ...s, crane: undefined as 'L' | 'R' | undefined, soft: false })), ...soft.map((s) => ({ ...s, crane: undefined as 'L' | 'R' | undefined, soft: true })), ...cranes.map((c) => ({ k0: c.k0, k1: c.k1, crane: c.stand, soft: false }))];
-  const lifted = liftedMask(r);
-  const footUnit = estimateFootLength(r.world, 0.7, r.world ? legScale(r.world) : 1);
+  const footUnit = view.footUnit;
   const heelBaseline = estimateHeelBaseline(view.joints, footUnit, 0.7, lifted);
   for (const s of spans) {
     // no stance while a leg is kicking (a hakdari hold stands on one leg on purpose)
@@ -212,7 +213,21 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     const settle = Math.round(r.rate * 0.15);
     const k0 = techniques.reduce((k, t) => { const stop = at(t.t); return stop >= s.k0 - Math.round(r.rate * 0.4) && stop <= s.k1 - settle ? Math.max(k, stop) : k; }, s.k0);
     const knees = readKnees(r, k0, s.k1);
-    const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1), footUnit, viewMode, heelBaseline);
+    const stance = classifyStance(
+      view.joints.slice(k0, s.k1 + 1),
+      median(view.heading.slice(k0, s.k1 + 1)),
+      viewStand,
+      s.crane,
+      rules,
+      knees,
+      sideOn(r, k0, s.k1),
+      footUnit,
+      viewMode,
+      heelBaseline,
+      r.image?.slice(k0, s.k1 + 1),
+      view.groundPlane,
+      view.footUnitInfo,
+    );
     // only a loosely matching stance is named but never deducted
     stance.issues = counted(stance.sure && !(stance.name === 'naranhi' && expectedAt(graded, r, k0, s.k1) === 'apSeogi') ? stance.issues : [...bentAgainstForm(r, view, k0, s.k1, knees, graded, rules), ...sideAgainstForm(r, view, k0, s.k1, stance, knees, graded, rules)]);
     // too short to be recognised: call it by the name it is judged under (legacy 'short' fault only)
@@ -267,7 +282,11 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     ...(graded ? formDeductions(graded) : []),
     ...(poomsae?.id.startsWith('taegeuk') ? offLineDeductions(holds.filter((h) => h.judged), rules) : []),
   ], rules).filter((d) => over(d.t1)).sort((a, b) => a.t - b.t);
-  return { rules, ...(poomsae ? { formName: poomsae.name } : {}), ...(graded ? { form: graded } : {}), t0: r.t0, rate: r.rate, duration: r.joints.length / r.rate, standingPelvis: stand, stanceStanding: viewStand, techniques, holds, presentation, deductions, accuracy: accuracyScore(totalPoints(deductions)), live: withLive ? liveFrames(r, view, viewStand, holds.map((h) => ({ k0: Math.round((h.t0 - r.t0) * r.rate), k1: Math.round((h.t1 - r.t0) * r.rate), stance: h.stance.name })), rules) : [], notes: [
+  const judgedHolds = holds.filter((h) => h.judged && typeof h.stance.coverage === 'number');
+  const measurementCoverage = judgedHolds.length
+    ? Math.round((judgedHolds.reduce((sum, h) => sum + (h.stance.coverage ?? 0), 0) / judgedHolds.length) * 100) / 100
+    : undefined;
+  return { rules, ...(poomsae ? { formName: poomsae.name } : {}), ...(graded ? { form: graded } : {}), t0: r.t0, rate: r.rate, duration: r.joints.length / r.rate, standingPelvis: stand, stanceStanding: viewStand, footUnitInfo: view.footUnitInfo, groundPlane: view.groundPlane, ...(measurementCoverage !== undefined ? { measurementCoverage } : {}), techniques, holds, presentation, deductions, accuracy: accuracyScore(totalPoints(deductions)), live: withLive ? liveFrames(r, view, viewStand, holds.map((h) => ({ k0: Math.round((h.t0 - r.t0) * r.rate), k1: Math.round((h.t1 - r.t0) * r.rate), stance: h.stance.name })), rules) : [], notes: [
     'Accuracy = 4.0 − deductions. Choreography faults need the form to be chosen; kihap (sound) and late head turns are not graded.',
     'Presentation follows the reference formula but uses this reconstruction’s own retargeting, so values are indicative, not equal to the website.'] };
 }

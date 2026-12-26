@@ -10,6 +10,7 @@ import { standingPelvisY } from './stance';
 import type { PoomsaeReport } from './analyze';
 import type { ScoringRules } from './rules';
 import type { ScoringViewMode } from './stance-spec';
+import type { AthleteCalibration } from './stance-measurement';
 import { faultText } from './deductions';
 import type { Deduction } from './deductions';
 import { NUM_LANDMARKS, STRIDE } from './types';
@@ -42,6 +43,8 @@ export interface ScoreReport {
   presentation: { speedPower: number; rhythmTempo: number; energy: number; total: number };
   /** Fewer than 5 detected techniques: the score is indicative only. */
   reliable: boolean;
+  /** Mean share of applicable stance criteria that were observable (`0..1`). */
+  measurementCoverage?: number;
   techniqueCount: number;
   durationSec: number;
   topFaults: FaultSummary[];
@@ -131,7 +134,7 @@ function liveOverAll(segments: TimedFrame[][], scored: TimedFrame[], detail: Poo
  * `running` keeps faults from being shown and then taken back: the form is left out, since half a performance lines up with
  * the wrong counts, and a movement is faulted only once it is over.
  */
-export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; /** The video is still being read: `samples` is only its beginning. */ running?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string; viewMode?: ScoringViewMode } = {}): ScoreReport {
+export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; /** The video is still being read: `samples` is only its beginning. */ running?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string; viewMode?: ScoringViewMode; calibration?: AthleteCalibration } = {}): ScoreReport {
   const frames: TimedFrame[] = [];
   for (const s of samples) {
     if (s.world.length !== NUM_LANDMARKS * STRIDE) continue;
@@ -147,7 +150,7 @@ export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: bool
   }
   const seg = segments.reduce((best, cur) => (cur.length > best.length ? cur : best));
   const fs = 1 / medianDt(seg.map((f) => f.t));
-  const detail = analyzeRun(smoothedRun(seg, fs), opts.live === true, opts.running ? null : findForm(opts.form), opts.rules, opts.running, opts.viewMode);
+  const detail = analyzeRun(smoothedRun(seg, fs), opts.live === true, opts.running ? null : findForm(opts.form), opts.rules, opts.running, opts.viewMode, opts.calibration);
   if (opts.ruleSet) detail.ruleSet = opts.ruleSet;
 
   if (opts.live === true && segments.length > 1) Object.assign(detail, liveOverAll(segments, seg, detail, fs));
@@ -159,6 +162,7 @@ export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: bool
     accuracy,
     presentation,
     reliable: detail.techniques.length >= MIN_TECHNIQUES_RELIABLE,
+    ...(detail.measurementCoverage !== undefined ? { measurementCoverage: detail.measurementCoverage } : {}),
     techniqueCount: detail.techniques.length,
     durationSec: detail.duration,
     topFaults: summariseFaults(detail.deductions),

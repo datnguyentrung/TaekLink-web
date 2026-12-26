@@ -178,7 +178,7 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
       while (hi < s.t.length - 1 && s.t[hi] - s.t[lo] < 0.25) hi++;
     }
     const frames = r.joints.slice(lo, hi + 1);
-    const depthSeen = sideOn(r, lo, hi), stance = classifyStance(view.joints.slice(lo, hi + 1), median(view.heading.slice(lo, hi + 1)), viewStanding, undefined, undefined, undefined, depthSeen);
+    const depthSeen = sideOn(r, lo, hi), stance = classifyStance(view.joints.slice(lo, hi + 1), median(view.heading.slice(lo, hi + 1)), viewStanding, undefined, undefined, undefined, depthSeen, view.footUnit, undefined, undefined, r.image?.slice(lo, hi + 1), view.groundPlane, view.footUnitInfo);
     // a leg in the air cannot be read as a stance
     if (lifted.slice(lo, hi + 1).filter(Boolean).length > 0.3 * (hi - lo + 1)) stance.sure = false;
     const inside = techniques.filter((t) => !used.has(t) && t.t > s.t[a] - 0.05 && t.t <= s.t[b] + 0.25);

@@ -52,7 +52,7 @@ export function liveFrames(r: Run, view: StanceView, standing: number, holds: re
   const planted = plantedMask(r, 1.1), half = Math.max(2, Math.round(r.rate * 0.1)), S = r.joints.length;
   const read = r.joints.map((_, i) => {
     const a = Math.max(0, i - half), b = Math.min(S - 1, i + half);
-    return classifyStance(view.joints.slice(a, b + 1), median(view.heading.slice(a, b + 1)), standing, undefined, rules);
+    return classifyStance(view.joints.slice(a, b + 1), median(view.heading.slice(a, b + 1)), standing, undefined, rules, undefined, true, view.footUnit, undefined, undefined, r.image?.slice(a, b + 1), view.groundPlane, view.footUnitInfo);
   });
   const names = stanceTimeline(read.map((st, i) => (planted[i] ? st.name : null)), r.rate, holds, (i) => read[i].name);
   const lifted = liftedMask(r);

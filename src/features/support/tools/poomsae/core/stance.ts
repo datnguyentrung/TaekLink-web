@@ -7,6 +7,47 @@ import { DEFAULT_RULES, activeParam, isDetectEnabled, stanceTolerancePct } from 
 import type { ScoringRules } from './rules';
 import { STANCE_SPECS, computeStanceTolerance } from './stance-spec';
 import type { ScoringViewMode } from './stance-spec';
+import { estimateGroundPlane, measureStanceAdaptive, projectStanceToGround } from './stance-measurement';
+import type { FootUnitEstimate, FootUnitSource, GroundPlane, GroundPlaneSource, MeasurementSource } from './stance-measurement';
+
+export type CriterionStatus = 'PASS' | 'FAIL' | 'UNOBSERVABLE';
+
+export interface CriterionResult {
+  key: string;
+  status: CriterionStatus;
+  value?: number;
+  ideal?: [number, number];
+  unit?: 'foot' | 'deg' | 'pct' | 'cm';
+  confidence?: number;
+  reason?: string;
+}
+
+export interface StanceMeasurementDebug {
+  rawFootLength: number | null;
+  calibratedFootUnit: number | null;
+  estimatedFootUnit: number | null;
+  footUnitSource: FootUnitSource;
+  footUnitConfidence: number;
+  validSampleCount: number;
+  fallbackReason: string | null;
+  groundPlaneConfidence: number;
+  groundPlaneSource: GroundPlaneSource;
+  raw2DAnkleDistance: number | null;
+  raw3DAnkleDistance: number;
+  projectedStanceLength: number;
+  projectedStanceWidth: number;
+  verticalDifference: number;
+  ankleDistance: number;
+  cameraViewAngle: number;
+  lengthConfidence: number;
+  widthConfidence: number;
+  measurementConfidence: number;
+  fusionWeight2D: number;
+  disagreement2D3D: number | null;
+  measurementSource: MeasurementSource;
+  measurementCoverage: number;
+  finalNormalizedValue: { lengthL: number; widthL: number };
+}
 
 export interface PoseJoints {
   pelvis: Vec3; neck: Vec3; hipL: Vec3; hipR: Vec3; kneeL: Vec3; kneeR: Vec3; ankleL: Vec3; ankleR: Vec3;
@@ -16,7 +57,23 @@ export interface PoseJoints {
 }
 export type StanceName = 'moa' | 'naranhi' | 'juchum' | 'beom' | 'dwitKubi' | 'apKubi' | 'apSeogi' | 'hakdari';
 export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm' }
-export interface StanceResult { name: StanceName; sure: boolean; length: number; width: number; frontKnee: number; backKnee: number; weight: number; drop: number; lean: number; lead: 'L' | 'R' | null; issues: StanceIssue[]; unseen: string[] }
+export interface StanceResult {
+  name: StanceName;
+  sure: boolean;
+  length: number;
+  width: number;
+  frontKnee: number;
+  backKnee: number;
+  weight: number;
+  drop: number;
+  lean: number;
+  lead: 'L' | 'R' | null;
+  issues: StanceIssue[];
+  unseen: string[];
+  criteria?: CriterionResult[];
+  coverage?: number;
+  debug?: StanceMeasurementDebug;
+}
 
 /** One knee over the settled part of a stance: how straight and how bent it got, and the angle to print. null = never seen. */
 export interface KneeRead { straight: number; bent: number; shown: number }
@@ -237,6 +294,9 @@ export function classifyStance(
   footUnit = FOOT,
   viewMode?: ScoringViewMode,
   heelBaseline?: HeelBaseline,
+  imageFrames?: (number[] | undefined)[],
+  groundPlane?: GroundPlane,
+  footUnitInfo?: FootUnitEstimate,
 ): StanceResult {
   const mid = frames.slice(Math.floor(frames.length / 4), Math.max(Math.floor(frames.length / 4) + 1, Math.ceil((frames.length * 3) / 4)));
   const p = {
@@ -299,8 +359,38 @@ export function classifyStance(
   const depthOK = depthSeen && (Math.abs(Math.sin(camYaw)) >= 0.70 || clearSideOn2D);
   const widthOK = Math.abs(Math.cos(camYaw)) >= 0.70;
 
-  const safeFoot = Number.isFinite(footUnit) && footUnit > 0.1 ? footUnit : FOOT;
-  const distL = dist / safeFoot;
+  const gp = groundPlane ?? estimateGroundPlane(undefined);
+  const footInfo: FootUnitEstimate = footUnitInfo ?? {
+    footUnit: Number.isFinite(footUnit) && footUnit > 0.1 ? footUnit : FOOT,
+    rawFootLength: null,
+    calibratedFootUnit: null,
+    estimatedFootUnit: Number.isFinite(footUnit) && footUnit > 0.1 ? footUnit : null,
+    source: 'fallback',
+    confidence: 0.5,
+    validSampleCount: 0,
+    fallbackReason: null,
+  };
+  const safeFoot = Number.isFinite(footInfo.footUnit) && footInfo.footUnit > 0.1 ? footInfo.footUnit : FOOT;
+  const earlyStepLen = Math.hypot(fa.x - ra.x, fa.z - ra.z);
+  const earlyStepInconsistent =
+    earlyStepLen >= 0.35 &&
+    footDir.hasFeet &&
+    Math.abs((footDir.x * (fa.x - ra.x) + footDir.z * (fa.z - ra.z)) / earlyStepLen) < 0.7;
+  const forwardHint =
+    earlyStepInconsistent && earlyStepLen >= 0.1
+      ? { x: (fa.x - ra.x) / earlyStepLen, z: (fa.z - ra.z) / earlyStepLen }
+      : footDir;
+  const projection = projectStanceToGround(fa, ra, forwardHint, gp);
+  const adaptive = measureStanceAdaptive({
+    projection,
+    camYawRad: camYaw,
+    imageFrames,
+    groundPlane: gp,
+    footUnitConfidence: footInfo.confidence,
+    depthSeen,
+    footStepInconsistent: earlyStepInconsistent,
+  });
+
   const frontHeel = lead === 'L' ? heelL : heelR;
   const frontToe = lead === 'L' ? toeL : toeR;
   const backHeel = rear === 'L' ? heelL : heelR;
@@ -310,8 +400,9 @@ export function classifyStance(
   const frontFootOK = frontVis >= 0.7 && !!frontHeel && !!frontToe;
   const backFootOK = backVis >= 0.7 && !!backHeel && !!backToe;
 
-  const lengthL = effAlong / safeFoot;
-  const widthL = effAcross / safeFoot;
+  const distL = adaptive.ankleDistanceM / safeFoot;
+  const lengthL = adaptive.lengthM / safeFoot;
+  const widthL = adaptive.widthM / safeFoot;
   const bodyLengthL = Math.abs(fa.z - ra.z) / safeFoot;
   const feetParallel = !frontFootOK || !backFootOK || (() => {
     const f1x = frontToe!.x - frontHeel!.x, f1z = frontToe!.z - frontHeel!.z;
@@ -406,40 +497,67 @@ export function classifyStance(
     }
   }
 
-  // ST03 / ST04: use true ankle separation (distL) when monocular foot Z-depth disagrees with
-  // the ankle step line, preventing false short length (e.g. 0.8–1.0L on a ~1.8–2.2L Ap seogi).
-  let evalLengthL = lengthL;
-  let evalWidthL = widthL;
-  if (isLong && (footStepInconsistent || (!frontFootOK && evalLengthL < evalWidthL))) {
-    evalLengthL = distL;
-    evalWidthL = Math.min(lengthL, widthL);
+  const evalLengthL = lengthL;
+  const evalWidthL = widthL;
+  const criteria: CriterionResult[] = [];
+  const record = (key: string, status: CriterionStatus, extra?: Omit<CriterionResult, 'key' | 'status'>) => {
+    criteria.push({ key, status, ...extra });
+  };
+  const lenObservable = depthOK && adaptive.lengthConfidence >= 0.35;
+  const widObservable = widthOK && adaptive.widthConfidence >= 0.35;
+
+  // ST03: longitudinal ankle-to-ankle length (in L) — tri-state PASS / FAIL / UNOBSERVABLE
+  if (paramOn('length') && spec.lengthL !== null) {
+    if (!depth('length') || !lenObservable) {
+      unseen.add('length');
+      record('ST03', 'UNOBSERVABLE', { confidence: adaptive.lengthConfidence, reason: depthOK ? 'low_length_confidence' : 'depth_unseen' });
+    } else {
+      const [minL, maxL] = spec.lengthL;
+      const m = tol.marginL(maxL);
+      const lo = round1(Math.max(0, minL - m)), hi = round1(maxL + m);
+      const v = round1(evalLengthL);
+      if (v < lo || v > hi) {
+        push('ST03', v, [lo, hi], 'foot');
+        record('ST03', 'FAIL', { value: v, ideal: [lo, hi], unit: 'foot', confidence: adaptive.lengthConfidence });
+      } else {
+        record('ST03', 'PASS', { value: v, ideal: [lo, hi], unit: 'foot', confidence: adaptive.lengthConfidence });
+      }
+    }
   }
 
-  // ST03: longitudinal ankle-to-ankle length (in L)
-  if (paramOn('length') && spec.lengthL !== null && depth('length')) {
-    const [minL, maxL] = spec.lengthL;
-    const m = tol.marginL(maxL);
-    const lo = round1(Math.max(0, minL - m)), hi = round1(maxL + m);
-    const v = round1(evalLengthL);
-    if (v < lo || v > hi) push('ST03', v, [lo, hi], 'foot');
-  }
-
-  // ST04: lateral ankle-to-ankle width (in L)
-  if (paramOn('width') && spec.widthL !== null && width('width')) {
-    const [minW, maxW] = spec.widthL;
-    const m = tol.marginL(maxW);
-    const lo = round1(Math.max(0, minW - m)), hi = round1(maxW + m);
-    const v = round1(evalWidthL);
-    if (v < lo || v > hi) push('ST04', v, [lo, hi], 'foot');
+  // ST04: lateral ankle-to-ankle width (in L) — tri-state PASS / FAIL / UNOBSERVABLE
+  if (paramOn('width') && spec.widthL !== null) {
+    if (!width('width') || !widObservable) {
+      unseen.add('width');
+      record('ST04', 'UNOBSERVABLE', { confidence: adaptive.widthConfidence, reason: widthOK ? 'low_width_confidence' : 'width_unseen' });
+    } else {
+      const [minW, maxW] = spec.widthL;
+      const m = tol.marginL(maxW);
+      const lo = round1(Math.max(0, minW - m)), hi = round1(maxW + m);
+      const v = round1(evalWidthL);
+      if (v < lo || v > hi) {
+        push('ST04', v, [lo, hi], 'foot');
+        record('ST04', 'FAIL', { value: v, ideal: [lo, hi], unit: 'foot', confidence: adaptive.widthConfidence });
+      } else {
+        record('ST04', 'PASS', { value: v, ideal: [lo, hi], unit: 'foot', confidence: adaptive.widthConfidence });
+      }
+    }
   }
 
   // ST05 / ST06: weight distribution — single deduction (-0.1) per stance when off target
   const share = weight * 100;
-  if (paramOn('weight') && name !== 'hakdari' && depth('weight')) {
-    const lo = Math.max(0, spec.weightFrontPct - tol.marginPct);
-    const hi = Math.min(100, spec.weightFrontPct + tol.marginPct);
-    if (share < lo || share > hi) {
-      push('ST05', share, [Math.round(lo), Math.round(hi)], 'pct');
+  if (paramOn('weight') && name !== 'hakdari') {
+    if (!depth('weight')) {
+      record('ST05', 'UNOBSERVABLE', { reason: 'depth_unseen' });
+    } else {
+      const lo = Math.max(0, spec.weightFrontPct - tol.marginPct);
+      const hi = Math.min(100, spec.weightFrontPct + tol.marginPct);
+      if (share < lo || share > hi) {
+        push('ST05', share, [Math.round(lo), Math.round(hi)], 'pct');
+        record('ST05', 'FAIL', { value: Math.round(share), ideal: [Math.round(lo), Math.round(hi)], unit: 'pct' });
+      } else {
+        record('ST05', 'PASS', { value: Math.round(share), ideal: [Math.round(lo), Math.round(hi)], unit: 'pct' });
+      }
     }
   }
 
@@ -453,17 +571,34 @@ export function classifyStance(
       const raisedLift = round1(Math.max(0, frontBase !== undefined ? lift.raw - frontBase : lift.raw));
       if (spec.frontHeel === 'flat' && lift.adjusted > flatMax) {
         push('ST07', round1(lift.adjusted), [0, flatMax], 'foot');
+        record('ST07', 'FAIL', { value: round1(lift.adjusted), ideal: [0, flatMax], unit: 'foot', confidence: frontVis });
       } else if (spec.frontHeel === 'raised' && raisedLift < 0.03) {
         push('ST07', raisedLift, [0.03, 0.4], 'foot');
+        record('ST07', 'FAIL', { value: raisedLift, ideal: [0.03, 0.4], unit: 'foot', confidence: frontVis });
+      } else {
+        record('ST07', 'PASS', { value: round1(spec.frontHeel === 'raised' ? raisedLift : lift.adjusted), unit: 'foot', confidence: frontVis });
       }
+    } else {
+      record('ST07', 'UNOBSERVABLE', { reason: 'foot_foreshortened' });
     }
+  } else {
+    record('ST07', 'UNOBSERVABLE', { reason: 'front_foot_occluded' });
   }
   // ST08: back heel requirement (in L), relative to resting flat-foot baseline or MediaPipe bias
   if (backFootOK && backHeel && backToe) {
     const lift = measureHeelLiftL(backHeel, backToe, safeFoot, backBase);
-    if (lift && spec.backHeel === 'flat' && lift.adjusted > flatMax) {
-      push('ST08', round1(lift.adjusted), [0, flatMax], 'foot');
+    if (lift) {
+      if (spec.backHeel === 'flat' && lift.adjusted > flatMax) {
+        push('ST08', round1(lift.adjusted), [0, flatMax], 'foot');
+        record('ST08', 'FAIL', { value: round1(lift.adjusted), ideal: [0, flatMax], unit: 'foot', confidence: backVis });
+      } else {
+        record('ST08', 'PASS', { value: round1(lift.adjusted), unit: 'foot', confidence: backVis });
+      }
+    } else {
+      record('ST08', 'UNOBSERVABLE', { reason: 'foot_foreshortened' });
     }
+  } else {
+    record('ST08', 'UNOBSERVABLE', { reason: 'back_foot_occluded' });
   }
 
   // ST09 / ST10: front & back knee angles
@@ -495,7 +630,36 @@ export function classifyStance(
     if (measuredLean > maxLean) push('ST11', measuredLean, [0, Math.round(maxLean)], 'deg');
   }
 
-  return { name, sure, length: evalLengthL, width: evalWidthL, frontKnee: frontRead?.shown ?? front, backKnee: backRead?.shown ?? back, weight, drop, lean, lead: isLong && (viewMode === 'left' || viewMode === 'right' || Math.abs(Math.sin(heading)) >= 0.5) ? lead : crane ?? null, issues, unseen: [...unseen] };
+  const observableCount = criteria.filter((c) => c.status !== 'UNOBSERVABLE').length;
+  const coverage = criteria.length ? Math.round((observableCount / criteria.length) * 100) / 100 : 1;
+  const debug: StanceMeasurementDebug = {
+    rawFootLength: footInfo.rawFootLength,
+    calibratedFootUnit: footInfo.calibratedFootUnit,
+    estimatedFootUnit: footInfo.estimatedFootUnit,
+    footUnitSource: footInfo.source,
+    footUnitConfidence: footInfo.confidence,
+    validSampleCount: footInfo.validSampleCount,
+    fallbackReason: footInfo.fallbackReason,
+    groundPlaneConfidence: gp.confidence,
+    groundPlaneSource: gp.source,
+    raw2DAnkleDistance: adaptive.raw2DAnkleDistance,
+    raw3DAnkleDistance: adaptive.raw3DAnkleDistance,
+    projectedStanceLength: Math.round(projection.projectedStanceLength * 1000) / 1000,
+    projectedStanceWidth: Math.round(projection.projectedStanceWidth * 1000) / 1000,
+    verticalDifference: Math.round(adaptive.verticalDifferenceM * 1000) / 1000,
+    ankleDistance: Math.round(adaptive.ankleDistanceM * 1000) / 1000,
+    cameraViewAngle: adaptive.cameraViewAngle,
+    lengthConfidence: adaptive.lengthConfidence,
+    widthConfidence: adaptive.widthConfidence,
+    measurementConfidence: adaptive.measurementConfidence,
+    fusionWeight2D: adaptive.fusionWeight2D,
+    disagreement2D3D: adaptive.disagreement2D3D,
+    measurementSource: adaptive.measurementSource,
+    measurementCoverage: coverage,
+    finalNormalizedValue: { lengthL: round1(evalLengthL), widthL: round1(evalWidthL) },
+  };
+
+  return { name, sure, length: evalLengthL, width: evalWidthL, frontKnee: frontRead?.shown ?? front, backKnee: backRead?.shown ?? back, weight, drop, lean, lead: isLong && (viewMode === 'left' || viewMode === 'right' || Math.abs(Math.sin(heading)) >= 0.5) ? lead : crane ?? null, issues, unseen: [...unseen], criteria, coverage, debug };
 }
 
 /** Standing pelvis height = 95th percentile of pelvis y over the clip (fallback 0.98 m). */
