@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronRight, Play } from 'lucide-react';
 import type { SessionPhase, SessionState } from '../pipeline/session';
 import type { ScoreReport } from '../core/scoring';
 import { stanceName } from '../core/names';
+import { FAULTS, FAULT_BY_ID, IMPLEMENTED_FAULT_IDS } from '../core/rules';
 import { PHASE_LABEL, fmt1, mmss } from './format';
 import { findForm } from '../core/forms';
 import styles from './styles/panel.module.scss';
@@ -145,6 +146,7 @@ export function MeasurementDiagnostics({
         {cov !== undefined && (
           <Row label="Measurement Coverage" value={fmtPct(cov)} warn={cov < 0.5} />
         )}
+        <Row label="Implementation Coverage" value={`${IMPLEMENTED_FAULT_IDS.size} / ${FAULTS.length} (${Math.round((IMPLEMENTED_FAULT_IDS.size / FAULTS.length) * 100)}%)`} />
       </dl>
 
       {hold && dbg && (
@@ -236,23 +238,53 @@ export function MeasurementDiagnostics({
             <Row label="Final Normalized (L)" value={`${dbg.finalNormalizedValue.lengthL}L / ${dbg.finalNormalizedValue.widthL}L`} />
           </dl>
           {criteria.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
-              {criteria.map((c) => (
-                <span
-                  key={c.key}
-                  title={c.reason ?? ''}
-                  style={{
-                    fontSize: 11,
-                    padding: '2px 6px',
-                    borderRadius: 4,
-                    border: `1px solid ${STATUS_COLOR[c.status]}`,
-                    color: STATUS_COLOR[c.status],
-                    fontWeight: 600,
-                  }}
-                >
-                  {c.key}: {c.status}
-                </span>
-              ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
+              {criteria.map((c) => {
+                const spec = FAULT_BY_ID.get(c.key);
+                const label = spec ? `${spec.label} (${spec.group} · −${(spec.level / 10).toFixed(1)})` : c.key;
+                const valStr =
+                  c.value !== undefined
+                    ? `${c.value}${c.unit === 'foot' ? 'L' : c.unit === 'deg' ? '°' : c.unit === 'pct' ? '%' : c.unit === 'cm' ? ' cm' : ''}`
+                    : '';
+                const idealStr = c.ideal ? `chuẩn ${c.ideal[0]}–${c.ideal[1]}` : '';
+                const confStr = c.confidence !== undefined ? `${Math.round(c.confidence * 100)}%` : '';
+                const meta = [valStr, idealStr, confStr, c.reason].filter(Boolean).join(' · ');
+                return (
+                  <div
+                    key={c.key}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      fontSize: 11,
+                      padding: '4px 6px',
+                      borderRadius: 4,
+                      border: '1px solid rgba(148,163,184,0.22)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: '1 1 auto' }}>
+                      <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {c.key} · {label}
+                      </div>
+                      {meta && <div style={{ color: '#94a3b8', fontSize: 10 }}>{meta}</div>}
+                    </div>
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        fontSize: 10,
+                        padding: '1px 5px',
+                        borderRadius: 4,
+                        border: `1px solid ${STATUS_COLOR[c.status]}`,
+                        color: STATUS_COLOR[c.status],
+                        fontWeight: 700,
+                      }}
+                    >
+                      {c.status}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </>
