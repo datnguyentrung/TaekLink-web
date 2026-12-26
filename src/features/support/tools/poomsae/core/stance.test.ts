@@ -336,6 +336,25 @@ describe('ST01–ST11 criteria & viewMode', () => {
       expect(res.issues.map((i) => i.key)).toContain('d01_04');
     }
   });
+
+  it('does not treat a collapsed 3D rear foot as parallel (prevents Length/Width flip and sure=false on Ap seogi)', () => {
+    const p = pose(0.443, 0.144, 179, 174, 0.44);
+    p.pelvis = v(0, 0.94, 0);
+    // Front foot (L) present in 3D, rear foot (R) severely collapsed in 3D horizontal plane (< 0.04m)
+    p.heelL = v(p.ankleL.x, 0, p.ankleL.z);
+    p.toeL = v(p.ankleL.x, 0, p.ankleL.z + 0.12);
+    p.heelR = v(p.ankleR.x, 0, p.ankleR.z);
+    p.toeR = v(p.ankleR.x + 0.02, 0, p.ankleR.z + 0.02); // collapsed (< 0.04m)
+    p.footVisL = 0.95;
+    p.footVisR = 0.95;
+    p.footSpan2DL = 0.12;
+    p.footSpan2DR = 0.02;
+    const res = classifyStance([p], Math.PI / 2, 1.0, undefined, DEFAULT_RULES, undefined, true, 0.263, 'front');
+    expect(res.name).toBe('apSeogi');
+    expect(res.length).toBeGreaterThan(1.5);
+    expect(res.sure).toBe(true);
+    expect(res.criteria?.find((c) => c.key === 'd01_01')?.status).not.toBe('FAIL');
+  });
 });
 
 describe('liveFrames', () => {

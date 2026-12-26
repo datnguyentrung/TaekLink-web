@@ -391,7 +391,8 @@ export function classifyStance(
     const f1x = frontToe!.x - frontHeel!.x, f1z = frontToe!.z - frontHeel!.z;
     const f2x = backToe!.x - backHeel!.x, f2z = backToe!.z - backHeel!.z;
     const l1 = Math.hypot(f1x, f1z), l2 = Math.hypot(f2x, f2z);
-    if (l1 < 0.04 || l2 < 0.04) return true;
+    // Do NOT treat a foreshortened/collapsed 3D foot as parallel to the other foot.
+    if (l1 < 0.04 || l2 < 0.04) return false;
     return (f1x * f2x + f1z * f2z) / (l1 * l2) >= 0.85;
   })();
   // Distinguish lateral/symmetrical stances (e.g. juchum, naranhi, moa) from longitudinal stances
