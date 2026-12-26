@@ -3,7 +3,7 @@ import type { Run } from './skeleton';
 import type { HoldReport } from './analyze';
 import type { Technique, Issue } from './techniques';
 import type { StanceIssue } from './stance';
-import { DEFAULT_RULES, activeParam, levelOf } from './rules';
+import { DEFAULT_RULES, activeParam, canonicalFaultId, levelOf } from './rules';
 import type { ScoringRules } from './rules';
 import { len, sub } from './geometry';
 import { techName, stanceName } from './names';
@@ -17,77 +17,63 @@ export interface Deduction { t: number; t1: number; kind: DeductionKind; points:
 export const MINOR = 0.1, MAJOR = 0.3;
 const cm = (x: number) => Math.round(x * 10) / 10;
 
-/** Price every fault from the rule set: faults priced 0 are dropped. Each fault is its own deduction, as judges mark them: 0.1 or 0.3, never a sum. */
+/**
+ * Price every fault from the rule set: faults priced 0 are dropped.
+ * Each fault is its own deduction (0.1 or 0.3, never summed), and identical canonical faults
+ * on the same hold/technique are deduplicated so multiple detectors never double-deduct.
+ */
 export function applyLevels(deductions: Deduction[], rules: ScoringRules): Deduction[] {
-  return deductions.flatMap((d) => {
-    return d.issues.filter((i) => levelOf(rules, i.key) > 0).map((i) => {
-      const points = levelOf(rules, i.key) / 10;
-      return { ...d, issues: [{ ...i, points }], points };
-    });
-  });
+  const seen = new Set<string>();
+  const out: Deduction[] = [];
+  for (const d of deductions) {
+    for (const i of d.issues) {
+      const id = canonicalFaultId(i.key);
+      const lvl = levelOf(rules, id);
+      if (lvl <= 0) continue;
+      const scope = d.holdIndex !== undefined ? `h:${d.holdIndex}` : d.techniqueIndex !== undefined ? `t:${d.techniqueIndex}` : `s:${Math.round(d.t * 10)}`;
+      const dedupKey = `${scope}:${id}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+      const points = lvl / 10;
+      out.push({ ...d, issues: [{ ...i, key: id, points }], points });
+    }
+  }
+  return out;
 }
 
 /** Display colour rule (observed): points > 0.2 red, otherwise amber. */
 export const deductionColor = (points: number) => (points > 0.2 ? '#ff5a5a' : '#ffc21a');
 
-/** Lời giải thích lỗi dùng đúng tên chuẩn trong danh sách 50 lỗi (không còn mã ST01–ST11 cũ). */
+/** Lời giải thích lỗi theo mã chuẩn `FaultId` (`d01_xx` / `d03_xx`); hỗ trợ đọc bản ghi cũ qua `canonicalFaultId`. */
 export function faultText(i: FaultIssue): string {
   const v = i.value, [a, b] = i.ideal;
+  const id = canonicalFaultId(i.key);
   const T: Record<string, string> = {
-    ST01: `Sai góc mũi chân trước: ${v}° (chuẩn ${a}–${b}°)`,
-    ST02: `Sai góc mũi chân sau: ${v}° (chuẩn ${a}–${b}°)`,
-    ST03: `Tấn quá dài hoặc quá ngắn: ${v}L (chuẩn ${a}–${b}L)`,
-    ST04: `Tấn quá rộng hoặc quá hẹp: ${v}L (chuẩn ${a}–${b}L)`,
-    ST05: `Sai phân bổ trọng lượng: chân trước ${v}% (chuẩn ${a}–${b}%)`,
-    ST06: `Sai phân bổ trọng lượng: chân sau ${v}% (chuẩn ${a}–${b}%)`,
-    ST07: `Sai vị trí gót chân: gót trước ${v}L (chuẩn ${a}–${b}L)`,
-    ST08: `Sai vị trí gót chân: gót sau ${v}L (chuẩn ${a}–${b}L)`,
-    ST09: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
-    ST10: `Sai độ gập đầu gối sau: ${v}° (chuẩn ${a}–${b}°)`,
-    ST11: `Thân người không thẳng: nghiêng ${v}° (tối đa ${b}°)`,
-    short: `Tấn quá dài hoặc quá ngắn: ${v} bàn chân (chuẩn ${a}–${b})`,
-    long: `Tấn quá dài hoặc quá ngắn: ${v} bàn chân (chuẩn ${a}–${b})`,
-    narrow: `Tấn quá rộng hoặc quá hẹp: ${v} bàn chân (chuẩn ${a}–${b})`,
-    wide: `Tấn quá rộng hoặc quá hẹp: ${v} bàn chân (chuẩn ${a}–${b})`,
-    apart: `Tấn quá rộng hoặc quá hẹp: ${v} bàn chân (chuẩn: chụm)`,
-    frontKneeStraight: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
-    frontKneeDeep: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
-    kneesBent: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
-    kneesStraight: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
-    kneesDeep: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
-    backKneeBent: `Sai độ gập đầu gối sau: ${v}° (chuẩn ${a}–${b}°)`,
-    backKneeStraight: `Sai độ gập đầu gối sau: ${v}° (chuẩn ${a}–${b}°)`,
-    backKneeDeep: `Sai độ gập đầu gối sau: ${v}° (chuẩn ${a}–${b}°)`,
-    weightUneven: `Sai phân bổ trọng lượng: ${v}% (chuẩn ${a}–${b}%)`,
-    weightBack: `Sai phân bổ trọng lượng: chân trước ${v}% (chuẩn ${a}–${b}%)`,
-    weightForward: `Sai phân bổ trọng lượng: chân trước ${v}% (chuẩn ${a}–${b}%)`,
-    high: `Trọng tâm quá cao hoặc quá thấp: hạ ${v} cm (tối thiểu ${a} cm)`,
-    lean: `Thân người không thẳng: nghiêng ${v}° (tối đa ${b}°)`,
-    wobble: `Mất thăng bằng nhẹ: ${v} cm (vững ≤ ${b} cm)`,
-    rock: `Mất thăng bằng nhẹ: ${v} cm (vững ≤ ${b} cm)`,
-    footShift: `Mất thăng bằng nhẹ: chân xê dịch ${v} cm (≤ ${b} cm)`,
-    offCentre: `Sai vị trí kết thúc tay: lệch đường giữa ${v} cm (≤ ${b} cm)`,
-    punchHigh: `Sai độ cao đòn tay: ${v} cm`,
-    punchLow: `Sai độ cao đòn tay: dưới vai ${v} cm (≤ ${b} cm)`,
-    handLow: `Sai độ cao đòn tay: dưới vai ${v} cm (≤ ${b} cm)`,
-    blockLow: `Sai độ cao đòn tay: thấp hơn chuẩn ${v} cm`,
-    punchBent: `Sai góc khuỷu tay: ${v}° (chuẩn ${a}–${b}°)`,
-    armBent: `Sai góc khuỷu tay: ${v}° (chuẩn ${a}–${b}°)`,
-    armStraight: `Sai góc khuỷu tay: ${v}° (chuẩn ${a}–${b}°)`,
-    handLoose: `Sai vị trí tay thu về: cách hông ${v} cm`,
-    noHikite: `Sai vị trí tay thu về: cách hông ${v} cm (≤ ${b} cm)`,
-    hikiteHeight: `Sai vị trí tay thu về: lệch độ cao ${v} cm (chuẩn ${a}–${b} cm)`,
-    kickLow: `Sai độ cao đòn đá: dưới hông ${v} cm`,
-    kickBent: `Chân đá chưa duỗi đủ: ${v}° (chuẩn ${a}–${b}°)`,
-    otherStance: 'Sai loại tấn',
-    offLine: `Sai hướng tấn: lệch ${v}° so với trục bài (tối đa ${b}°)`,
-    balance: 'Mất thăng bằng nghiêm trọng',
-    wobbleStrong: `Mất thăng bằng nghiêm trọng: ${v} cm (vững ≤ ${b} cm)`,
-    rockStrong: `Mất thăng bằng nghiêm trọng: ${v} cm (vững ≤ ${b} cm)`,
-    wrongMove: 'Sai loại đòn tay',
-    skipped: 'Thiếu đòn tay',
+    d01_01: i.unit === 'foot' ? `Tấn quá dài hoặc quá ngắn: ${v}L (chuẩn ${a}–${b}L)` : 'Tấn quá dài hoặc quá ngắn',
+    d01_02: i.unit === 'foot' ? `Tấn quá rộng hoặc quá hẹp: ${v}L (chuẩn ${a}–${b}L)` : 'Tấn quá rộng hoặc quá hẹp',
+    d01_03: `Sai góc mũi chân trước: ${v}° (chuẩn ${a}–${b}°)`,
+    d01_04: `Sai góc mũi chân sau: ${v}° (chuẩn ${a}–${b}°)`,
+    d01_05: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
+    d01_06: `Sai độ gập đầu gối sau: ${v}° (chuẩn ${a}–${b}°)`,
+    d01_07: 'Sai hướng đầu gối',
+    d01_08: `Sai phân bổ trọng lượng: chân trước ${v}% (chuẩn ${a}–${b}%)`,
+    d01_09: `Trọng tâm quá cao hoặc quá thấp: hạ ${v} cm (tối thiểu ${a} cm)`,
+    d01_10: `Thân người không thẳng: nghiêng ${v}° (tối đa ${b}°)`,
+    d01_11: `Sai vị trí gót chân: ${v}L (chuẩn ${a}–${b}L)`,
+    d01_12: i.unit === 'cm' ? `Mất thăng bằng nhẹ: ${v} cm (vững ≤ ${b} cm)` : 'Mất thăng bằng nhẹ',
+    d01_14: `Sai vị trí kết thúc tay: lệch đường giữa ${v} cm (≤ ${b} cm)`,
+    d01_15: `Sai độ cao đòn tay: ${v} cm`,
+    d01_17: `Sai góc khuỷu tay: ${v}° (chuẩn ${a}–${b}°)`,
+    d01_21: i.unit === 'cm' ? `Sai vị trí tay thu về: ${v} cm (chuẩn ${a}–${b} cm)` : 'Sai vị trí tay thu về',
+    d01_25: `Sai độ cao đòn đá: dưới hông ${v} cm`,
+    d01_27: `Chân đá chưa duỗi đủ: ${v}° (chuẩn ${a}–${b}°)`,
+    d03_01: 'Sai loại tấn',
+    d03_03: `Sai hướng tấn: lệch ${v}° so với trục bài (tối đa ${b}°)`,
+    d03_04: i.unit === 'cm' ? `Mất thăng bằng nghiêm trọng: ${v} cm (vững ≤ ${b} cm)` : 'Mất thăng bằng nghiêm trọng',
+    d03_05: 'Sai loại đòn tay',
+    d03_08: 'Thiếu đòn tay',
   };
-  return T[i.key] ?? i.key;
+  return T[id] ?? id;
 }
 export const KIND_LABEL: Record<DeductionKind, string> = { technique: 'Kỹ thuật', stance: 'Thế tấn', wobble: 'Tấn không vững', footShift: 'Chân bị xê dịch', endAway: 'Điểm kết thúc', gaze: 'Ánh mắt (sigseon)', heelTurn: 'Xoay bàn chân', balance: 'Mất thăng bằng', wrongStance: 'Sai tấn so với bài', wrongMove: 'Sai động tác', skipped: 'Thiếu nhịp', swapped: 'Đổi thứ tự', offLine: 'Lệch trục' };
 
@@ -107,8 +93,8 @@ export function buildDeductions(r: Run, standing: number, techniques: (Technique
     for (const [key, value] of [['sway', h.sway], ['rock', h.rock]] as const) {
       if (value === null) continue;
       const light = activeParam(rules, `stability.${key}`), strong = activeParam(rules, `stability.${key}Strong`);
-      const fault = key === 'sway' ? 'wobble' : 'rock';
-      if (strong && value > strong.max) w.push({ key: `${fault}Strong`, value: cm(value), ideal: [0, light?.max ?? strong.max], unit: 'cm' });
+      const fault = key === 'sway' ? 'd01_12' : 'd01_12';
+      if (strong && value > strong.max) w.push({ key: 'd03_04', value: cm(value), ideal: [0, light?.max ?? strong.max], unit: 'cm' });
       else if (light && value > light.max) w.push({ key: fault, value: cm(value), ideal: [0, light.max], unit: 'cm' });
     }
     if (w.length) out.push({ t, t1: h.t1, kind: 'wobble', points: MINOR, issues: w, subject: stanceName(h.stance), holdIndex: i });
@@ -118,7 +104,7 @@ export function buildDeductions(r: Run, standing: number, techniques: (Technique
     if (still && h.stance.sure && k1 - k0 > 2 * pad + 3) {
       const d = r.joints.slice(k0 + pad, k1 - pad + 1).map((j) => len(sub(j.ankleL, j.ankleR)) * 100);
       const shift = Math.max(...d) - Math.min(...d);
-      if (shift > still.max) out.push({ t, t1: h.t1, kind: 'footShift', points: MINOR, issues: [{ key: 'footShift', value: cm(shift), ideal: [0, still.max], unit: 'cm' }], subject: stanceName(h.stance), holdIndex: i });
+      if (shift > still.max) out.push({ t, t1: h.t1, kind: 'footShift', points: MINOR, issues: [{ key: 'd01_12', value: cm(shift), ideal: [0, still.max], unit: 'cm' }], subject: stanceName(h.stance), holdIndex: i });
     }
   });
   const home = activeParam(rules, 'run.endAway');
@@ -131,7 +117,7 @@ export function buildDeductions(r: Run, standing: number, techniques: (Technique
   for (let k = 0; low && k < r.joints.length; k++) {
     if (r.joints[k].pelvis.y < standing * (low.min / 100)) {
       const t = r.t0 + k / r.rate;
-      if (!out.some((d) => d.kind === 'balance' && Math.abs(d.t - t) < 2)) out.push({ t, t1: t + 0.5, kind: 'balance', points: MAJOR, issues: [{ key: 'balance', value: 0, ideal: [0, 0], unit: '' }] });
+      if (!out.some((d) => d.kind === 'balance' && Math.abs(d.t - t) < 2)) out.push({ t, t1: t + 0.5, kind: 'balance', points: MAJOR, issues: [{ key: 'd03_04', value: 0, ideal: [0, 0], unit: '' }] });
     }
   }
   return out.sort((x, y) => x.t - y.t);
@@ -151,14 +137,14 @@ export function formDeductions(form: FormResult): Deduction[] {
   const wellRead = seen.length >= WELL_READ_COUNTS && form.share >= WELL_READ_SHARE;
   for (const x of form.counts) {
     if (x.status === 'unseen') continue;
-    if (x.expected && x.sure && x.found !== x.expected && (x.readable !== false || !NEEDS_DEPTH.includes(x.expected))) add('wrongStance', 'otherStance', x.c, x.t0, x.t1, MINOR, `nhịp ${x.c}, đúng phải là ${stanceName({ name: x.expected, lead: null })}`);
-    if (wellRead && x.wrongMove) add('wrongMove', 'wrongMove', x.c, x.t1, x.t1, MAJOR, `nhịp ${x.c}`);
+    if (x.expected && x.sure && x.found !== x.expected && (x.readable !== false || !NEEDS_DEPTH.includes(x.expected))) add('wrongStance', 'd03_01', x.c, x.t0, x.t1, MAJOR, `nhịp ${x.c}, đúng phải là ${stanceName({ name: x.expected, lead: null })}`);
+    if (wellRead && x.wrongMove) add('wrongMove', 'd03_05', x.c, x.t1, x.t1, MAJOR, `nhịp ${x.c}`);
     if (wellRead && x.swappedWith !== undefined && x.swappedWith < x.c) add('swapped', 'swapped', x.c, x.t1, x.t1, MAJOR, `nhịp ${x.swappedWith} và ${x.c}`);
   }
   if (wellRead) {
     for (const c of form.skipped) {
       const before = [...form.counts].reverse().find((x) => x.c < c);
-      add('skipped', 'skipped', c, before?.t1 ?? 0, before?.t1 ?? 0, MAJOR, `nhịp ${c}`);
+      add('skipped', 'd03_08', c, before?.t1 ?? 0, before?.t1 ?? 0, MAJOR, `nhịp ${c}`);
     }
   }
   return out;
@@ -205,7 +191,7 @@ export function offLineDeductions(holds: HoldReport[], rules: ScoringRules = DEF
     const turn = wrap(h.heading - first), off = Math.abs(turn - Math.round(turn / (Math.PI / 2)) * (Math.PI / 2));
     if (off <= (limit.max * Math.PI) / 180) { last = null; return; }
     const sector = Math.round(turn / (Math.PI / 12));
-    if (sector !== last && out.length < OFF_LINE_MAX) out.push({ t: h.tJudge ?? h.t0, t1: h.t1, kind: 'offLine', points: MINOR, issues: [{ key: 'offLine', value: Math.round((off * 180) / Math.PI), ideal: [0, limit.max], unit: 'deg' }], subject: stanceName(h.stance), holdIndex: i });
+    if (sector !== last && out.length < OFF_LINE_MAX) out.push({ t: h.tJudge ?? h.t0, t1: h.t1, kind: 'offLine', points: MAJOR, issues: [{ key: 'd03_03', value: Math.round((off * 180) / Math.PI), ideal: [0, limit.max], unit: 'deg' }], subject: stanceName(h.stance), holdIndex: i });
     last = sector;
   });
   return out;

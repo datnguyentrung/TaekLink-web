@@ -136,8 +136,13 @@ export const CATALOG: GroupSpec[] = [
 
 export type FaultGroup = 'Tấn' | 'Tay' | 'Đòn chân';
 export const FAULT_GROUPS: readonly FaultGroup[] = ['Tấn', 'Tay', 'Đòn chân'];
-export interface FaultSpec { id: string; stt: number; label: string; group: FaultGroup; level: Level }
-const fault = (group: FaultGroup, level: Level) => (id: string, stt: number, label: string): FaultSpec => ({ id, stt, label, group, level });
+export type FaultId =
+  | 'd01_01' | 'd01_02' | 'd01_03' | 'd01_04' | 'd01_05' | 'd01_06' | 'd01_07' | 'd01_08' | 'd01_09' | 'd01_10' | 'd01_11' | 'd01_12'
+  | 'd01_13' | 'd01_14' | 'd01_15' | 'd01_16' | 'd01_17' | 'd01_18' | 'd01_19' | 'd01_20' | 'd01_21' | 'd01_22'
+  | 'd01_23' | 'd01_24' | 'd01_25' | 'd01_26' | 'd01_27' | 'd01_28' | 'd01_29' | 'd01_30' | 'd01_31' | 'd01_32' | 'd01_33' | 'd01_34' | 'd01_35'
+  | 'd03_01' | 'd03_02' | 'd03_03' | 'd03_04' | 'd03_05' | 'd03_06' | 'd03_07' | 'd03_08' | 'd03_09' | 'd03_10' | 'd03_11' | 'd03_12' | 'd03_13' | 'd03_14' | 'd03_15';
+export interface FaultSpec { id: FaultId; stt: number; label: string; group: FaultGroup; level: Level }
+const fault = (group: FaultGroup, level: Level) => (id: FaultId, stt: number, label: string): FaultSpec => ({ id, stt, label, group, level });
 
 const st01 = fault('Tấn', 1);
 const hand01 = fault('Tay', 1);
@@ -211,8 +216,11 @@ export const FAULTS: FaultSpec[] = [
   kick03('d03_15', 15, 'Mất thăng bằng nghiêm trọng'),
 ];
 
-/** Maps analyzer issue keys to their canonical fault ID. Keys outside the 50-fault list are not mapped and score 0. */
-const FAULT_KEY_ALIAS: Readonly<Record<string, string>> = {
+/**
+ * Legacy-only alias table used exclusively when reading older saved IndexedDB recordings/history.
+ * Runtime detectors emit canonical `FaultId` (`d01_xx` / `d03_xx`) directly and never emit `STxx`.
+ */
+const LEGACY_FAULT_ALIAS: Readonly<Record<string, FaultId>> = {
   // 0.1 — Tấn
   ST03: 'd01_01', short: 'd01_01', long: 'd01_01',
   ST04: 'd01_02', narrow: 'd01_02', wide: 'd01_02', apart: 'd01_02',
@@ -246,7 +254,18 @@ const FAULT_KEY_ALIAS: Readonly<Record<string, string>> = {
   skipped: 'd03_08',
 };
 
-export const canonicalFaultId = (key: string): string => FAULT_KEY_ALIAS[key] ?? key;
+export const FAULT_BY_ID: ReadonlyMap<FaultId, FaultSpec> = new Map(FAULTS.map((f) => [f.id, f]));
+export const isFaultId = (key: string): key is FaultId => FAULT_BY_ID.has(key as FaultId);
+export const canonicalFaultId = (key: string): string => (isFaultId(key) ? key : LEGACY_FAULT_ALIAS[key] ?? key);
+
+/** Canonical faults that currently have an active runtime detector (21 / 50). */
+export const IMPLEMENTED_FAULT_IDS: ReadonlySet<FaultId> = new Set<FaultId>([
+  'd01_01', 'd01_02', 'd01_03', 'd01_04', 'd01_05', 'd01_06', 'd01_08', 'd01_10', 'd01_11', 'd01_12',
+  'd01_14', 'd01_15', 'd01_17', 'd01_21',
+  'd01_25', 'd01_27',
+  'd03_01', 'd03_03', 'd03_04',
+  'd03_05', 'd03_08',
+]);
 
 export const PARAMS: ReadonlyMap<string, ParamSpec> = new Map(CATALOG.flatMap((g) => g.params.map((p) => [p.id, p])));
 

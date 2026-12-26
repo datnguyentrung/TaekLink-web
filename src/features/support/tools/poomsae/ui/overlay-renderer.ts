@@ -1,5 +1,6 @@
 import { stanceName } from '../core/names';
 import { NAME_LEAD_S } from '../core/deductions';
+import { canonicalFaultId } from '../core/rules';
 /** Canvas overlay drawn over the review video (own implementation of the behaviour seen on the reference site). */
 import { transitionAt } from '../core/handflow';
 import type { Flow, PicFrame } from '../core/handflow';
@@ -137,7 +138,7 @@ export function createRenderer(d: OverlayData): OverlayRenderer {
         c.globalAlpha = (0.35 + pulse * 0.45) * fadeA; c.strokeStyle = col; c.lineWidth = subtle ? Math.max(1.5, lw * 0.5) : lw * 0.9; if (fadeA > 0) c.stroke();
         const ne = t - st.t0;
         if (ne >= 0 && ne < 0.45) { const r = ne / 0.45; c.beginPath(); c.ellipse(cx, fy, Math.max(0, rx * (1 + ease(r) * 0.55)), Math.max(0, ry * (1 + ease(r) * 0.55)), 0, 0, Math.PI * 2); c.globalAlpha = (1 - r) * 0.8; c.lineWidth = lw * 1.2 * (1 - r) + 1; c.stroke(); }
-        c.globalAlpha = subtle ? 0 : 0.75; c.strokeStyle = st.issueKeys.some((k) => k === 'weightBack' || k === 'weightForward') ? YELLOW : '#fff'; c.lineWidth = Math.max(1.5, lw * 0.45); c.setLineDash([lw * 1.2, lw]);
+        c.globalAlpha = subtle ? 0 : 0.75; c.strokeStyle = st.issueKeys.some((k) => canonicalFaultId(k) === 'd01_08') ? YELLOW : '#fff'; c.lineWidth = Math.max(1.5, lw * 0.45); c.setLineDash([lw * 1.2, lw]);
         c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx, fy); c.stroke(); c.setLineDash([]); c.beginPath(); c.moveTo(hx - lw * 1.6, fy); c.lineTo(hx + lw * 1.6, fy); c.stroke(); c.restore();
       }
     }
@@ -194,11 +195,11 @@ export function createRenderer(d: OverlayData): OverlayRenderer {
       const st = d.stances[si]; c.save(); c.globalAlpha = fadeB;
       if (st.lead && !st.hidden.includes('knees')) {
         const front = st.lead === 'L' ? [N.hipL, N.knL, N.anL] : [N.hipR, N.knR, N.anR], back = st.lead === 'L' ? [N.hipR, N.knR, N.anR] : [N.hipL, N.knL, N.anL];
-        if (front.every((i) => vis(p, i) > 0.35)) arc(c, p, P, front, (st.lead === 'L' ? L?.kneeL : L?.kneeR) ?? st.frontKnee, st.issueKeys.some((k) => ['frontKneeStraight', 'frontKneeDeep', 'kneesBent'].includes(k)) ? YELLOW : GREEN, lw, lw2);
-        if (back.every((i) => vis(p, i) > 0.35)) arc(c, p, P, back, (st.lead === 'L' ? L?.kneeR : L?.kneeL) ?? st.backKnee, st.issueKeys.some((k) => ['backKneeBent', 'backKneeStraight', 'kneesBent'].includes(k)) ? YELLOW : GREEN, lw, lw2);
+        if (front.every((i) => vis(p, i) > 0.35)) arc(c, p, P, front, (st.lead === 'L' ? L?.kneeL : L?.kneeR) ?? st.frontKnee, st.issueKeys.some((k) => canonicalFaultId(k) === 'd01_05') ? YELLOW : GREEN, lw, lw2);
+        if (back.every((i) => vis(p, i) > 0.35)) arc(c, p, P, back, (st.lead === 'L' ? L?.kneeR : L?.kneeL) ?? st.backKnee, st.issueKeys.some((k) => canonicalFaultId(k) === 'd01_06') ? YELLOW : GREEN, lw, lw2);
       }
       const longS = ['apSeogi', 'apKubi', 'dwitKubi', 'beom'].includes(st.key) && !st.hidden.includes('length'), wideS = ['juchum', 'naranhi'].includes(st.key) && !st.hidden.includes('width');
-      const lab = longS ? { v: st.length, off: st.issueKeys.some((k) => k === 'short' || k === 'long') } : wideS ? { v: st.width, off: st.issueKeys.some((k) => k === 'narrow' || k === 'wide') } : null;
+      const lab = longS ? { v: st.length, off: st.issueKeys.some((k) => canonicalFaultId(k) === 'd01_01') } : wideS ? { v: st.width, off: st.issueKeys.some((k) => canonicalFaultId(k) === 'd01_02') } : null;
       if (lab && foot && vis(p, N.anL) > 0.3 && vis(p, N.anR) > 0.3) {
         const a = X(p, N.anL), b = X(p, N.anR), colr = lab.off ? YELLOW : GREEN;
         c.strokeStyle = colr; c.lineWidth = Math.max(1.5, lw * 0.5); c.beginPath(); c.moveTo(a, foot.fy); c.lineTo(b, foot.fy); for (const x of [a, b]) { c.moveTo(x, foot.fy - lw * 1.4); c.lineTo(x, foot.fy + lw * 1.4); } c.stroke();

@@ -38,8 +38,8 @@ const STRIKING_EXT = 150;
 /** In a running analysis, how long a movement must have been over before it is faulted. */
 const RUNNING_MARGIN_S = 0.3;
 
-/** Faults of the hand that does not strike or block. */
-const OTHER_HAND = ['noHikite', 'hikiteHeight', 'handLoose'];
+/** Faults of the hand that does not strike or block (canonical d01_21). */
+const OTHER_HAND = ['d01_21', 'noHikite', 'hikiteHeight', 'handLoose'];
 /** Front and rear foot at least this far apart in depth (m) to tell which leg is behind when the camera faces the athlete. */
 const DEPTH_STEP = 0.3;
 
@@ -103,20 +103,20 @@ function sideAgainstForm(r: Run, view: StanceView, k0: number, k1: number, stanc
   if (name === 'apSeogi') {
     const length = activeParam(rules, 'apSeogi.length'), shown = pictureLength(r, k0, k1, view.footUnit), long = shown === null ? Infinity : Math.max(shown, stance.length);
     if (!length || long >= length.min - noiseCm(rules) / (FOOT * 100)) return [];
-    return [{ key: 'short', value: Math.round(long * 10) / 10, ideal: [length.min, length.max], unit: 'foot' }];
+    return [{ key: 'd01_01', value: Math.round(long * 10) / 10, ideal: [length.min, length.max], unit: 'foot' }];
   }
   const limit = ['apKubi', 'dwitKubi', 'beom'].includes(name) ? activeParam(rules, `${name}.weight`) : null;
   const step = median(view.joints.slice(k0, k1 + 1).map((j) => j.ankleL.z - j.ankleR.z));
   const out: StanceIssue[] = [], seen = pictureWeight(r, k0, k1, step >= 0 ? 'L' : 'R');
   if (seen === null) return [];
   const sit = name === 'dwitKubi' ? activeParam(rules, 'dwitKubi.backKnee') : null, rear = step >= 0 ? knees.R : knees.L;
-  if (sit && rear && rear.bent > sit.max + noiseDeg(rules)) out.push({ key: 'backKneeStraight', value: Math.round(rear.bent), ideal: [sit.min, sit.max], unit: 'deg' });
+  if (sit && rear && rear.bent > sit.max + noiseDeg(rules)) out.push({ key: 'd01_06', value: Math.round(rear.bent), ideal: [sit.min, sit.max], unit: 'deg' });
   if (!limit) return out;
   const low = Math.min(stance.weight, seen), high = Math.max(stance.weight, seen);
   const add = (key: string, value: number) => out.push({ key, value: Math.round(value * 100), ideal: [limit.min, limit.max], unit: 'pct' });
-  if (low > limit.max / 100 + WEIGHT_NOISE) add('weightForward', low);
+  if (low > limit.max / 100 + WEIGHT_NOISE) add('d01_08', low);
   // only the front stance has a least share on the front leg
-  if (name === 'apKubi' && high < limit.min / 100 - WEIGHT_NOISE) add('weightBack', high);
+  if (name === 'apKubi' && high < limit.min / 100 - WEIGHT_NOISE) add('d01_08', high);
   return out;
 }
 
@@ -154,7 +154,7 @@ function bentAgainstForm(r: Run, view: StanceView, k0: number, k1: number, knees
   const legs = count.expected === 'apSeogi' ? [knees.L, knees.R] : [step > 0 ? knees.R : knees.L];
   const worst = legs.filter((k) => k !== null).sort((a, b) => a.straight - b.straight)[0];
   if (!worst || worst.straight >= limit.min - noiseDeg(rules) - (activeParam(rules, 'camera.clearDeg')?.max ?? 0)) return [];
-  return [{ key: count.expected === 'apSeogi' ? 'kneesBent' : 'backKneeBent', value: Math.round(worst.straight), ideal: [limit.min, limit.max], unit: 'deg' }];
+  return [{ key: count.expected === 'apSeogi' ? 'd01_05' : 'd01_06', value: Math.round(worst.straight), ideal: [limit.min, limit.max], unit: 'deg' }];
 }
 
 /** Full single-athlete poomsae analysis of a retargeted run. Accuracy cannot be scored without the form's choreography. */
@@ -174,7 +174,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     const i = merged.findIndex((s) => s.tip !== p.tip && Math.abs(s.t - p.t) < 0.1);
     if (i < 0) { merged.push(p); continue; }
     const w = p.speed > merged[i].speed ? p : merged[i];
-    w.issues = w.issues.filter((x) => x.key !== 'noHikite' && x.key !== 'handLoose');
+    w.issues = w.issues.filter((x) => !OTHER_HAND.includes(x.key));
     merged[i] = w;
   }
   // drop a technique when a clearly stronger one (1.5x speed) starts right after it (<0.2 s): it is the wind-up of that technique
@@ -193,7 +193,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
       if (t.name !== name) { t.name = name; delete t.dir; }
       t.confident = true;
       judgeArm(r, t, rules);
-      if (merged.some((s) => s !== t && s.tip !== t.tip && Math.abs(s.t - t.t) < 0.1)) t.issues = t.issues.filter((x) => x.key !== 'noHikite' && x.key !== 'handLoose');
+      if (merged.some((s) => s !== t && s.tip !== t.tip && Math.abs(s.t - t.t) < 0.1)) t.issues = t.issues.filter((x) => !OTHER_HAND.includes(x.key));
     }
   }
   for (const t of techniques) t.issues = counted(strikingPartner.has(t) ? t.issues.filter((x) => !OTHER_HAND.includes(x.key)) : t.issues);
@@ -233,7 +233,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     // too short to be recognised: call it by the name it is judged under (legacy 'short' fault only)
     if (stance.name === 'naranhi' && stance.issues.some((i) => i.key === 'short')) stance.name = 'apSeogi';
     let judged = Math.round((k0 + s.k1) / 2);
-    const bad = stance.issues.find((i) => /knee|ST09|ST10/i.test(i.key));
+    const bad = stance.issues.find((i) => i.key === 'd01_05' || i.key === 'd01_06');
     for (const k of [knees.L, knees.R]) {
       if (bad && k && Math.round(k.straight) === bad.value) judged = k.straightAt;
       else if (bad && k && Math.round(k.bent) === bad.value) judged = k.bentAt;
@@ -277,7 +277,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
   const turns = techniques.length && levelOf(rules, 'heelTurn') > 0 ? heelTurns(r, at(techniques[0].t0 - 0.6), at(Math.min(techniques[techniques.length - 1].t + 0.6, lastCount)), rules) : [];
   const deductions = applyLevels([
     ...buildDeductions(r, stand, techniques, holds, rules),
-    ...gazeDeductions(r, holds, rules),
+    ...(levelOf(rules, 'gazeOff') > 0 ? gazeDeductions(r, holds, rules) : []),
     ...turns.map((x): Deduction => ({ t: x.t, t1: x.t1, kind: 'heelTurn', points: MINOR, issues: [x.issue], subject: x.side === 'L' ? 'Chân trái' : 'Chân phải' })),
     ...(graded ? formDeductions(graded) : []),
     ...(poomsae?.id.startsWith('taegeuk') ? offLineDeductions(holds.filter((h) => h.judged), rules) : []),

@@ -163,10 +163,10 @@ export function judgeArm(r: Run, t: Technique, rules: ScoringRules = DEFAULT_RUL
   const together = frames.some((k) => handsTogether(r, k, scale));
   if (together && !t.name.startsWith('momtong')) return f.done();
   const slack = noiseCm(rules), elbow = rule('elbow'), ext = elbow && straightest(r, frames, elbowOf(t.tip));
-  if (elbow && ext && ext.deg < elbow.min - noiseDeg(rules)) f.add(ext.at, iss(t.name.endsWith('Makki') ? 'armBent' : 'punchBent', ext.deg, [elbow.min, elbow.max], 'deg'));
+  if (elbow && ext && ext.deg < elbow.min - noiseDeg(rules)) f.add(ext.at, iss('d01_17', ext.deg, [elbow.min, elbow.max], 'deg'));
   if (elbow && t.name === 'momtongMakki') {
     const seen = (k: number) => limbAngles(r, k, elbowOf(t.tip)).vis >= MIN_VIS, bent = (k: number) => limbAngles(r, k, elbowOf(t.tip)).bent, at = best(frames, seen, bent);
-    if (at !== null && bent(at) > elbow.max + noiseDeg(rules)) f.add(at, iss('armStraight', bent(at), [elbow.min, elbow.max], 'deg'));
+    if (at !== null && bent(at) > elbow.max + noiseDeg(rules)) f.add(at, iss('d01_17', bent(at), [elbow.min, elbow.max], 'deg'));
   }
   if (together) return f.done();
   /** One limit, on the value of the best settled frame. */
@@ -174,9 +174,9 @@ export function judgeArm(r: Run, t: Technique, rules: ScoringRules = DEFAULT_RUL
     const x = rule(param), at = x ? best(frames, when, value) : null;
     if (x && at !== null && value(at) > x.max + slack) f.add(at, iss(key, value(at), [0, x.max], 'cm'));
   };
-  atMost('low', t.name.endsWith('Jireugi') ? 'punchLow' : 'handLow', (k) => (joint(k, 'shoulder').y - joint(k, 'wrist').y) * 100);
-  atMost('centre', 'offCentre', (k) => Math.abs(joint(k, 'wrist').x - r.joints[k].chest.x) * 100, (k) => tipSeen(k) && Math.abs(Math.cos(r.heading[k])) >= 0.75);
-  atMost('height', 'blockLow', (k) => (r.joints[k].head.y + 0.12 - joint(k, 'wrist').y) * 100);
+  atMost('low', 'd01_15', (k) => (joint(k, 'shoulder').y - joint(k, 'wrist').y) * 100);
+  atMost('centre', 'd01_14', (k) => Math.abs(joint(k, 'wrist').x - r.joints[k].chest.x) * 100, (k) => tipSeen(k) && Math.abs(Math.cos(r.heading[k])) >= 0.75);
+  atMost('height', 'd01_15', (k) => (r.joints[k].head.y + 0.12 - joint(k, 'wrist').y) * 100);
   // the pulling hand: first how far from the hip, then how high it sits
   const far = rule('hikite'), level = rule('hikiteHeight'), pullSeen = (k: number) => seenAt(r, k, ARM_LANDMARKS[other].wrist) >= MIN_VIS;
   // blocks and strikes come with the other hand at the hip or guarding the chest: only a hand that is at neither is a fault
@@ -184,14 +184,14 @@ export function judgeArm(r: Run, t: Technique, rules: ScoringRules = DEFAULT_RUL
   if (guard) {
     const loose = (k: number) => { const h = pullingHand(r, k, other, scale); return Math.max(h.reach - guard.max, limbAngles(r, k, elbowOf(other)).a3 >= HANGING_ELBOW ? HANGING_BELOW - h.high : -Infinity); };
     const at = best(frames, pullSeen, loose);
-    if (at !== null && loose(at) > slack) f.add(at, iss('handLoose', pullingHand(r, at, other, scale).reach, [0, guard.max], 'cm'));
+    if (at !== null && loose(at) > slack) f.add(at, iss('d01_21', pullingHand(r, at, other, scale).reach, [0, guard.max], 'cm'));
   }
   const near = far ? best(frames, pullSeen, (k) => pullingHand(r, k, other, scale).reach) : null;
-  if (far && near !== null && pullingHand(r, near, other, scale).reach >= far.max + slack) return f.add(near, iss('noHikite', pullingHand(r, near, other, scale).reach, [0, far.max], 'cm')), f.done();
+  if (far && near !== null && pullingHand(r, near, other, scale).reach >= far.max + slack) return f.add(near, iss('d01_21', pullingHand(r, near, other, scale).reach, [0, far.max], 'cm')), f.done();
   if (level) {
     const off = (k: number) => { const h = pullingHand(r, k, other, scale).high; return Math.max(level.min - h, h - level.max); };
     const at = best(frames, pullSeen, off);
-    if (at !== null && off(at) >= slack) f.add(at, iss('hikiteHeight', pullingHand(r, at, other, scale).high, [level.min, level.max], 'cm'));
+    if (at !== null && off(at) >= slack) f.add(at, iss('d01_21', pullingHand(r, at, other, scale).high, [level.min, level.max], 'cm'));
   }
   f.done();
 }
@@ -279,10 +279,10 @@ function judgeKick(r: Run, t: Technique, standingPelvisY: number, rules: Scoring
   const height = activeParam(rules, `${t.name}.height`), straight = activeParam(rules, `${t.name}.knee`);
   const under = (k: number) => (standingPelvisY - r.joints[k][t.tip as keyof Joints].y) * 100;
   const up = height ? best(frames, (k) => seenAt(r, k, ankle) >= MIN_VIS, under) : null;
-  if (height && up !== null && under(up) > height.max + noiseCm(rules)) f.add(up, iss('kickLow', under(up), [-100, height.max], 'cm'));
+  if (height && up !== null && under(up) > height.max + noiseCm(rules)) f.add(up, iss('d01_25', under(up), [-100, height.max], 'cm'));
   const ext = straightest(r, frames, joint);
   if (ext) t.extension = ext.deg;
-  if (straight && ext && ext.deg < straight.min - noiseDeg(rules)) f.add(ext.at, iss('kickBent', ext.deg, [straight.min, 180], 'deg'));
+  if (straight && ext && ext.deg < straight.min - noiseDeg(rules)) f.add(ext.at, iss('d01_27', ext.deg, [straight.min, 180], 'deg'));
   f.done();
 }
 
