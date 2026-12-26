@@ -27,7 +27,17 @@ describe('scoring rules', () => {
   it('prices every fault as a deduction of its own, never a sum', () => {
     const d = applyLevels(one('kneesBent', 'lean', 'balance'), DEFAULT_RULES);
     expect(d.map((x) => x.points)).toEqual([0.1, 0.1, 0.3]);
-    expect(d.map((x) => x.issues.map((i) => i.key))).toEqual([['kneesBent'], ['lean'], ['balance']]);
+    expect(d.map((x) => x.issues.map((i) => i.key))).toEqual([['d01_05'], ['d01_10'], ['d03_04']]);
+  });
+
+  it('deduplicates identical canonical faults on the same hold/technique', () => {
+    const dup: Deduction[] = [
+      { t: 1, t1: 2, kind: 'stance', points: 0.1, holdIndex: 3, issues: [fault('ST07'), fault('ST08')] },
+      { t: 1, t1: 2, kind: 'stance', points: 0.1, holdIndex: 3, issues: [fault('d01_11')] },
+    ];
+    const out = applyLevels(dup, DEFAULT_RULES);
+    expect(out).toHaveLength(1);
+    expect(out[0].issues[0].key).toBe('d01_11');
   });
 
   it('drops a fault priced 0, and the deduction with no fault left', () => {
@@ -37,10 +47,10 @@ describe('scoring rules', () => {
   });
 
   it('judges a stance with the limits and switches it is given', () => {
-    expect(keys(DEFAULT_RULES)).toContain('ST09');
-    expect(keys(DEFAULT_RULES)).toContain('ST10');
-    expect(keys(change({ params: { 'camera.stanceTolerancePct': { on: true, min: 0, max: 50 } } }))).toContain('ST09');
-    expect(classifyStance([walking(160)], Math.PI / 2, 0.9, undefined, change({ params: { 'camera.stanceTolerancePct': { on: true, min: 0, max: 50 } } })).issues.map((i) => i.key)).not.toContain('ST09');
+    expect(keys(DEFAULT_RULES)).toContain('d01_05');
+    expect(keys(DEFAULT_RULES)).toContain('d01_06');
+    expect(keys(change({ params: { 'camera.stanceTolerancePct': { on: true, min: 0, max: 50 } } }))).toContain('d01_05');
+    expect(classifyStance([walking(160)], Math.PI / 2, 0.9, undefined, change({ params: { 'camera.stanceTolerancePct': { on: true, min: 0, max: 50 } } })).issues.map((i) => i.key)).not.toContain('d01_05');
     expect(keys(change({ groups: { apSeogi: false } }))).toEqual([]);
   });
 

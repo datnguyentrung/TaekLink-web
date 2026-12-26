@@ -65,7 +65,7 @@ describe('classifyStance (L units)', () => {
   it('flags a short walking stance with ST03 instead of renaming it', () => {
     const st = classifyStance([pose(0.1, 0.32, 178, 178)], Math.PI / 2, 1);
     expect(st.name).toBe('apSeogi');
-    expect(st.issues.map((i) => i.key)).toContain('ST03');
+    expect(st.issues.map((i) => i.key)).toContain('d01_01');
   });
 });
 
@@ -75,21 +75,20 @@ describe('ST01–ST11 criteria & viewMode', () => {
     classifyStance([p], heading, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, viewMode).issues.map((i) => i.key);
 
   it.each<[string, PoseJoints, number, string]>([
-    ['bent knee in a walking stance', pose(0.1, 0.5, 148, 178), SIDE, 'ST09'],
-    ['very short walking stance', pose(0.1, 0.25, 178, 178), SIDE, 'ST03'],
-    ['bent back leg in a front stance', pose(0.28, 0.82, 120, 150, 0.7), SIDE, 'ST10'],
-    ['weight too far back in a front stance (single ST05 fault)', pose(0.28, 0.82, 120, 178, 0.45), SIDE, 'ST05'],
-    ['front leg locked straight in a back stance', pose(0.05, 0.56, 178, 120, 0.3), SIDE, 'ST09'],
-    ['straight knees in a horse stance', pose(0.6, 0, 175, 175), 0, 'ST09'],
-    ['bent knees while standing parallel', pose(0.35, 0, 140, 140), 0, 'ST09'],
+    ['bent knee in a walking stance', pose(0.1, 0.5, 148, 178), SIDE, 'd01_05'],
+    ['very short walking stance', pose(0.1, 0.25, 178, 178), SIDE, 'd01_01'],
+    ['bent back leg in a front stance', pose(0.28, 0.82, 120, 150, 0.7), SIDE, 'd01_06'],
+    ['weight too far back in a front stance (single d01_08 fault)', pose(0.28, 0.82, 120, 178, 0.45), SIDE, 'd01_08'],
+    ['front leg locked straight in a back stance', pose(0.05, 0.56, 178, 120, 0.3), SIDE, 'd01_05'],
+    ['straight knees in a horse stance', pose(0.6, 0, 175, 175), 0, 'd01_05'],
+    ['bent knees while standing parallel', pose(0.35, 0, 140, 140), 0, 'd01_05'],
   ])('%s reports %s', (_, joints, heading, key) => {
     expect(keys(joints, heading)).toContain(key);
   });
 
   it('deducts ST05 only once (never double-deducts ST05 + ST06)', () => {
     const out = keys(pose(0.28, 0.82, 120, 178, 0.4), SIDE);
-    expect(out).toContain('ST05');
-    expect(out).not.toContain('ST06');
+    expect(out.filter((k) => k === 'd01_08')).toHaveLength(1);
   });
 
   it('checks ST01/ST02 toe angles and ST07/ST08 heel lift when foot landmarks are visible', () => {
@@ -102,8 +101,8 @@ describe('ST01–ST11 criteria & viewMode', () => {
     p.footVisL = 0.9;
     p.footVisR = 0.9;
     const out = keys(p, 0, 'front');
-    expect(out.some((k) => k === 'ST01' || k === 'ST02')).toBe(true);
-    expect(out).toContain('ST08');
+    expect(out.some((k) => k === 'd01_03' || k === 'd01_04')).toBe(true);
+    expect(out).toContain('d01_11');
   });
 
   it('ignores small MediaPipe flat-foot heel bias on ST07/ST08 while scaling estimateFootLength', () => {
@@ -116,8 +115,8 @@ describe('ST01–ST11 criteria & viewMode', () => {
     p.footVisL = 0.9;
     p.footVisR = 0.9;
     const out = keys(p, 0, 'front');
-    expect(out).not.toContain('ST07');
-    expect(out).not.toContain('ST08');
+    expect(out).not.toContain('d01_11');
+    expect(out).not.toContain('d01_11');
 
     const mkFrame = (len: number) => {
       const f = new Array(33 * 4).fill(0);
@@ -134,7 +133,7 @@ describe('ST01–ST11 criteria & viewMode', () => {
   it('marks depth unseen and skips ST03 in front viewMode', () => {
     const res = classifyStance([pose(0.1, 0.3, 178, 178)], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
     expect(res.unseen).toContain('length');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST03');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_01');
   });
 
   it('accepts textbook tan.xlsx stances with zero faults', () => {
@@ -155,8 +154,8 @@ describe('ST01–ST11 criteria & viewMode', () => {
     const res = classifyStance([p], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
     expect(res.name).toBe('apSeogi');
     expect(res.unseen).toContain('width');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST04');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST01');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_02');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_03');
   });
 
   it('Plan A: classifies Ap seogi facing left with twisted shoulders as apSeogi (never naranhi)', () => {
@@ -170,7 +169,7 @@ describe('ST01–ST11 criteria & viewMode', () => {
     const res = classifyStance([p], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
     expect(res.name).toBe('apSeogi');
     expect(res.unseen).toContain('width');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST04');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_02');
   });
 
   it('Plan A: skips noisy ST01/ST02 when horizontal foot projection is too short (<0.08m)', () => {
@@ -182,8 +181,8 @@ describe('ST01–ST11 criteria & viewMode', () => {
     p.footVisL = 0.9;
     p.footVisR = 0.9;
     const res = classifyStance([p], SIDE, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST01');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST02');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_03');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_04');
   });
 
   it('PA1: splayed back foot (~76 deg) flags only ST02 while keeping front foot ST01 and length ST03 accurate', () => {
@@ -198,9 +197,9 @@ describe('ST01–ST11 criteria & viewMode', () => {
     expect(res.name).toBe('apSeogi');
     expect(res.length).toBeGreaterThan(1.5);
     const issueKeys = res.issues.map((i) => i.key);
-    expect(issueKeys).toContain('ST02');
-    expect(issueKeys).not.toContain('ST01');
-    expect(issueKeys).not.toContain('ST03');
+    expect(issueKeys).toContain('d01_04');
+    expect(issueKeys).not.toContain('d01_03');
+    expect(issueKeys).not.toContain('d01_01');
   });
 
   it('tan_1.mp4 regression (0:07.5): keeps true length and suppresses false ST01 when Z-depth twists both feet', () => {
@@ -219,8 +218,8 @@ describe('ST01–ST11 criteria & viewMode', () => {
     expect(res.name).toBe('apSeogi');
     expect(res.length).toBeGreaterThan(2.5);
     const issueKeys = res.issues.map((i) => i.key);
-    expect(issueKeys).not.toContain('ST01');
-    expect(issueKeys).not.toContain('ST02');
+    expect(issueKeys).not.toContain('d01_03');
+    expect(issueKeys).not.toContain('d01_04');
   });
 
   it('quyen_1.mp4 regression (0:05.3 / 0:18.2): does not misclassify straight-legged Ap seogi as Juchum when footDir twists sideways', () => {
@@ -252,13 +251,13 @@ describe('ST01–ST11 criteria & viewMode', () => {
 
     // Same flat pose should produce ZERO ST07/ST08 faults with calibrated baseline
     const flatRes = classifyStance([flat], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front', baseline);
-    expect(flatRes.issues.map((i) => i.key)).not.toContain('ST07');
-    expect(flatRes.issues.map((i) => i.key)).not.toContain('ST08');
+    expect(flatRes.issues.map((i) => i.key)).not.toContain('d01_11');
+    expect(flatRes.issues.map((i) => i.key)).not.toContain('d01_11');
 
     // Genuine extra heel lift (+0.08m above resting = 0.32L delta) should still trigger ST08
     const raised = { ...flat, heelR: v(-0.175, 0.14, 0) };
     const raisedRes = classifyStance([raised], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front', baseline);
-    expect(raisedRes.issues.map((i) => i.key)).toContain('ST08');
+    expect(raisedRes.issues.map((i) => i.key)).toContain('d01_11');
   });
 
   it('compensates ST01 diagonal offset so a straight front foot in Ap seogi is not falsely flagged', () => {
@@ -271,7 +270,7 @@ describe('ST01–ST11 criteria & viewMode', () => {
     p.footVisL = 0.9;
     p.footVisR = 0.9;
     const res = classifyStance([p], SIDE, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST01');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_03');
   });
 
   it('catches camera-facing splayed back foot (ST02) using 2D horizontal foot foreshortening even at 40% tolerance', () => {
@@ -287,7 +286,7 @@ describe('ST01–ST11 criteria & viewMode', () => {
     const rules40 = { ...DEFAULT_RULES, params: { ...DEFAULT_RULES.params, 'camera.stanceTolerancePct': { on: true, min: 0, max: 40 } } };
     const res = classifyStance([p], 0, 1, undefined, rules40, undefined, true, 0.25, 'front');
     expect(res.sure).toBe(true);
-    expect(res.issues.map((i) => i.key)).toContain('ST02');
+    expect(res.issues.map((i) => i.key)).toContain('d01_04');
   });
 
   it('does not falsely flag ST02 on a textbook 30° Ap kubi back foot with moderate 2D shortening (ratio ~0.56)', () => {
@@ -302,7 +301,7 @@ describe('ST01–ST11 criteria & viewMode', () => {
     p.footSpan2DR = 0.067; // ~0.56 ratio (previously misread as acos(0.56) = 56 deg!)
     const rules30 = { ...DEFAULT_RULES, params: { ...DEFAULT_RULES.params, 'camera.stanceTolerancePct': { on: true, min: 0, max: 30 } } };
     const res = classifyStance([p], SIDE, 1, undefined, rules30, undefined, true, 0.25, 'front');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST02');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_04');
   });
 
   it('never outputs a stance whose detect toggle is disabled, falling back to the nearest enabled stance', () => {

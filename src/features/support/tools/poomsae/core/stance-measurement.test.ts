@@ -13,6 +13,8 @@ import {
   smoothstep,
 } from './stance-measurement';
 import { classifyStance } from './stance';
+import { faultText } from './deductions';
+import { isFaultId } from './rules';
 import { scorePoomsae } from './scoring';
 import type { PoseSample } from './scoring';
 import type { StanceName } from './stance';
@@ -361,7 +363,7 @@ describe('Phase 6 — Synthetic Ground-Truth & Koryo Fixture Benchmark', () => {
     expect(rmse).toBeLessThan(0.01);
   });
 
-  it('keeps ST03/ST04/ST07/ST08 strictly UNOBSERVABLE (never PASS/FAIL) when occluded or front-facing', () => {
+  it('keeps d01_01/d01_11 strictly UNOBSERVABLE (never PASS/FAIL) when occluded or front-facing', () => {
     const res = classifyStance(
       [
         {
@@ -387,15 +389,61 @@ describe('Phase 6 — Synthetic Ground-Truth & Koryo Fixture Benchmark', () => {
       'front',
     );
     const byKey = new Map((res.criteria ?? []).map((c) => [c.key, c.status]));
-    expect(byKey.get('ST03')).toBe('UNOBSERVABLE');
-    expect(byKey.get('ST07')).toBe('UNOBSERVABLE');
-    expect(byKey.get('ST08')).toBe('UNOBSERVABLE');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST03');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST07');
-    expect(res.issues.map((i) => i.key)).not.toContain('ST08');
+    expect(byKey.get('d01_01')).toBe('UNOBSERVABLE');
+    expect(byKey.get('d01_11')).toBe('UNOBSERVABLE');
+    expect(byKey.get('d01_07')).toBe('UNOBSERVABLE');
+    expect(byKey.get('d01_09')).toBe('UNOBSERVABLE');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_01');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_11');
     expect(res.coverage).toBeLessThan(1);
     expect(res.debug).toBeDefined();
     expect(res.debug!.measurementCoverage).toBe(res.coverage);
+  });
+
+  it('uses ground-plane normal for d01_11 so a flat foot on a 12° pitched floor is PASS', () => {
+    const rad = (12 * Math.PI) / 180;
+    const normal = { x: 0, y: Math.cos(rad), z: -Math.sin(rad) };
+    // Toe is 0.20 m ahead in +Z; on a 12° tilted floor, heel sits dy = 0.20 * tan(12°) ≈ 0.0425 m higher in raw Y.
+    const dy = 0.20 * Math.tan(rad);
+    const res = classifyStance(
+      [
+        {
+          pelvis: { x: 0, y: 0.9, z: 0 },
+          neck: { x: 0, y: 1.4, z: 0 },
+          hipL: { x: 0.1, y: 0.9, z: 0 },
+          hipR: { x: -0.1, y: 0.9, z: 0 },
+          kneeL: { x: 0.1, y: 0.5, z: 0 },
+          kneeR: { x: -0.1, y: 0.5, z: 0 },
+          ankleL: { x: 0.1, y: 0.08, z: 0 },
+          ankleR: { x: -0.1, y: 0.08, z: 0 },
+          heelL: { x: 0.1, y: dy, z: 0 },
+          toeL: { x: 0.1, y: 0, z: 0.20 },
+          heelR: { x: -0.1, y: dy, z: 0 },
+          toeR: { x: -0.1, y: 0, z: 0.20 },
+          footVisL: 0.95,
+          footVisR: 0.95,
+        },
+      ],
+      0,
+      1.0,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      0.25,
+      'front',
+      undefined,
+      undefined,
+      { normal, source: 'floor_contacts', confidence: 0.9, pitchDeg: -12, rollDeg: 0, validSampleCount: 15, fallbackReason: null },
+    );
+    const d11 = (res.criteria ?? []).find((c) => c.key === 'd01_11');
+    expect(d11?.status).toBe('PASS');
+    expect(res.issues.map((i) => i.key)).not.toContain('d01_11');
+  });
+
+  it('keeps legacy saved fault keys readable via canonicalFaultId in faultText', () => {
+    expect(faultText({ key: 'ST03', value: 3.8, ideal: [1.9, 4.6], unit: 'foot' })).toContain('Tấn quá dài hoặc quá ngắn');
+    expect(faultText({ key: 'd01_01', value: 3.8, ideal: [1.9, 4.6], unit: 'foot' })).toContain('Tấn quá dài hoặc quá ngắn');
   });
 
   it('maintains one invariant measured_2d footUnit and realistic Ap kubi / Dwit kubi lengths on koryo-run.json.gz', () => {
@@ -417,6 +465,14 @@ describe('Phase 6 — Synthetic Ground-Truth & Koryo Fixture Benchmark', () => {
     const sources = new Set(d.holds.map((h) => h.stance.debug?.footUnitSource).filter(Boolean));
     expect(sources.size).toBe(1);
     expect(sources.has('measured_2d')).toBe(true);
+
+    // Every runtime deduction key is a canonical FaultId (ZERO STxx emitted).
+    for (const ded of d.deductions) {
+      for (const issue of ded.issues) {
+        expect(isFaultId(issue.key)).toBe(true);
+        expect(issue.key).not.toMatch(/^ST\d+/);
+      }
+    }
 
     // Verify Ap kubi at ~9.35s & ~14.0s and Dwit kubi at ~11.5s are much closer to textbook than legacy 5.3L/4.7L.
     const holdAt = (t: number) => d.holds.find((h) => Math.abs((h.tJudge ?? h.t0) - t) <= 0.6);

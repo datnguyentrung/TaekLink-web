@@ -459,7 +459,10 @@ export function classifyStance(
   const canJudgeToeYaw = !isLong || depthOK;
   const minToeLen = isLong ? 0.08 : 0.04;
 
-  // d01_03: front/left toe yaw
+  // d01_03: front/left toe yaw, compensating diagonal angle between rear->front ankle line and travel axis.
+  const diagAlong = Math.max(effAlong, Math.abs(fa.z - ra.z));
+  const diagAcross = Math.max(effAcross, Math.abs(fa.x - ra.x));
+  const diagOffsetDeg = isLong && diagAlong >= 0.05 ? Math.min(25, (Math.atan2(diagAcross, diagAlong) * 180) / Math.PI) : 0;
   if (paramOn('frontToe')) {
     if (!canJudgeToeYaw || footStepInconsistent || !frontFootOK || footHorizontalLen(frontHeel, frontToe) < minToeLen) {
       record('d01_03', 'UNOBSERVABLE', { confidence: frontVis, reason: !canJudgeToeYaw ? 'depth_unseen' : footStepInconsistent ? 'step_axis_mismatch' : 'front_foot_occluded' });

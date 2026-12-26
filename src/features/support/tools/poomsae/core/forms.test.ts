@@ -21,9 +21,9 @@ describe('form data', () => {
 describe('faults against the chosen form', () => {
   const eight = Array.from({ length: 8 }, (_, i) => count(i + 1));
 
-  it('takes 0.1 for a sure wrong stance and 0.3 for a wrong or missing move', () => {
+  it('takes 0.3 for a sure wrong stance, wrong move, or missing move (canonical d03_01/d03_05/d03_08)', () => {
     const counts = eight.map((x) => (x.c === 2 ? count(2, { found: 'apSeogi' }) : x.c === 4 ? count(4, { wrongMove: true }) : x));
-    expect(kinds(result(counts, 0.9, [6]))).toEqual(['wrongStance 0.1', 'wrongMove 0.3', 'skipped 0.3']);
+    expect(kinds(result(counts, 0.9, [6]))).toEqual(['wrongStance 0.3', 'wrongMove 0.3', 'skipped 0.3']);
   });
 
   it('keeps the 0.3 faults for a well read run only', () => {
