@@ -11,7 +11,7 @@ import type { FormResult } from './choreography';
 
 /** Deduction kinds observed on the reference site. The choreography ones need the form to be chosen. */
 export type DeductionKind = 'technique' | 'stance' | 'wobble' | 'footShift' | 'endAway' | 'balance' | 'gaze' | 'heelTurn' | 'wrongStance' | 'wrongLead' | 'wrongMove' | 'skipped' | 'swapped' | 'offLine';
-export interface FaultIssue { key: string; value: number; ideal: [number, number]; unit: string; /** True for symmetrical stances (moa, naranhi, juchum) so left/right labels render instead of front/back. */ symmetric?: boolean; /** What this fault costs, once the rule set has priced it. */ points?: number }
+export interface FaultIssue { key: string; value: number; ideal: [number, number]; unit: string; /** True for symmetrical stances (moa, naranhi, juchum) so left/right labels render instead of front/back. */ symmetric?: boolean; /** Leg side for leg-specific faults such as `d01_07`. */ side?: 'L' | 'R'; /** Raw signed metric in metres when available. */ rawM?: number; /** What this fault costs, once the rule set has priced it. */ points?: number }
 export interface Deduction { t: number; t1: number; kind: DeductionKind; points: number; issues: FaultIssue[]; subject?: string; holdIndex?: number; techniqueIndex?: number }
 
 export const MINOR = 0.1, MAJOR = 0.3;
@@ -55,7 +55,9 @@ export function faultText(i: FaultIssue): string {
     d01_04: `Sai góc mũi chân ${i.symmetric ? 'phải' : 'sau'}: ${v}° (chuẩn ${a}–${b}°)`,
     d01_05: `Sai độ gập đầu gối trước: ${v}° (chuẩn ${a}–${b}°)`,
     d01_06: `Sai độ gập đầu gối sau: ${v}° (chuẩn ${a}–${b}°)`,
-    d01_07: 'Sai hướng đầu gối',
+    d01_07: i.unit === 'pct'
+      ? `Sai hướng đầu gối${i.side ? ` ${i.side === 'L' ? 'trái' : 'phải'}` : ''}: ${v > 0 ? `+${v}` : v}% (${v > b ? 'đổ vào trong' : 'mở quá ra ngoài'}, chuẩn ${a}…+${b}%)`
+      : 'Sai hướng đầu gối',
     d01_08: `Sai phân bổ trọng lượng: chân trước ${v}% (chuẩn ${a}–${b}%)`,
     d01_09: `Trọng tâm quá cao hoặc quá thấp: hạ ${v} cm (tối thiểu ${a} cm)`,
     d01_10: `Thân người không thẳng: nghiêng ${v}° (tối đa ${b}°)`,
@@ -78,7 +80,15 @@ export function faultText(i: FaultIssue): string {
 }
 export const KIND_LABEL: Record<DeductionKind, string> = { technique: 'Kỹ thuật', stance: 'Thế tấn', wobble: 'Tấn không vững', footShift: 'Chân bị xê dịch', endAway: 'Điểm kết thúc', gaze: 'Ánh mắt (sigseon)', heelTurn: 'Xoay bàn chân', balance: 'Mất thăng bằng', wrongStance: 'Sai tấn so với bài', wrongLead: 'Sai chân trước, chân sau', wrongMove: 'Sai động tác', skipped: 'Thiếu nhịp', swapped: 'Đổi thứ tự', offLine: 'Lệch trục' };
 
-const asFault = (i: Issue | StanceIssue): FaultIssue => ({ key: i.key, value: i.value, ideal: [i.ideal[0], i.ideal[1]], unit: i.unit, ...('symmetric' in i && i.symmetric ? { symmetric: true } : {}) });
+const asFault = (i: Issue | StanceIssue): FaultIssue => ({
+  key: i.key,
+  value: i.value,
+  ideal: [i.ideal[0], i.ideal[1]],
+  unit: i.unit,
+  ...('symmetric' in i && i.symmetric ? { symmetric: true } : {}),
+  ...('side' in i && i.side ? { side: i.side } : {}),
+  ...('rawM' in i && i.rawM !== undefined ? { rawM: i.rawM } : {}),
+});
 
 /** Generate free-practice deductions from the analysed run (rules from the site's non-form branch; see doc §A). */
 export function buildDeductions(r: Run, standing: number, techniques: (Technique & { t1?: number })[], holds: HoldReport[], rules: ScoringRules = DEFAULT_RULES): Deduction[] {

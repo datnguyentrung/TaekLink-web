@@ -763,3 +763,201 @@ export function evaluateFootOrientationReliability(input: FootOrientationInput):
   const confidence = Math.round(clamp01(vis * (0.5 + 0.3 * lenScore + 0.2 * stabScore)) * 100) / 100;
   return { observable: true, confidence, horizLenRatio, madDeg };
 }
+
+// -------------------------------------------------------------------------------------------------
+// Signed Knee Deviation (local hip -> ankle axis, normalized by athlete leg length)
+// -------------------------------------------------------------------------------------------------
+
+export interface KneeLegSample {
+  hip: Vec3;
+  knee: Vec3;
+  ankle: Vec3;
+  hipL: Vec3;
+  hipR: Vec3;
+}
+
+export interface SignedKneeDeviationInput {
+  side: 'L' | 'R';
+  samples: KneeLegSample[];
+  groundPlane: GroundPlane;
+  /** Visibility score for this leg (0..1). When < 0.7, marked UNOBSERVABLE. */
+  vis: number;
+  /** Camera yaw relative to stance forward (`0` = front/back, `±π/2` = pure side-on). */
+  camYawRad: number;
+  /** Whether the stance view plane allows medial-lateral observation (frontal / oblique). */
+  viewObservable: boolean;
+  /** Optional supplementary foot orientation reliability (only used when `.observable === true`). */
+  footReliability?: FootOrientationReliability;
+  /** Optional median foot vector projected onto ground plane (only read when `footReliability?.observable`). */
+  footDir?: { x: number; z: number };
+}
+
+export interface SignedKneeDeviationResult {
+  side: 'L' | 'R';
+  observable: boolean;
+  confidence: number;
+  /** Median signed perpendicular deviation from `hip -> ankle` axis in metres (`+` inward/medial, `-` outward/lateral). */
+  signedDevM: number | null;
+  /** Median signed deviation normalized as % of leg length (`+` inward/medial, `-` outward/lateral). */
+  signedDevPct: number | null;
+  /** Frame-to-frame stability (MAD of `signedDevPct` across samples). */
+  madPct: number | null;
+  /** Number of valid frames aggregated. */
+  sampleCount: number;
+  /** True only when foot orientation passed reliability gating and was used as a supplementary reference. */
+  footRefUsed: boolean;
+  /** Optional signed alignment angle (deg) between knee offset and foot direction when `footRefUsed === true`. */
+  footRefAngleDeg: number | null;
+  /** Reason when `observable === false`. */
+  reason?: string;
+}
+
+const MIN_KNEE_COS_YAW = 0.55; // allows frontal & moderate oblique views; rejects near side-on
+const MAX_KNEE_MAD_PCT = 6.0;
+
+/**
+ * Measure a bent leg's **Signed Knee Deviation** relative to its own local `hip -> ankle` axis.
+ * - Positive (`+`): medial / inward collapse toward the body midline.
+ * - Negative (`-`): lateral / outward opening away from the body midline.
+ * - Normalized by the athlete's frame-level leg length (`|knee - hip| + |ankle - knee|`) so it is
+ *   scale-invariant across children and adults.
+ * - Aggregates across multiple stable hold frames via median to suppress single-frame jitter.
+ * - Foot direction is ONLY consulted as a supplementary reference when `footReliability.observable` is true.
+ * - NOTE: This is a pose-derived geometric proxy, NOT a direct clinical anatomical valgus/varus measurement.
+ */
+export function measureSignedKneeDeviation(input: SignedKneeDeviationInput): SignedKneeDeviationResult {
+  const { side, samples, groundPlane, vis, camYawRad, viewObservable, footReliability, footDir } = input;
+  const footRefUsed = Boolean(footReliability?.observable && footDir && Math.hypot(footDir.x, footDir.z) >= 0.04);
+
+  const empty = (reason: string, confidence = 0): SignedKneeDeviationResult => ({
+    side,
+    observable: false,
+    confidence,
+    signedDevM: null,
+    signedDevPct: null,
+    madPct: null,
+    sampleCount: 0,
+    footRefUsed: false,
+    footRefAngleDeg: null,
+    reason,
+  });
+
+  if (!viewObservable || Math.abs(Math.cos(camYawRad)) < MIN_KNEE_COS_YAW) {
+    return empty('view_not_frontal');
+  }
+  if (vis < 0.7) {
+    return empty('leg_occluded', Math.round(clamp01(vis) * 100) / 100);
+  }
+  if (!samples.length) {
+    return empty('no_samples');
+  }
+
+  const gn = groundPlane.normal;
+  const projPlane = (v: Vec3): Vec3 => {
+    const d = v.x * gn.x + v.y * gn.y + v.z * gn.z;
+    return { x: v.x - d * gn.x, y: v.y - d * gn.y, z: v.z - d * gn.z };
+  };
+
+  const devMs: number[] = [];
+  const devPcts: number[] = [];
+  const refAngles: number[] = [];
+
+  for (const s of samples) {
+    const haX = s.ankle.x - s.hip.x;
+    const haY = s.ankle.y - s.hip.y;
+    const haZ = s.ankle.z - s.hip.z;
+    const haLen2 = haX * haX + haY * haY + haZ * haZ;
+    if (haLen2 < 0.04) continue;
+
+    const hkX = s.knee.x - s.hip.x;
+    const hkY = s.knee.y - s.hip.y;
+    const hkZ = s.knee.z - s.hip.z;
+    const kaX = s.ankle.x - s.knee.x;
+    const kaY = s.ankle.y - s.knee.y;
+    const kaZ = s.ankle.z - s.knee.z;
+
+    const t = (hkX * haX + hkY * haY + hkZ * haZ) / haLen2;
+    const off: Vec3 = {
+      x: hkX - t * haX,
+      y: hkY - t * haY,
+      z: hkZ - t * haZ,
+    };
+
+    // Pelvis medial-lateral axis projected onto the ground plane (right hip -> left hip).
+    const pelvLat = projPlane({
+      x: s.hipL.x - s.hipR.x,
+      y: s.hipL.y - s.hipR.y,
+      z: s.hipL.z - s.hipR.z,
+    });
+    const pelvLen = Math.hypot(pelvLat.x, pelvLat.y, pelvLat.z);
+    if (pelvLen < 0.08) continue;
+
+    const uLatX = pelvLat.x / pelvLen;
+    const uLatY = pelvLat.y / pelvLen;
+    const uLatZ = pelvLat.z / pelvLen;
+    // Left leg moving inward (toward right hip) = -uLat; right leg moving inward (toward left hip) = +uLat.
+    const medialSign = side === 'L' ? -1 : 1;
+    const offPlane = projPlane(off);
+    const signedM = (offPlane.x * uLatX + offPlane.y * uLatY + offPlane.z * uLatZ) * medialSign;
+
+    const legLen = Math.hypot(hkX, hkY, hkZ) + Math.hypot(kaX, kaY, kaZ);
+    const safeLegLen = legLen >= 0.35 ? legLen : AVATAR_LEG_M;
+    devMs.push(signedM);
+    devPcts.push((signedM / safeLegLen) * 100);
+
+    if (footRefUsed && footDir) {
+      const fl = Math.hypot(footDir.x, footDir.z);
+      const kv = projPlane({ x: hkX, y: hkY, z: hkZ });
+      const kl = Math.hypot(kv.x, kv.z);
+      if (kl >= 0.05 && fl >= 0.04) {
+        const cos = Math.max(-1, Math.min(1, (kv.x * footDir.x + kv.z * footDir.z) / (kl * fl)));
+        refAngles.push((Math.acos(cos) * 180) / Math.PI);
+      }
+    }
+  }
+
+  if (!devPcts.length) {
+    return empty('degenerate_leg_geometry');
+  }
+
+  const signedDevM = Math.round(median(devMs) * 1000) / 1000;
+  const signedDevPct = Math.round(median(devPcts) * 10) / 10;
+  const madPct = devPcts.length >= 3
+    ? Math.round(median(devPcts.map((v) => Math.abs(v - signedDevPct))) * 10) / 10
+    : null;
+  const footRefAngleDeg = refAngles.length ? Math.round(median(refAngles)) : null;
+
+  if (madPct !== null && madPct > MAX_KNEE_MAD_PCT) {
+    return {
+      side,
+      observable: false,
+      confidence: 0.3,
+      signedDevM,
+      signedDevPct,
+      madPct,
+      sampleCount: devPcts.length,
+      footRefUsed,
+      footRefAngleDeg,
+      reason: 'knee_deviation_unstable',
+    };
+  }
+
+  const viewScore = clamp01((Math.abs(Math.cos(camYawRad)) - MIN_KNEE_COS_YAW) / 0.45);
+  const stabScore = madPct !== null ? clamp01(1 - madPct / (MAX_KNEE_MAD_PCT * 1.5)) : 0.8;
+  const sampleScore = clamp01(devPcts.length / 5);
+  const confidence = Math.round(
+    clamp01(vis * Math.min(1, 0.55 + 0.45 * groundPlane.confidence) * (0.45 + 0.25 * viewScore + 0.2 * stabScore + 0.1 * sampleScore)) * 100,
+  ) / 100;
+
+  return {
+    side,
+    observable: true,
+    confidence,
+    signedDevM,
+    signedDevPct,
+    madPct,
+    sampleCount: devPcts.length,
+    footRefUsed,
+    footRefAngleDeg,
+  };
+}

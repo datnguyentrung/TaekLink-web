@@ -242,13 +242,15 @@ export function MeasurementDiagnostics({
               {criteria.map((c) => {
                 const spec = FAULT_BY_ID.get(c.key);
                 const label = spec ? `${spec.label} (${spec.group} · −${(spec.level / 10).toFixed(1)})` : c.key;
+                const sideStr = c.side ? `chân ${c.side === 'L' ? 'trái' : 'phải'}` : '';
                 const valStr =
                   c.value !== undefined
-                    ? `${c.value}${c.unit === 'foot' ? 'L' : c.unit === 'deg' ? '°' : c.unit === 'pct' ? '%' : c.unit === 'cm' ? ' cm' : ''}`
+                    ? `${c.key === 'd01_07' && c.value > 0 ? '+' : ''}${c.value}${c.unit === 'foot' ? 'L' : c.unit === 'deg' ? '°' : c.unit === 'pct' ? '%' : c.unit === 'cm' ? ' cm' : ''}`
                     : '';
+                const rawStr = c.rawM !== undefined ? `${c.rawM > 0 ? '+' : ''}${Math.round(c.rawM * 1000) / 10} cm` : '';
                 const idealStr = c.ideal ? `chuẩn ${c.ideal[0]}–${c.ideal[1]}` : '';
                 const confStr = c.confidence !== undefined ? `${Math.round(c.confidence * 100)}%` : '';
-                const meta = [valStr, idealStr, confStr, c.reason].filter(Boolean).join(' · ');
+                const meta = [sideStr, valStr, rawStr, idealStr, confStr, c.reason].filter(Boolean).join(' · ');
                 return (
                   <div
                     key={c.key}

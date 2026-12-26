@@ -7,8 +7,8 @@ import { DEFAULT_RULES, activeParam, isDetectEnabled, stanceTolerancePct } from 
 import type { ScoringRules, FaultId } from './rules';
 import { STANCE_SPECS, computeStanceTolerance } from './stance-spec';
 import type { ScoringViewMode } from './stance-spec';
-import { AVATAR_LEG_M, estimateGroundPlane, evaluateFootOrientationReliability, measureStanceAdaptive, projectStanceToGround } from './stance-measurement';
-import type { FootUnitEstimate, FootUnitSource, GroundPlane, GroundPlaneSource, MeasurementSource } from './stance-measurement';
+import { AVATAR_LEG_M, estimateGroundPlane, evaluateFootOrientationReliability, measureSignedKneeDeviation, measureStanceAdaptive, projectStanceToGround } from './stance-measurement';
+import type { FootUnitEstimate, FootUnitSource, GroundPlane, GroundPlaneSource, MeasurementSource, SignedKneeDeviationResult } from './stance-measurement';
 
 export type CriterionStatus = 'PASS' | 'FAIL' | 'UNOBSERVABLE' | 'NOT_APPLICABLE';
 
@@ -20,6 +20,10 @@ export interface CriterionResult {
   unit?: 'foot' | 'deg' | 'pct' | 'cm';
   confidence?: number;
   reason?: string;
+  /** Leg side for leg-specific criteria such as `d01_07`. */
+  side?: 'L' | 'R';
+  /** Raw signed metric in metres when available (e.g. `d01_07` signed deviation). */
+  rawM?: number;
 }
 
 export interface StanceMeasurementDebug {
@@ -56,7 +60,7 @@ export interface PoseJoints {
   footSpan2DL?: number; footSpan2DR?: number;
 }
 export type StanceName = 'moa' | 'naranhi' | 'juchum' | 'beom' | 'dwitKubi' | 'apKubi' | 'apSeogi' | 'hakdari';
-export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm'; symmetric?: boolean }
+export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm'; symmetric?: boolean; side?: 'L' | 'R'; rawM?: number }
 export interface StanceResult {
   name: StanceName;
   sure: boolean;
@@ -312,7 +316,8 @@ export function classifyStance(
   const midWithFeet = mid.filter((j) => j.heelL && j.heelR && j.toeL && j.toeR);
   const avgVis = (side: 'L' | 'R') => {
     const key = side === 'L' ? 'footVisL' : 'footVisR';
-    const vals = midWithFeet.map((j) => j[key] ?? 0);
+    const src = midWithFeet.length ? midWithFeet : mid.filter((j) => j[key] !== undefined);
+    const vals = src.map((j) => j[key] ?? 0);
     return vals.length ? median(vals) : 0;
   };
   const meanOpt = (side: 'L' | 'R', part: 'heel' | 'toe'): Vec3 | undefined => {
@@ -440,9 +445,17 @@ export function classifyStance(
     const r = rules.params[`${name}.${param}`];
     return r ? r.on : true;
   };
-  const push = (key: FaultId, value: number, ideal: [number, number], unit: StanceIssue['unit'], symmetric = false) => {
+  const push = (key: FaultId, value: number, ideal: [number, number], unit: StanceIssue['unit'], symmetric = false, extra?: { side?: 'L' | 'R'; rawM?: number }) => {
     if (!groupOn) return;
-    issues.push({ key, value: unit === 'pct' || unit === 'deg' ? Math.round(value) : round1(value), ideal, unit, ...(symmetric ? { symmetric: true } : {}) });
+    issues.push({
+      key,
+      value: unit === 'pct' || unit === 'deg' ? Math.round(value) : round1(value),
+      ideal,
+      unit,
+      ...(symmetric ? { symmetric: true } : {}),
+      ...(extra?.side ? { side: extra.side } : {}),
+      ...(extra?.rawM !== undefined ? { rawM: extra.rawM } : {}),
+    });
   };
   const criteria: CriterionResult[] = [];
   const record = (key: FaultId, status: CriterionStatus, extra?: Omit<CriterionResult, 'key' | 'status'>) => {
@@ -620,41 +633,79 @@ export function classifyStance(
     }
   }
 
-  // d01_07: knee direction relative to foot direction projected onto the ground plane
-  if (spec.kneeAlignDeg === null) {
+  // d01_07: Signed Knee Deviation relative to each bent leg's local hip -> ankle axis
+  // (pose-derived geometric proxy normalized by athlete leg length; NOT clinical valgus/varus).
+  if (spec.kneeDevPct === null) {
     record('d01_07', 'NOT_APPLICABLE');
   } else {
-    const gn = gp.normal;
-    const projPlane = (v: Vec3): Vec3 => {
-      const d = v.x * gn.x + v.y * gn.y + v.z * gn.z;
-      return { x: v.x - d * gn.x, y: v.y - d * gn.y, z: v.z - d * gn.z };
-    };
-    const checks: { hip: Vec3; knee: Vec3; heel?: Vec3; toe?: Vec3; vis: number; req: 'straight' | 'bent' }[] = [
-      { hip: p[`hip${lead}` as 'hipL'], knee: p[`knee${lead}` as 'kneeL'], heel: frontHeel, toe: frontToe, vis: frontVis, req: spec.frontKnee },
-      { hip: p[`hip${rear}` as 'hipL'], knee: p[`knee${rear}` as 'kneeL'], heel: backHeel, toe: backToe, vis: backVis, req: spec.backKnee },
+    const [minSpec, maxSpec] = spec.kneeDevPct;
+    const lo = Math.round(minSpec - tol.marginKneePct);
+    const hi = Math.round(maxSpec + tol.marginKneePct);
+    const ideal: [number, number] = [lo, hi];
+    const legChecks: { side: 'L' | 'R'; vis: number; req: 'straight' | 'bent'; heel?: Vec3; toe?: Vec3; rel: typeof frontRel }[] = [
+      { side: lead, vis: frontVis, req: spec.frontKnee, heel: frontHeel, toe: frontToe, rel: frontRel },
+      { side: rear, vis: backVis, req: spec.backKnee, heel: backHeel, toe: backToe, rel: backRel },
     ];
-    let worstDev: number | null = null;
-    let bestConf = 0;
-    for (const ch of checks) {
-      if (ch.req !== 'bent' || !widthOK || ch.vis < 0.7 || !ch.heel || !ch.toe) continue;
-      if (footHorizontalLen(ch.heel, ch.toe) < 0.08) continue;
-      const kv = projPlane(sub(ch.knee, ch.hip));
-      const fv = projPlane(sub(ch.toe, ch.heel));
-      const kl = Math.hypot(kv.x, kv.y, kv.z), fl = Math.hypot(fv.x, fv.y, fv.z);
-      if (kl < 0.05 || fl < 0.06) continue;
-      const cos = Math.max(-1, Math.min(1, (kv.x * fv.x + kv.y * fv.y + kv.z * fv.z) / (kl * fl)));
-      const dev = (Math.acos(cos) * 180) / Math.PI;
-      if (worstDev === null || dev > worstDev) worstDev = dev;
-      bestConf = Math.max(bestConf, Math.min(ch.vis, gp.confidence));
+    const results: SignedKneeDeviationResult[] = [];
+    for (const ch of legChecks) {
+      if (ch.req !== 'bent') continue;
+      const samples = mid.map((j) => ({
+        hip: j[`hip${ch.side}` as 'hipL'],
+        knee: j[`knee${ch.side}` as 'kneeL'],
+        ankle: j[`ankle${ch.side}` as 'ankleL'],
+        hipL: j.hipL,
+        hipR: j.hipR,
+      }));
+      const footDirVec = ch.rel.observable && ch.heel && ch.toe
+        ? { x: ch.toe.x - ch.heel.x, z: ch.toe.z - ch.heel.z }
+        : undefined;
+      results.push(measureSignedKneeDeviation({
+        side: ch.side,
+        samples,
+        groundPlane: gp,
+        vis: ch.vis,
+        camYawRad: camYaw,
+        viewObservable: widthOK || Math.abs(Math.cos(camYaw)) >= 0.55,
+        footReliability: ch.rel,
+        footDir: footDirVec,
+      }));
     }
-    const maxAlign = Math.round(spec.kneeAlignDeg + tol.marginDeg);
-    if (worstDev === null) {
-      record('d01_07', 'UNOBSERVABLE', { reason: !widthOK ? 'view_not_frontal' : 'foot_or_knee_occluded' });
-    } else if (worstDev > maxAlign) {
-      push('d01_07', worstDev, [0, maxAlign], 'deg');
-      record('d01_07', 'FAIL', { value: Math.round(worstDev), ideal: [0, maxAlign], unit: 'deg', confidence: bestConf });
+    const observable = results.filter((r) => r.observable && r.signedDevPct !== null);
+    if (!observable.length) {
+      const reason = results.find((r) => r.reason)?.reason ?? (!widthOK ? 'view_not_frontal' : 'leg_occluded');
+      record('d01_07', 'UNOBSERVABLE', { reason });
     } else {
-      record('d01_07', 'PASS', { value: Math.round(worstDev), ideal: [0, maxAlign], unit: 'deg', confidence: bestConf });
+      // Pick the leg with the largest violation outside [lo, hi]; if all pass, pick the largest |signedDevPct|.
+      const overshoot = (v: number) => (v < lo ? lo - v : v > hi ? v - hi : 0);
+      const worst = observable.reduce((a, b) => {
+        const oa = overshoot(a.signedDevPct!), ob = overshoot(b.signedDevPct!);
+        if (ob !== oa) return ob > oa ? b : a;
+        return Math.abs(b.signedDevPct!) > Math.abs(a.signedDevPct!) ? b : a;
+      });
+      const devPct = worst.signedDevPct!;
+      const failed = devPct < lo || devPct > hi;
+      if (failed) {
+        const reason = devPct > hi ? 'inward_knee_collapse' : 'excessive_outward_knee';
+        push('d01_07', devPct, ideal, 'pct', isSymmetric, { side: worst.side, rawM: worst.signedDevM ?? undefined });
+        record('d01_07', 'FAIL', {
+          value: Math.round(devPct),
+          ideal,
+          unit: 'pct',
+          confidence: worst.confidence,
+          side: worst.side,
+          rawM: worst.signedDevM ?? undefined,
+          reason,
+        });
+      } else {
+        record('d01_07', 'PASS', {
+          value: Math.round(devPct),
+          ideal,
+          unit: 'pct',
+          confidence: worst.confidence,
+          side: worst.side,
+          rawM: worst.signedDevM ?? undefined,
+        });
+      }
     }
   }
 

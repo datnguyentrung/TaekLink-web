@@ -29,8 +29,8 @@ export interface StanceSpec {
   backKnee: KneeRequirement;
   /** ST11: nominal trunk lean (deg). */
   leanDeg: number;
-  /** d01_07: max allowed knee-to-foot alignment deviation on ground plane (deg); `null` = straight-leg stance (NOT_APPLICABLE). */
-  kneeAlignDeg: number | null;
+  /** d01_07: acceptable signed knee deviation range `[minOutward, maxMedial]` (% of leg length, `-` outward, `+` inward); `null` = straight-leg stance (NOT_APPLICABLE). */
+  kneeDevPct: readonly [number, number] | null;
   /** d01_09: expected pelvis drop ratio relative to leg length `(standingPelvisY - pelvisY) / AVATAR_LEG_M`. */
   pelvisDropRatio: readonly [number, number];
 }
@@ -47,7 +47,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'straight',
     backKnee: 'straight',
     leanDeg: 0,
-    kneeAlignDeg: null,
+    kneeDevPct: null,
     pelvisDropRatio: [0, 0.08],
   },
   naranhi: {
@@ -61,7 +61,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'straight',
     backKnee: 'straight',
     leanDeg: 0,
-    kneeAlignDeg: null,
+    kneeDevPct: null,
     pelvisDropRatio: [0, 0.08],
   },
   apSeogi: {
@@ -75,7 +75,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'straight',
     backKnee: 'straight',
     leanDeg: 0,
-    kneeAlignDeg: null,
+    kneeDevPct: null,
     pelvisDropRatio: [0.02, 0.12],
   },
   apKubi: {
@@ -89,7 +89,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'straight',
     leanDeg: 0,
-    kneeAlignDeg: 12,
+    kneeDevPct: [-8, 3],
     pelvisDropRatio: [0.14, 0.34],
   },
   dwitKubi: {
@@ -103,7 +103,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
-    kneeAlignDeg: 15,
+    kneeDevPct: [-12, 3],
     pelvisDropRatio: [0.12, 0.32],
   },
   juchum: {
@@ -117,7 +117,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
-    kneeAlignDeg: 15,
+    kneeDevPct: [-14, 3],
     pelvisDropRatio: [0.16, 0.38],
   },
   beom: {
@@ -131,7 +131,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
-    kneeAlignDeg: 15,
+    kneeDevPct: [-10, 3],
     pelvisDropRatio: [0.12, 0.34],
   },
   hakdari: {
@@ -145,7 +145,7 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
-    kneeAlignDeg: 12,
+    kneeDevPct: [-8, 3],
     pelvisDropRatio: [0.04, 0.22],
   },
 };
@@ -159,14 +159,16 @@ export interface StanceTolerance {
   marginPct: number;
   /** Max allowed heel lift in L when heel must stay flat (d01_11). */
   heelFlatL: number;
+  /** Allowed signed knee deviation margin (% of leg length) for d01_07. */
+  marginKneePct: number;
   /** Allowed pelvis drop ratio margin relative to leg length (d01_09). */
   marginDropRatio: number;
 }
 
 /**
  * Derive per-criterion tolerances from the single user-configurable `stanceTolerancePct` (%).
- * - At `0%`: exact base spec tolerances (`±0.05L`, `±5°`, `±5%`, `0.03L` heel flat, `±2%` drop).
- * - At `15%` (default): practical MediaPipe single-camera margins (`>=0.15L`, `±11°`, `±12.5%`, `0.105L`, `±5%` drop).
+ * - At `0%`: exact base spec tolerances (`±0.05L`, `±5°`, `±5%`, `0.03L` heel flat, `±0.5%` knee dev, `±2%` drop).
+ * - At `15%` (default): practical MediaPipe single-camera margins (`>=0.15L`, `±11°`, `±12.5%`, `0.105L`, `±2%` knee dev, `±5%` drop).
  */
 export function computeStanceTolerance(tolPct: number): StanceTolerance {
   const clamped = Math.max(0, Math.min(50, Number.isFinite(tolPct) ? tolPct : 15));
@@ -176,6 +178,7 @@ export function computeStanceTolerance(tolPct: number): StanceTolerance {
     marginDeg: 5 + clamped * 0.4,
     marginPct: 5 + clamped * 0.5,
     heelFlatL: 0.03 + k * 0.5,
+    marginKneePct: 0.5 + k * 10,
     marginDropRatio: 0.02 + k * 0.20,
   };
 }

@@ -6,6 +6,8 @@ import {
   AVATAR_LEG_M,
   FALLBACK_FOOT_M,
   estimateGroundPlane,
+  evaluateFootOrientationReliability,
+  measureSignedKneeDeviation,
   measureStanceAdaptive,
   projectStanceToGround,
   quantileSorted,
@@ -554,5 +556,277 @@ describe('Phase 6 — Synthetic Ground-Truth & Koryo Fixture Benchmark', () => {
     if (ap1) expect(ap1.stance.length).toBeLessThan(4.3);
     if (dwit) expect(dwit.stance.length).toBeLessThan(2.8);
     if (ap2) expect(ap2.stance.length).toBeLessThan(4.2);
+
+    // Re-verify Juchum holds at 32.8s, 34.1s, 39.5s:
+    // 32.8s and 34.1s (previously false-positive 57-59° due to hip->knee vs heel->toe) MUST PASS.
+    // 39.5s has a real excessive outward R-knee lean (-16.3% on a ~0.70m leg), so we do NOT loosen
+    // the threshold just to hide it — it must never be misreported as inward collapse.
+    for (const ts of [32.8, 34.1]) {
+      const h = holdAt(ts);
+      expect(h).toBeDefined();
+      const d07 = h!.stance.criteria?.find((c) => c.key === 'd01_07');
+      expect(d07?.status).toBe('PASS');
+      expect(h!.stance.issues.map((i) => i.key)).not.toContain('d01_07');
+      expect(d07?.side).toMatch(/^[LR]$/);
+      expect(d07?.value).toBeLessThanOrEqual(5);
+    }
+    const h395 = holdAt(39.5);
+    expect(h395).toBeDefined();
+    const d07_395 = h395!.stance.criteria?.find((c) => c.key === 'd01_07');
+    expect(['PASS', 'FAIL']).toContain(d07_395?.status);
+    if (d07_395?.status === 'FAIL') {
+      expect(d07_395.reason).toBe('excessive_outward_knee');
+      expect(d07_395.side).toBe('R');
+    }
   }, 30000);
+});
+
+describe('Signed Knee Deviation (d01_07)', () => {
+  const flatGround = {
+    normal: { x: 0, y: 1, z: 0 },
+    source: 'floor_contacts' as const,
+    confidence: 0.9,
+    pitchDeg: 0,
+    rollDeg: 0,
+    validSampleCount: 20,
+    fallbackReason: null,
+  };
+
+  const makeJuchumFrame = (opts: {
+    hipHalf?: number;
+    ankleHalf?: number;
+    kneeHalfL?: number;
+    kneeHalfR?: number;
+    pelvisY?: number;
+    footLen?: number;
+    heelToeZ?: boolean;
+  }) => {
+    const hipHalf = opts.hipHalf ?? 0.14;
+    const ankleHalf = opts.ankleHalf ?? 0.34;
+    const kneeHalfL = opts.kneeHalfL ?? 0.30;
+    const kneeHalfR = opts.kneeHalfR ?? 0.30;
+    const pelvisY = opts.pelvisY ?? 0.72;
+    const footLen = opts.footLen ?? 0.24;
+    const toeZ = opts.heelToeZ === false ? 0.06 : footLen;
+    return {
+      pelvis: { x: 0, y: pelvisY, z: 0 },
+      neck: { x: 0, y: pelvisY + 0.50, z: 0 },
+      hipL: { x: hipHalf, y: pelvisY, z: 0 },
+      hipR: { x: -hipHalf, y: pelvisY, z: 0 },
+      kneeL: { x: kneeHalfL, y: 0.44, z: 0.22 },
+      kneeR: { x: -kneeHalfR, y: 0.44, z: 0.22 },
+      ankleL: { x: ankleHalf, y: 0.08, z: 0 },
+      ankleR: { x: -ankleHalf, y: 0.08, z: 0 },
+      heelL: { x: ankleHalf, y: 0, z: 0 },
+      toeL: { x: ankleHalf, y: 0, z: toeZ },
+      heelR: { x: -ankleHalf, y: 0, z: 0 },
+      toeR: { x: -ankleHalf, y: 0, z: toeZ },
+      footVisL: 0.95,
+      footVisR: 0.95,
+    };
+  };
+
+  it('passes technically correct Juchum seogi and wide Juchum (3.2L) with outward-opened knees', () => {
+    const normalFrames = Array.from({ length: 6 }, () => makeJuchumFrame({ ankleHalf: 0.30, kneeHalfL: 0.27, kneeHalfR: 0.27 }));
+    const resNormal = classifyStance(normalFrames, 0, 0.96, undefined, undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround);
+    const d07Normal = resNormal.criteria?.find((c) => c.key === 'd01_07');
+    expect(resNormal.name).toBe('juchum');
+    expect(d07Normal?.status).toBe('PASS');
+
+    // Wide Juchum (~3.2L, 0.80 m between ankles) with natural outward knee opening (no inward collapse).
+    const wideFrames = Array.from({ length: 6 }, () => makeJuchumFrame({ ankleHalf: 0.40, kneeHalfL: 0.34, kneeHalfR: 0.34 }));
+    const resWide = classifyStance(wideFrames, 0, 0.96, undefined, undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround);
+    const d07Wide = resWide.criteria?.find((c) => c.key === 'd01_07');
+    expect(resWide.name).toBe('juchum');
+    expect(d07Wide?.status).toBe('PASS');
+    expect(d07Wide?.value).toBeLessThanOrEqual(5);
+    expect(d07Wide?.value).toBeGreaterThanOrEqual(-16);
+  });
+
+  it('fails both inward knee collapse (+) and excessive outward knee opening (-)', () => {
+    // Inward collapse: knees pulled well inside hip->ankle line
+    const inwardFrames = Array.from({ length: 6 }, () => makeJuchumFrame({ ankleHalf: 0.32, kneeHalfL: 0.14, kneeHalfR: 0.28 }));
+    const resIn = classifyStance(inwardFrames, 0, 0.96, undefined, undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround);
+    const d07In = resIn.criteria?.find((c) => c.key === 'd01_07');
+    expect(d07In?.status).toBe('FAIL');
+    expect(d07In?.side).toBe('L');
+    expect(d07In?.value).toBeGreaterThan(5);
+    expect(d07In?.reason).toBe('inward_knee_collapse');
+    expect(faultText({ key: 'd01_07', value: d07In!.value!, ideal: d07In!.ideal!, unit: 'pct', side: d07In!.side })).toContain('đổ vào trong');
+
+    // Excessive outward opening: left knee pushed far laterally outside hip->ankle line
+    const outwardFrames = Array.from({ length: 6 }, () => makeJuchumFrame({ ankleHalf: 0.30, kneeHalfL: 0.46, kneeHalfR: 0.28 }));
+    const resOut = classifyStance(outwardFrames, 0, 0.96, undefined, undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround);
+    const d07Out = resOut.criteria?.find((c) => c.key === 'd01_07');
+    expect(d07Out?.status).toBe('FAIL');
+    expect(d07Out?.side).toBe('L');
+    expect(d07Out?.value).toBeLessThan(-16);
+    expect(d07Out?.reason).toBe('excessive_outward_knee');
+    expect(faultText({ key: 'd01_07', value: d07Out!.value!, ideal: d07Out!.ideal!, unit: 'pct', side: d07Out!.side })).toContain('mở quá ra ngoài');
+  });
+
+  it('handles frontal, oblique, and side-on views properly in measureSignedKneeDeviation', () => {
+    const sample = {
+      hipL: { x: 0.14, y: 0.72, z: 0 },
+      hipR: { x: -0.14, y: 0.72, z: 0 },
+      hip: { x: 0.14, y: 0.72, z: 0 },
+      knee: { x: 0.28, y: 0.44, z: 0.22 },
+      ankle: { x: 0.34, y: 0.08, z: 0 },
+    };
+    const frontal = measureSignedKneeDeviation({
+      side: 'L',
+      samples: [sample, sample, sample],
+      groundPlane: flatGround,
+      vis: 0.95,
+      camYawRad: 0,
+      viewObservable: true,
+    });
+    expect(frontal.observable).toBe(true);
+    expect(frontal.signedDevPct).not.toBeNull();
+
+    const oblique = measureSignedKneeDeviation({
+      side: 'L',
+      samples: [sample, sample, sample],
+      groundPlane: flatGround,
+      vis: 0.95,
+      camYawRad: (35 * Math.PI) / 180,
+      viewObservable: true,
+    });
+    expect(oblique.observable).toBe(true);
+
+    const sideOn = measureSignedKneeDeviation({
+      side: 'L',
+      samples: [sample, sample, sample],
+      groundPlane: flatGround,
+      vis: 0.95,
+      camYawRad: Math.PI / 2,
+      viewObservable: false,
+    });
+    expect(sideOn.observable).toBe(false);
+    expect(sideOn.reason).toBe('view_not_frontal');
+  });
+
+  it('does not use collapsed/unreliable foot orientation as a reference', () => {
+    const collapsedRel = evaluateFootOrientationReliability({
+      heel: { x: 0.30, y: 0, z: 0 },
+      toe: { x: 0.30, y: 0, z: 0.08 }, // only 0.32L — collapsed
+      vis: 0.95,
+      footUnit: 0.25,
+      camYawRad: 0,
+    });
+    expect(collapsedRel.observable).toBe(false);
+
+    const sample = {
+      hipL: { x: 0.14, y: 0.72, z: 0 },
+      hipR: { x: -0.14, y: 0.72, z: 0 },
+      hip: { x: 0.14, y: 0.72, z: 0 },
+      knee: { x: 0.28, y: 0.44, z: 0.22 },
+      ankle: { x: 0.34, y: 0.08, z: 0 },
+    };
+    const res = measureSignedKneeDeviation({
+      side: 'L',
+      samples: [sample, sample, sample],
+      groundPlane: flatGround,
+      vis: 0.95,
+      camYawRad: 0,
+      viewObservable: true,
+      footReliability: collapsedRel,
+      footDir: { x: 0, z: 0.08 },
+    });
+    expect(res.observable).toBe(true);
+    expect(res.footRefUsed).toBe(false);
+    expect(res.footRefAngleDeg).toBeNull();
+  });
+
+  it('evaluates d01_07 across apKubi, dwitKubi, beom, and hakdari stances', () => {
+    // Ap kubi (front knee bent straight over ankle)
+    const apKubi = classifyStance(
+      [{
+        pelvis: { x: 0, y: 0.76, z: 0 },
+        neck: { x: 0, y: 1.26, z: 0 },
+        hipL: { x: 0.12, y: 0.76, z: 0.05 },
+        hipR: { x: -0.12, y: 0.76, z: -0.05 },
+        kneeL: { x: 0.12, y: 0.45, z: 0.36 },
+        kneeR: { x: -0.12, y: 0.45, z: -0.22 },
+        ankleL: { x: 0.12, y: 0.08, z: 0.40 },
+        ankleR: { x: -0.12, y: 0.08, z: -0.40 },
+        heelL: { x: 0.12, y: 0, z: 0.40 },
+        toeL: { x: 0.12, y: 0, z: 0.64 },
+        heelR: { x: -0.12, y: 0, z: -0.40 },
+        toeR: { x: -0.02, y: 0, z: -0.20 },
+        footVisL: 0.95,
+        footVisR: 0.95,
+      }],
+      0, 0.96, undefined, undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround,
+    );
+    expect(apKubi.name).toBe('apKubi');
+    expect(apKubi.criteria?.find((c) => c.key === 'd01_07')?.status).toBe('PASS');
+
+    // Hakdari (crane stance with bent standing knee directly over ankle)
+    const hakdari = classifyStance(
+      [{
+        pelvis: { x: 0, y: 0.86, z: 0 },
+        neck: { x: 0, y: 1.36, z: 0 },
+        hipL: { x: 0.10, y: 0.86, z: 0 },
+        hipR: { x: -0.10, y: 0.86, z: 0 },
+        kneeL: { x: 0.12, y: 0.62, z: 0.32 },
+        kneeR: { x: -0.10, y: 0.48, z: 0.14 },
+        ankleL: { x: 0.05, y: 0.46, z: 0.10 },
+        ankleR: { x: -0.10, y: 0.08, z: 0 },
+        heelR: { x: -0.10, y: 0, z: 0 },
+        toeR: { x: -0.10, y: 0, z: 0.24 },
+        footVisL: 0.95,
+        footVisR: 0.95,
+      }],
+      0, 0.96, 'L', undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround,
+    );
+    expect(hakdari.name).toBe('hakdari');
+    expect(hakdari.criteria?.find((c) => c.key === 'd01_07')?.status).toBe('PASS');
+
+    // Dwit kubi (frontal/oblique view — back & front knees bent, weight back, checked via hip->ankle axis)
+    const dwit = classifyStance(
+      [{
+        pelvis: { x: 0, y: 0.72, z: -0.12 },
+        neck: { x: 0, y: 1.22, z: -0.12 },
+        hipL: { x: 0.12, y: 0.72, z: -0.12 },
+        hipR: { x: -0.12, y: 0.72, z: -0.12 },
+        kneeL: { x: 0.12, y: 0.44, z: 0.12 },
+        kneeR: { x: -0.12, y: 0.42, z: -0.02 },
+        ankleL: { x: 0.08, y: 0.08, z: 0.32 },
+        ankleR: { x: -0.08, y: 0.08, z: -0.26 },
+        heelL: { x: 0.08, y: 0, z: 0.32 },
+        toeL: { x: 0.08, y: 0, z: 0.56 },
+        heelR: { x: -0.08, y: 0, z: -0.26 },
+        toeR: { x: 0.16, y: 0, z: -0.26 },
+        footVisL: 0.95,
+        footVisR: 0.95,
+      }],
+      0, 0.96, undefined, undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround,
+    );
+    const dwitD07 = dwit.criteria?.find((c) => c.key === 'd01_07');
+    expect(['dwitKubi', 'beom']).toContain(dwit.name);
+    expect(dwitD07?.status).toBe('PASS');
+
+    // Beom (tiger stance with raised front heel)
+    const beom = classifyStance(
+      [{
+        pelvis: { x: 0, y: 0.78, z: -0.06 },
+        neck: { x: 0, y: 1.28, z: -0.06 },
+        hipL: { x: 0.11, y: 0.78, z: 0 },
+        hipR: { x: -0.11, y: 0.78, z: 0 },
+        kneeL: { x: 0.11, y: 0.46, z: 0.18 },
+        kneeR: { x: -0.11, y: 0.44, z: 0.12 },
+        ankleL: { x: 0.10, y: 0.14, z: 0.14 },
+        ankleR: { x: -0.10, y: 0.08, z: -0.08 },
+        heelL: { x: 0.10, y: 0.08, z: 0.14 },
+        toeL: { x: 0.10, y: 0, z: 0.36 },
+        heelR: { x: -0.10, y: 0, z: -0.08 },
+        toeR: { x: -0.02, y: 0, z: 0.14 },
+        footVisL: 0.95,
+        footVisR: 0.95,
+      }],
+      0, 0.96, undefined, undefined, undefined, true, 0.25, 'front', undefined, undefined, flatGround,
+    );
+    expect(beom.criteria?.find((c) => c.key === 'd01_07')?.status).toBe('PASS');
+  });
 });
