@@ -29,6 +29,10 @@ export interface StanceSpec {
   backKnee: KneeRequirement;
   /** ST11: nominal trunk lean (deg). */
   leanDeg: number;
+  /** d01_07: max allowed knee-to-foot alignment deviation on ground plane (deg); `null` = straight-leg stance (NOT_APPLICABLE). */
+  kneeAlignDeg: number | null;
+  /** d01_09: expected pelvis drop ratio relative to leg length `(standingPelvisY - pelvisY) / AVATAR_LEG_M`. */
+  pelvisDropRatio: readonly [number, number];
 }
 
 export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
@@ -43,6 +47,8 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'straight',
     backKnee: 'straight',
     leanDeg: 0,
+    kneeAlignDeg: null,
+    pelvisDropRatio: [0, 0.08],
   },
   naranhi: {
     frontToeDeg: 0,
@@ -55,6 +61,8 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'straight',
     backKnee: 'straight',
     leanDeg: 0,
+    kneeAlignDeg: null,
+    pelvisDropRatio: [0, 0.08],
   },
   apSeogi: {
     frontToeDeg: 0,
@@ -67,6 +75,8 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'straight',
     backKnee: 'straight',
     leanDeg: 0,
+    kneeAlignDeg: null,
+    pelvisDropRatio: [0.02, 0.12],
   },
   apKubi: {
     frontToeDeg: 0,
@@ -79,6 +89,8 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'straight',
     leanDeg: 0,
+    kneeAlignDeg: 12,
+    pelvisDropRatio: [0.14, 0.34],
   },
   dwitKubi: {
     frontToeDeg: 0,
@@ -91,6 +103,8 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
+    kneeAlignDeg: 15,
+    pelvisDropRatio: [0.12, 0.32],
   },
   juchum: {
     frontToeDeg: 0,
@@ -103,6 +117,8 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
+    kneeAlignDeg: 15,
+    pelvisDropRatio: [0.16, 0.38],
   },
   beom: {
     frontToeDeg: 0,
@@ -115,6 +131,8 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
+    kneeAlignDeg: 15,
+    pelvisDropRatio: [0.12, 0.34],
   },
   hakdari: {
     frontToeDeg: 0,
@@ -127,24 +145,28 @@ export const STANCE_SPECS: Record<StanceName, StanceSpec> = {
     frontKnee: 'bent',
     backKnee: 'bent',
     leanDeg: 0,
+    kneeAlignDeg: 12,
+    pelvisDropRatio: [0.04, 0.22],
   },
 };
 
 export interface StanceTolerance {
   /** Compute allowed margin in L around a nominal target value. */
   marginL: (refMaxL: number) => number;
-  /** Allowed angle margin in degrees (ST01, ST02, ST09, ST10, ST11). */
+  /** Allowed angle margin in degrees (d01_03, d01_04, d01_05, d01_06, d01_07, d01_10). */
   marginDeg: number;
-  /** Allowed weight margin in percentage points (ST05/ST06). */
+  /** Allowed weight margin in percentage points (d01_08). */
   marginPct: number;
-  /** Max allowed heel lift in L when heel must stay flat (ST07, ST08). */
+  /** Max allowed heel lift in L when heel must stay flat (d01_11). */
   heelFlatL: number;
+  /** Allowed pelvis drop ratio margin relative to leg length (d01_09). */
+  marginDropRatio: number;
 }
 
 /**
  * Derive per-criterion tolerances from the single user-configurable `stanceTolerancePct` (%).
- * - At `0%`: exact base spec tolerances (`±0.05L`, `±5°`, `±5%`, `0.03L` heel flat).
- * - At `15%` (default): practical MediaPipe single-camera margins (`>=0.15L`, `±11°`, `±12.5%`, `0.105L`).
+ * - At `0%`: exact base spec tolerances (`±0.05L`, `±5°`, `±5%`, `0.03L` heel flat, `±2%` drop).
+ * - At `15%` (default): practical MediaPipe single-camera margins (`>=0.15L`, `±11°`, `±12.5%`, `0.105L`, `±5%` drop).
  */
 export function computeStanceTolerance(tolPct: number): StanceTolerance {
   const clamped = Math.max(0, Math.min(50, Number.isFinite(tolPct) ? tolPct : 15));
@@ -154,5 +176,6 @@ export function computeStanceTolerance(tolPct: number): StanceTolerance {
     marginDeg: 5 + clamped * 0.4,
     marginPct: 5 + clamped * 0.5,
     heelFlatL: 0.03 + k * 0.5,
+    marginDropRatio: 0.02 + k * 0.20,
   };
 }

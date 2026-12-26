@@ -446,6 +446,78 @@ describe('Phase 6 — Synthetic Ground-Truth & Koryo Fixture Benchmark', () => {
     expect(faultText({ key: 'd01_01', value: 3.8, ideal: [1.9, 4.6], unit: 'foot' })).toContain('Tấn quá dài hoặc quá ngắn');
   });
 
+  it('evaluates d01_07 (knee direction) and d01_09 (pelvis drop ratio) with NOT_APPLICABLE exclusion', () => {
+    // Straight-legged naranhi: d01_07 MUST be NOT_APPLICABLE (excluded from coverage denominator)
+    const straight = classifyStance(
+      [
+        {
+          pelvis: { x: 0, y: 0.95, z: 0 },
+          neck: { x: 0, y: 1.45, z: 0 },
+          hipL: { x: 0.17, y: 0.95, z: 0 },
+          hipR: { x: -0.17, y: 0.95, z: 0 },
+          kneeL: { x: 0.17, y: 0.5, z: 0 },
+          kneeR: { x: -0.17, y: 0.5, z: 0 },
+          ankleL: { x: 0.17, y: 0.08, z: 0 },
+          ankleR: { x: -0.17, y: 0.08, z: 0 },
+          footVisL: 0.95,
+          footVisR: 0.95,
+        },
+      ],
+      0,
+      0.98,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      0.25,
+      'front',
+      undefined,
+      undefined,
+      { normal: { x: 0, y: 1, z: 0 }, source: 'floor_contacts', confidence: 0.9, pitchDeg: 0, rollDeg: 0, validSampleCount: 20, fallbackReason: null },
+    );
+    const straightByKey = new Map((straight.criteria ?? []).map((c) => [c.key, c.status]));
+    expect(straightByKey.get('d01_07')).toBe('NOT_APPLICABLE');
+    expect(straightByKey.get('d01_09')).toBe('PASS');
+
+    // Juchum with severe inward knee collapse (valgus ~45 deg) AND too-high hips (pelvis barely dropped)
+    const badJuchum = classifyStance(
+      [
+        {
+          pelvis: { x: 0, y: 0.94, z: 0 },
+          neck: { x: 0, y: 1.44, z: 0 },
+          hipL: { x: 0.30, y: 0.94, z: 0 },
+          hipR: { x: -0.30, y: 0.94, z: 0 },
+          kneeL: { x: 0.10, y: 0.52, z: 0.20 }, // collapsed strongly inward toward midline
+          kneeR: { x: -0.10, y: 0.52, z: 0.20 },
+          ankleL: { x: 0.30, y: 0.08, z: 0 },
+          ankleR: { x: -0.30, y: 0.08, z: 0 },
+          heelL: { x: 0.30, y: 0, z: 0 },
+          toeL: { x: 0.30, y: 0, z: 0.22 }, // foot straight along +Z
+          heelR: { x: -0.30, y: 0, z: 0 },
+          toeR: { x: -0.30, y: 0, z: 0.22 },
+          footVisL: 0.95,
+          footVisR: 0.95,
+        },
+      ],
+      0,
+      0.98,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      0.25,
+      'front',
+      undefined,
+      undefined,
+      { normal: { x: 0, y: 1, z: 0 }, source: 'floor_contacts', confidence: 0.9, pitchDeg: 0, rollDeg: 0, validSampleCount: 20, fallbackReason: null },
+    );
+    const badByKey = new Map((badJuchum.criteria ?? []).map((c) => [c.key, c.status]));
+    expect(badByKey.get('d01_07')).toBe('FAIL');
+    expect(badByKey.get('d01_09')).toBe('FAIL');
+    expect(badJuchum.issues.map((i) => i.key)).toContain('d01_07');
+    expect(badJuchum.issues.map((i) => i.key)).toContain('d01_09');
+  });
+
   it('maintains one invariant measured_2d footUnit and realistic Ap kubi / Dwit kubi lengths on koryo-run.json.gz', () => {
     interface Fixture { aspect: number; frames: { t: number; world: number[] | null; image: number[] | null }[] }
     const fixture = JSON.parse(gunzipSync(readFileSync(new URL('./__fixtures__/koryo-run.json.gz', import.meta.url))).toString()) as Fixture;

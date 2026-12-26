@@ -7,10 +7,10 @@ import { DEFAULT_RULES, activeParam, isDetectEnabled, stanceTolerancePct } from 
 import type { ScoringRules, FaultId } from './rules';
 import { STANCE_SPECS, computeStanceTolerance } from './stance-spec';
 import type { ScoringViewMode } from './stance-spec';
-import { estimateGroundPlane, measureStanceAdaptive, projectStanceToGround } from './stance-measurement';
+import { AVATAR_LEG_M, estimateGroundPlane, measureStanceAdaptive, projectStanceToGround } from './stance-measurement';
 import type { FootUnitEstimate, FootUnitSource, GroundPlane, GroundPlaneSource, MeasurementSource } from './stance-measurement';
 
-export type CriterionStatus = 'PASS' | 'FAIL' | 'UNOBSERVABLE';
+export type CriterionStatus = 'PASS' | 'FAIL' | 'UNOBSERVABLE' | 'NOT_APPLICABLE';
 
 export interface CriterionResult {
   key: FaultId;
@@ -525,7 +525,9 @@ export function classifyStance(
   const widObservable = widthOK && adaptive.widthConfidence >= 0.35;
 
   // d01_01: longitudinal ankle-to-ankle length (in L)
-  if (paramOn('length') && spec.lengthL !== null) {
+  if (spec.lengthL === null) {
+    record('d01_01', 'NOT_APPLICABLE');
+  } else if (paramOn('length')) {
     if (!depth('length') || !lenObservable) {
       unseen.add('length');
       record('d01_01', 'UNOBSERVABLE', { confidence: adaptive.lengthConfidence, reason: depthOK ? 'low_length_confidence' : 'depth_unseen' });
@@ -544,7 +546,9 @@ export function classifyStance(
   }
 
   // d01_02: lateral ankle-to-ankle width (in L)
-  if (paramOn('width') && spec.widthL !== null) {
+  if (spec.widthL === null) {
+    record('d01_02', 'NOT_APPLICABLE');
+  } else if (paramOn('width')) {
     if (!width('width') || !widObservable) {
       unseen.add('width');
       record('d01_02', 'UNOBSERVABLE', { confidence: adaptive.widthConfidence, reason: widthOK ? 'low_width_confidence' : 'width_unseen' });
@@ -564,7 +568,9 @@ export function classifyStance(
 
   // d01_08: estimated weight distribution from hip projection (proxy, not force-plate mass)
   const share = weight * 100;
-  if (paramOn('weight') && name !== 'hakdari') {
+  if (name === 'hakdari') {
+    record('d01_08', 'NOT_APPLICABLE');
+  } else if (paramOn('weight')) {
     if (!depth('weight')) {
       record('d01_08', 'UNOBSERVABLE', { reason: 'depth_unseen' });
     } else {
@@ -579,9 +585,60 @@ export function classifyStance(
     }
   }
 
-  // d01_07 (knee direction) & d01_09 (CoM height): explicitly UNOBSERVABLE until thresholds are validated.
-  record('d01_07', 'UNOBSERVABLE', { reason: 'threshold_not_validated' });
-  record('d01_09', 'UNOBSERVABLE', { value: Math.round(drop), unit: 'cm', reason: 'threshold_not_validated' });
+  // d01_07: knee direction relative to foot direction projected onto the ground plane
+  if (spec.kneeAlignDeg === null) {
+    record('d01_07', 'NOT_APPLICABLE');
+  } else {
+    const gn = gp.normal;
+    const projPlane = (v: Vec3): Vec3 => {
+      const d = v.x * gn.x + v.y * gn.y + v.z * gn.z;
+      return { x: v.x - d * gn.x, y: v.y - d * gn.y, z: v.z - d * gn.z };
+    };
+    const checks: { hip: Vec3; knee: Vec3; heel?: Vec3; toe?: Vec3; vis: number; req: 'straight' | 'bent' }[] = [
+      { hip: p[`hip${lead}` as 'hipL'], knee: p[`knee${lead}` as 'kneeL'], heel: frontHeel, toe: frontToe, vis: frontVis, req: spec.frontKnee },
+      { hip: p[`hip${rear}` as 'hipL'], knee: p[`knee${rear}` as 'kneeL'], heel: backHeel, toe: backToe, vis: backVis, req: spec.backKnee },
+    ];
+    let worstDev: number | null = null;
+    let bestConf = 0;
+    for (const ch of checks) {
+      if (ch.req !== 'bent' || !widthOK || ch.vis < 0.7 || !ch.heel || !ch.toe) continue;
+      if (footHorizontalLen(ch.heel, ch.toe) < 0.08) continue;
+      const kv = projPlane(sub(ch.knee, ch.hip));
+      const fv = projPlane(sub(ch.toe, ch.heel));
+      const kl = Math.hypot(kv.x, kv.y, kv.z), fl = Math.hypot(fv.x, fv.y, fv.z);
+      if (kl < 0.05 || fl < 0.06) continue;
+      const cos = Math.max(-1, Math.min(1, (kv.x * fv.x + kv.y * fv.y + kv.z * fv.z) / (kl * fl)));
+      const dev = (Math.acos(cos) * 180) / Math.PI;
+      if (worstDev === null || dev > worstDev) worstDev = dev;
+      bestConf = Math.max(bestConf, Math.min(ch.vis, gp.confidence));
+    }
+    const maxAlign = Math.round(spec.kneeAlignDeg + tol.marginDeg);
+    if (worstDev === null) {
+      record('d01_07', 'UNOBSERVABLE', { reason: !widthOK ? 'view_not_frontal' : 'foot_or_knee_occluded' });
+    } else if (worstDev > maxAlign) {
+      push('d01_07', worstDev, [0, maxAlign], 'deg');
+      record('d01_07', 'FAIL', { value: Math.round(worstDev), ideal: [0, maxAlign], unit: 'deg', confidence: bestConf });
+    } else {
+      record('d01_07', 'PASS', { value: Math.round(worstDev), ideal: [0, maxAlign], unit: 'deg', confidence: bestConf });
+    }
+  }
+
+  // d01_09: pelvis drop ratio relative to athlete leg length (proxy for CoM height, NOT force-plate CoM)
+  if (!Number.isFinite(standingPelvisY) || standingPelvisY <= 0.5 || gp.confidence < 0.45 || Math.abs(gp.pitchDeg) > 20) {
+    record('d01_09', 'UNOBSERVABLE', { value: Math.round(drop), unit: 'cm', reason: Math.abs(gp.pitchDeg) > 20 ? 'camera_pitch_too_high' : 'low_ground_confidence' });
+  } else {
+    const dropRatio = Math.max(0, (standingPelvisY - p.pelvis.y) / AVATAR_LEG_M);
+    const dropPct = Math.round(dropRatio * 100);
+    const [minR, maxR] = spec.pelvisDropRatio;
+    const loPct = Math.round(Math.max(0, minR - tol.marginDropRatio) * 100);
+    const hiPct = Math.round((maxR + tol.marginDropRatio) * 100);
+    if (dropPct < loPct || dropPct > hiPct) {
+      push('d01_09', dropPct, [loPct, hiPct], 'pct');
+      record('d01_09', 'FAIL', { value: dropPct, ideal: [loPct, hiPct], unit: 'pct', confidence: gp.confidence });
+    } else {
+      record('d01_09', 'PASS', { value: dropPct, ideal: [loPct, hiPct], unit: 'pct', confidence: gp.confidence });
+    }
+  }
 
   // d01_11: heel position (single fault per stance using ground-plane normal; worst offending heel wins)
   const frontBase = heelBaseline ? (lead === 'L' ? heelBaseline.L : heelBaseline.R) : undefined;
@@ -666,7 +723,9 @@ export function classifyStance(
   if (paramOn(name === 'apKubi' ? 'backKnee' : 'knee')) checkKnee('d01_06', spec.backKnee, backRead, kneeSeen);
 
   // d01_10: trunk lean (all directions)
-  if (paramOn('lean') && name !== 'hakdari') {
+  if (name === 'hakdari') {
+    record('d01_10', 'NOT_APPLICABLE');
+  } else if (paramOn('lean')) {
     const r = sub(p.neck, p.pelvis);
     const lf = (Math.abs(Math.atan2(r.z, r.y)) * 180) / Math.PI, ls = (Math.abs(Math.atan2(r.x, r.y)) * 180) / Math.PI;
     if (!depthOK && !widthOK) {
@@ -683,8 +742,9 @@ export function classifyStance(
     }
   }
 
-  const observableCount = criteria.filter((c) => c.status !== 'UNOBSERVABLE').length;
-  const coverage = criteria.length ? Math.round((observableCount / criteria.length) * 100) / 100 : 1;
+  const applicable = criteria.filter((c) => c.status !== 'NOT_APPLICABLE');
+  const observableCount = applicable.filter((c) => c.status !== 'UNOBSERVABLE').length;
+  const coverage = applicable.length ? Math.round((observableCount / applicable.length) * 100) / 100 : 1;
   const debug: StanceMeasurementDebug = {
     rawFootLength: footInfo.rawFootLength,
     calibratedFootUnit: footInfo.calibratedFootUnit,

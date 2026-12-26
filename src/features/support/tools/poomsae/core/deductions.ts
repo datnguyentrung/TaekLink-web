@@ -10,7 +10,7 @@ import { techName, stanceName } from './names';
 import type { FormResult } from './choreography';
 
 /** Deduction kinds observed on the reference site. The choreography ones need the form to be chosen. */
-export type DeductionKind = 'technique' | 'stance' | 'wobble' | 'footShift' | 'endAway' | 'balance' | 'gaze' | 'heelTurn' | 'wrongStance' | 'wrongMove' | 'skipped' | 'swapped' | 'offLine';
+export type DeductionKind = 'technique' | 'stance' | 'wobble' | 'footShift' | 'endAway' | 'balance' | 'gaze' | 'heelTurn' | 'wrongStance' | 'wrongLead' | 'wrongMove' | 'skipped' | 'swapped' | 'offLine';
 export interface FaultIssue { key: string; value: number; ideal: [number, number]; unit: string; /** What this fault costs, once the rule set has priced it. */ points?: number }
 export interface Deduction { t: number; t1: number; kind: DeductionKind; points: number; issues: FaultIssue[]; subject?: string; holdIndex?: number; techniqueIndex?: number }
 
@@ -68,6 +68,7 @@ export function faultText(i: FaultIssue): string {
     d01_25: `Sai độ cao đòn đá: dưới hông ${v} cm`,
     d01_27: `Chân đá chưa duỗi đủ: ${v}° (chuẩn ${a}–${b}°)`,
     d03_01: 'Sai loại tấn',
+    d03_02: 'Sai chân trước, chân sau',
     d03_03: `Sai hướng tấn: lệch ${v}° so với trục bài (tối đa ${b}°)`,
     d03_04: i.unit === 'cm' ? `Mất thăng bằng nghiêm trọng: ${v} cm (vững ≤ ${b} cm)` : 'Mất thăng bằng nghiêm trọng',
     d03_05: 'Sai loại đòn tay',
@@ -75,7 +76,7 @@ export function faultText(i: FaultIssue): string {
   };
   return T[id] ?? id;
 }
-export const KIND_LABEL: Record<DeductionKind, string> = { technique: 'Kỹ thuật', stance: 'Thế tấn', wobble: 'Tấn không vững', footShift: 'Chân bị xê dịch', endAway: 'Điểm kết thúc', gaze: 'Ánh mắt (sigseon)', heelTurn: 'Xoay bàn chân', balance: 'Mất thăng bằng', wrongStance: 'Sai tấn so với bài', wrongMove: 'Sai động tác', skipped: 'Thiếu nhịp', swapped: 'Đổi thứ tự', offLine: 'Lệch trục' };
+export const KIND_LABEL: Record<DeductionKind, string> = { technique: 'Kỹ thuật', stance: 'Thế tấn', wobble: 'Tấn không vững', footShift: 'Chân bị xê dịch', endAway: 'Điểm kết thúc', gaze: 'Ánh mắt (sigseon)', heelTurn: 'Xoay bàn chân', balance: 'Mất thăng bằng', wrongStance: 'Sai tấn so với bài', wrongLead: 'Sai chân trước, chân sau', wrongMove: 'Sai động tác', skipped: 'Thiếu nhịp', swapped: 'Đổi thứ tự', offLine: 'Lệch trục' };
 
 const asFault = (i: Issue | StanceIssue): FaultIssue => ({ key: i.key, value: i.value, ideal: [i.ideal[0], i.ideal[1]], unit: i.unit });
 
@@ -138,6 +139,7 @@ export function formDeductions(form: FormResult): Deduction[] {
   for (const x of form.counts) {
     if (x.status === 'unseen') continue;
     if (x.expected && x.sure && x.found !== x.expected && (x.readable !== false || !NEEDS_DEPTH.includes(x.expected))) add('wrongStance', 'd03_01', x.c, x.t0, x.t1, MAJOR, `nhịp ${x.c}, đúng phải là ${stanceName({ name: x.expected, lead: null })}`);
+    if (wellRead && x.wrongLead && x.expectedLead && x.foundLead) add('wrongLead', 'd03_02', x.c, x.t0, x.t1, MAJOR, `nhịp ${x.c}, đúng chân trước là ${x.expectedLead === 'L' ? 'trái' : 'phải'}`);
     if (wellRead && x.wrongMove) add('wrongMove', 'd03_05', x.c, x.t1, x.t1, MAJOR, `nhịp ${x.c}`);
     if (wellRead && x.swappedWith !== undefined && x.swappedWith < x.c) add('swapped', 'swapped', x.c, x.t1, x.t1, MAJOR, `nhịp ${x.swappedWith} và ${x.c}`);
   }

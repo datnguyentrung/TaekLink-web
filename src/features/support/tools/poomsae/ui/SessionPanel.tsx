@@ -82,7 +82,7 @@ export function Diagnostics({ state }: { state: SessionState }) {
 
 const fmtM = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${v.toFixed(3)} m`);
 const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${Math.round(v * 100)}%`);
-const STATUS_COLOR = { PASS: '#22c55e', FAIL: '#f59e0b', UNOBSERVABLE: '#94a3b8' } as const;
+const STATUS_COLOR = { PASS: '#22c55e', FAIL: '#f59e0b', UNOBSERVABLE: '#94a3b8', NOT_APPLICABLE: '#64748b' } as const;
 
 /**
  * Collapsible stance measurement engine diagnostics (closed by default so scoring UI stays clean).

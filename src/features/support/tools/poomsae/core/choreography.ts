@@ -11,7 +11,7 @@ import { jointAngle as angle, median } from './geometry';
 import { isKick } from './forms';
 import type { Count, ExpectedMove, Family, PoomsaeForm } from './forms';
 
-export interface CountResult { c: number; t0: number; t1: number; status: 'match' | 'close' | 'differs' | 'unseen' | 'swapped'; expected: StanceName | null; found: StanceName; sure: boolean; wrongMove: boolean; swappedWith?: number; /** The camera can tell walking stances apart here (it sees depth), or the stance read is a certain horse stance. */ readable?: boolean; /** Which hand movements stood for the expected ones. */ picks?: { t: number; tip: string; fam: Family; /** Everything the count asks of the hands. */ among: Family[] }[] }
+export interface CountResult { c: number; t0: number; t1: number; status: 'match' | 'close' | 'differs' | 'unseen' | 'swapped'; expected: StanceName | null; found: StanceName; sure: boolean; expectedLead?: 'L' | 'R' | null; foundLead?: 'L' | 'R' | null; wrongLead?: boolean; wrongMove: boolean; swappedWith?: number; /** The camera can tell walking stances apart here (it sees depth), or the stance read is a certain horse stance. */ readable?: boolean; /** Which hand movements stood for the expected ones. */ picks?: { t: number; tip: string; fam: Family; /** Everything the count asks of the hands. */ among: Family[] }[] }
 export interface FormResult { id: string; name: string; counts: CountResult[]; skipped: number[]; total: number; /** share of seen counts that match or come close */ share: number }
 
 const TIPS = ['wristL', 'wristR', 'ankleL', 'ankleR'] as const;
@@ -220,7 +220,7 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
     const hand = count.hands[0]?.fam ?? null;
     return {
       from: a, to: b, frames, hand,
-      result: { c: count.c, t0: s.t[lo], t1: s.t[hi], status, expected: want, found: stance.name, sure: stance.sure, wrongMove: status !== 'unseen' && fits >= 0.9 && matched === 0 && clash,
+      result: { c: count.c, t0: s.t[lo], t1: s.t[hi], status, expected: want, found: stance.name, sure: stance.sure, expectedLead: count.lead, foundLead: stance.lead, wrongLead: Boolean(count.lead && stance.lead && stance.sure && stance.lead !== count.lead), wrongMove: status !== 'unseen' && fits >= 0.9 && matched === 0 && clash,
         readable: (depthSeen && Math.abs(Math.sin(median(view.heading.slice(lo, hi + 1)))) >= 0.75) || (stance.name === 'juchum' && stance.sure && Math.min(stance.frontKnee, stance.backKnee) < 155), picks },
     };
   });

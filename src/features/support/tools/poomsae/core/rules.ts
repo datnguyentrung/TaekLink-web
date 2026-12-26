@@ -258,12 +258,12 @@ export const FAULT_BY_ID: ReadonlyMap<FaultId, FaultSpec> = new Map(FAULTS.map((
 export const isFaultId = (key: string): key is FaultId => FAULT_BY_ID.has(key as FaultId);
 export const canonicalFaultId = (key: string): string => (isFaultId(key) ? key : LEGACY_FAULT_ALIAS[key] ?? key);
 
-/** Canonical faults that currently have an active runtime detector (21 / 50). */
+/** Canonical faults that currently have an active runtime detector (24 / 50; 16 / 16 Stance group). */
 export const IMPLEMENTED_FAULT_IDS: ReadonlySet<FaultId> = new Set<FaultId>([
-  'd01_01', 'd01_02', 'd01_03', 'd01_04', 'd01_05', 'd01_06', 'd01_08', 'd01_10', 'd01_11', 'd01_12',
+  'd01_01', 'd01_02', 'd01_03', 'd01_04', 'd01_05', 'd01_06', 'd01_07', 'd01_08', 'd01_09', 'd01_10', 'd01_11', 'd01_12',
   'd01_14', 'd01_15', 'd01_17', 'd01_21',
   'd01_25', 'd01_27',
-  'd03_01', 'd03_03', 'd03_04',
+  'd03_01', 'd03_02', 'd03_03', 'd03_04',
   'd03_05', 'd03_08',
 ]);
 
