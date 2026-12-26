@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ANATOMICAL_FOOT_TO_LEG,
+  AVATAR_LEG_M,
+  FALLBACK_FOOT_M,
+  quantileSorted,
+  resolveFootUnit,
+} from './stance-measurement';
+import { STRIDE } from './types';
+
+function makeFrame(opts: {
+  legM: number;
+  foot3dM: number;
+  foot2dRatio: number;
+  sideOn?: boolean;
+  footVis?: number;
+  legVis?: number;
+  yawDeg?: number;
+  footSlope2d?: number;
+}): { world: number[]; image: number[] } {
+  const { legM, foot3dM, foot2dRatio, sideOn = true, footVis = 0.9, legVis = 0.9, yawDeg = 0, footSlope2d = 0 } = opts;
+  const w = new Array(33 * STRIDE).fill(0);
+  const im = new Array(33 * 3).fill(0);
+  const setW = (i: number, x: number, y: number, z: number, v: number) => {
+    w[i * STRIDE] = x; w[i * STRIDE + 1] = y; w[i * STRIDE + 2] = z; w[i * STRIDE + 3] = v;
+  };
+  const setI = (i: number, x: number, y: number, v: number) => {
+    im[i * 3] = x; im[i * 3 + 1] = y; im[i * 3 + 2] = v;
+  };
+
+  const thigh = legM * 0.5;
+  const shin = legM * 0.5;
+  const rad = (yawDeg * Math.PI) / 180;
+  const fCos = Math.max(0.05, Math.abs(Math.cos(rad)));
+
+  // World landmarks (y down in MediaPipe)
+  setW(11, 0.18, -0.5, 0, legVis);
+  setW(12, -0.18, -0.5, 0, legVis);
+  setW(23, 0.1, 0, 0, legVis);
+  setW(24, -0.1, 0, 0, legVis);
+  setW(25, 0.1, thigh, 0, legVis);
+  setW(26, -0.1, thigh, 0, legVis);
+  setW(27, 0.1, thigh + shin, 0, legVis);
+  setW(28, -0.1, thigh + shin, 0, legVis);
+  setW(29, 0.1, thigh + shin + 0.05, 0, footVis);
+  setW(31, 0.1 + foot3dM * Math.sin(rad), thigh + shin + 0.05, -foot3dM * Math.cos(rad), footVis);
+  setW(30, -0.1, thigh + shin + 0.05, 0, footVis);
+  setW(32, -0.1 + foot3dM * Math.sin(rad), thigh + shin + 0.05, -foot3dM * Math.cos(rad), footVis);
+
+  // Isotropic 2D image landmarks
+  const leg2 = 0.4;
+  const torso2 = 0.25;
+  const shW = sideOn ? torso2 * 0.35 : torso2 * 0.7;
+  setI(11, 0.5 - shW / 2, 0.2, legVis);
+  setI(12, 0.5 + shW / 2, 0.2, legVis);
+  setI(23, 0.5 - shW / 3, 0.2 + torso2, legVis);
+  setI(24, 0.5 + shW / 3, 0.2 + torso2, legVis);
+  setI(25, 0.5, 0.2 + torso2 + leg2 * 0.5, legVis);
+  setI(26, 0.5, 0.2 + torso2 + leg2 * 0.5, legVis);
+  setI(27, 0.5, 0.2 + torso2 + leg2, legVis);
+  setI(28, 0.5, 0.2 + torso2 + leg2, legVis);
+
+  const foot2Len = leg2 * foot2dRatio * fCos;
+  const dx = foot2Len / Math.hypot(1, footSlope2d);
+  const dy = dx * footSlope2d;
+  setI(29, 0.5, 0.2 + torso2 + leg2 + 0.02, footVis);
+  setI(31, 0.5 + dx, 0.2 + torso2 + leg2 + 0.02 + dy, footVis);
+  setI(30, 0.5, 0.2 + torso2 + leg2 + 0.02, footVis);
+  setI(32, 0.5 + dx, 0.2 + torso2 + leg2 + 0.02 + dy, footVis);
+
+  return { world: w, image: im };
+}
+
+describe('Phase 1 — Adaptive Foot Unit (resolveFootUnit)', () => {
+  it('computes linear quantileSorted accurately', () => {
+    expect(quantileSorted([1, 2, 3, 4, 5], 0.5)).toBe(3);
+    expect(quantileSorted([10, 20, 30, 40], 0.85)).toBeCloseTo(35.5);
+  });
+
+  it('prioritizes explicit athlete calibration over 2D/3D video measurements', () => {
+    const frames = Array.from({ length: 12 }, () => makeFrame({ legM: 0.75, foot3dM: 0.14, foot2dRatio: 0.28 }));
+    const res = resolveFootUnit({
+      world: frames.map((f) => f.world),
+      image: frames.map((f) => f.image),
+      scale: AVATAR_LEG_M / 0.75,
+      calibration: { footLengthM: 0.25, legLengthM: 0.85 },
+    });
+    expect(res.source).toBe('calibrated');
+    expect(res.confidence).toBeGreaterThan(0.9);
+    expect(res.footUnit).toBeCloseTo(0.25 * (AVATAR_LEG_M / 0.85), 4);
+    expect(res.calibratedFootUnit).toBeCloseTo(res.footUnit, 4);
+  });
+
+  it('uses side-on 2D foot/leg when BlazePose 3D collapses heel->toe below plausible range', () => {
+    const frames = Array.from({ length: 15 }, () => makeFrame({ legM: 0.74, foot3dM: 0.13, foot2dRatio: 0.29 }));
+    const res = resolveFootUnit({
+      world: frames.map((f) => f.world),
+      image: frames.map((f) => f.image),
+      scale: AVATAR_LEG_M / 0.74,
+    });
+    expect(res.source).toBe('measured_2d');
+    expect(res.footUnit).toBeCloseTo(0.29 * AVATAR_LEG_M, 2);
+    expect(res.validSampleCount).toBe(30);
+    expect(res.confidence).toBeGreaterThan(0.75);
+    expect(res.percentiles).toBeDefined();
+  });
+
+  it('maintains scale invariance across child (short leg) and tall adult athletes', () => {
+    const child = Array.from({ length: 10 }, () => makeFrame({ legM: 0.58, foot3dM: 0.10, foot2dRatio: 0.295 }));
+    const adult = Array.from({ length: 10 }, () => makeFrame({ legM: 0.96, foot3dM: 0.16, foot2dRatio: 0.275 }));
+    const rc = resolveFootUnit({ world: child.map((f) => f.world), image: child.map((f) => f.image), scale: AVATAR_LEG_M / 0.58 });
+    const ra = resolveFootUnit({ world: adult.map((f) => f.world), image: adult.map((f) => f.image), scale: AVATAR_LEG_M / 0.96 });
+    expect(rc.source).toBe('measured_2d');
+    expect(ra.source).toBe('measured_2d');
+    expect(rc.footUnit).toBeCloseTo(0.295 * AVATAR_LEG_M, 2);
+    expect(ra.footUnit).toBeCloseTo(0.275 * AVATAR_LEG_M, 2);
+  });
+
+  it('empirically compares p80, p85, p90 under perspective yaw foreshortening', () => {
+    // True foot/leg ratio = 0.290; athlete rotates through 0..32 deg yaw during side-on frames.
+    const trueFootAvatar = 0.290 * AVATAR_LEG_M;
+    const yaws = [0, 4, 8, 12, 16, 20, 22, 26, 28, 30, 5, 10, 14, 18, 24];
+    const frames = yaws.map((yawDeg) => makeFrame({ legM: 0.80, foot3dM: 0.14, foot2dRatio: 0.290, yawDeg }));
+    const r80 = resolveFootUnit({ world: frames.map((f) => f.world), image: frames.map((f) => f.image), scale: AVATAR_LEG_M / 0.80, percentile: 'p80' });
+    const r85 = resolveFootUnit({ world: frames.map((f) => f.world), image: frames.map((f) => f.image), scale: AVATAR_LEG_M / 0.80, percentile: 'p85' });
+    const r90 = resolveFootUnit({ world: frames.map((f) => f.world), image: frames.map((f) => f.image), scale: AVATAR_LEG_M / 0.80, percentile: 'p90' });
+    // Upper percentiles recover close to the un-foreshortened true foot length.
+    expect(Math.abs(r85.footUnit - trueFootAvatar)).toBeLessThan(0.01);
+    expect(r80.footUnit).toBeLessThanOrEqual(r85.footUnit);
+    expect(r85.footUnit).toBeLessThanOrEqual(r90.footUnit);
+  });
+
+  it('falls back to plausible measured_3d when 2D landmarks are absent', () => {
+    const frames = Array.from({ length: 10 }, () => makeFrame({ legM: 0.82, foot3dM: 0.23, foot2dRatio: 0.28 }));
+    const res = resolveFootUnit({
+      world: frames.map((f) => f.world),
+      scale: AVATAR_LEG_M / 0.82,
+    });
+    expect(res.source).toBe('measured_3d');
+    expect(res.footUnit).toBeCloseTo(0.23 * (AVATAR_LEG_M / 0.82), 3);
+  });
+
+  it('falls back honestly to anatomical estimate when feet are occluded or collapsed in 3D', () => {
+    const frames = Array.from({ length: 10 }, () => makeFrame({ legM: 0.80, foot3dM: 0.12, foot2dRatio: 0.28, footVis: 0.3 }));
+    const res = resolveFootUnit({
+      world: frames.map((f) => f.world),
+      image: frames.map((f) => f.image),
+      scale: AVATAR_LEG_M / 0.80,
+    });
+    expect(res.source).toBe('anatomical');
+    expect(res.confidence).toBeLessThanOrEqual(0.55);
+    expect(res.footUnit).toBeCloseTo(ANATOMICAL_FOOT_TO_LEG * AVATAR_LEG_M, 4);
+    expect(res.fallbackReason).toBeTruthy();
+  });
+
+  it('returns low-confidence fallback when no leg landmarks are available', () => {
+    const res = resolveFootUnit({ world: [], scale: 1 });
+    expect(res.source).toBe('fallback');
+    expect(res.footUnit).toBe(FALLBACK_FOOT_M);
+    expect(res.confidence).toBeLessThanOrEqual(0.25);
+  });
+});
