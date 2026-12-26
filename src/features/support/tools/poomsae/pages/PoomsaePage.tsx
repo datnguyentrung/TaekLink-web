@@ -21,6 +21,7 @@ import { GpuSwitch } from '../../../workbench/GpuSwitch';
 import { HistoryDrawer } from '../ui/HistoryDrawer';
 import { IdlePanel } from '../ui/IdlePanel';
 import { LivePrompt, UploadPrompt } from '../ui/Prompts';
+import { VideoTrimCard } from '../ui/VideoTrimCard';
 import { ResultModal } from '../ui/ResultModal';
 import { ReviewPanel } from '../ui/ReviewPanel';
 import { Inspector } from '../ui/Inspector';
@@ -54,7 +55,9 @@ export function PoomsaePage() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [recordingIds, setRecordingIds] = useState<ReadonlySet<string>>(new Set());
   const [replay, setReplay] = useState<Replay | null>(null);
+  const [pendingUpload, setPendingUpload] = useState<{ file: File; url: string } | null>(null);
   const replayUrl = useRef<string | null>(null);
+  const pendingUrl = useRef<string | null>(null);
   const labelRef = useRef('Video');
   const uploadRef = useRef<File | null>(null);
   const savedFor = useRef<unknown>(null);
@@ -66,7 +69,14 @@ export function PoomsaePage() {
     void listRecordingIds().then(setRecordingIds).catch(() => undefined);
     return () => {
       if (replayUrl.current) URL.revokeObjectURL(replayUrl.current);
+      if (pendingUrl.current) URL.revokeObjectURL(pendingUrl.current);
     };
+  }, []);
+
+  const clearPendingUpload = useCallback(() => {
+    if (pendingUrl.current) URL.revokeObjectURL(pendingUrl.current);
+    pendingUrl.current = null;
+    setPendingUpload(null);
   }, []);
 
   const closeReplay = useCallback(() => {
@@ -105,10 +115,11 @@ export function PoomsaePage() {
       if (busy || next === tab) return;
       session.reset();
       closeReplay();
+      clearPendingUpload();
       setModalOpen(false);
       setTab(next);
     },
-    [busy, session, tab, closeReplay],
+    [busy, session, tab, closeReplay, clearPendingUpload],
   );
 
   const openReplay = useCallback(
@@ -133,19 +144,33 @@ export function PoomsaePage() {
   const retry = useCallback(() => {
     session.reset();
     closeReplay();
+    clearPendingUpload();
     setModalOpen(false);
     setResultTab('overview');
-  }, [session, closeReplay]);
+  }, [session, closeReplay, clearPendingUpload]);
 
   const pickFile = useCallback(
     (file: File) => {
       closeReplay();
+      clearPendingUpload();
       labelRef.current = file.name;
       uploadRef.current = file;
-      setResultTab('overview');
-      void session.startUpload(file);
+      const url = URL.createObjectURL(file);
+      pendingUrl.current = url;
+      setPendingUpload({ file, url });
     },
-    [session, closeReplay],
+    [closeReplay, clearPendingUpload],
+  );
+
+  const startPendingUpload = useCallback(
+    (range?: { startSec: number; endSec: number }) => {
+      if (!pendingUpload) return;
+      const file = pendingUpload.file;
+      clearPendingUpload();
+      setResultTab('overview');
+      void session.startUpload(file, range);
+    },
+    [pendingUpload, clearPendingUpload, session],
   );
 
   const showDetail = useCallback(() => {
@@ -188,7 +213,21 @@ export function PoomsaePage() {
     </>
   );
   const emptySlot =
-    tab === 'upload' ? <UploadPrompt {...prompt} onPick={pickFile} /> : <LivePrompt {...prompt} onOpen={() => void session.prepareLive()} />;
+    tab === 'upload' ? (
+      pendingUpload ? (
+        <VideoTrimCard
+          file={pendingUpload.file}
+          url={pendingUpload.url}
+          disabled={busy}
+          onCancel={clearPendingUpload}
+          onConfirm={startPendingUpload}
+        />
+      ) : (
+        <UploadPrompt {...prompt} onPick={pickFile} />
+      )
+    ) : (
+      <LivePrompt {...prompt} onOpen={() => void session.prepareLive()} />
+    );
 
   const stageActions =
     phase === 'analyzing' ? (

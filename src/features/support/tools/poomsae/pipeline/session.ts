@@ -14,7 +14,7 @@ import type { IntegrityReport } from './integrity';
 import { createPoseEngine } from './pose-engine';
 import { GpuUnavailableError, probeGpu } from './gpu';
 import type { ModelVariant, PoseEngine, PoseEngineInfo, PoseObservation } from './pose-engine';
-import { feedVideo, prepareVideo } from './frame-source-video';
+import { feedVideo, prepareVideo, resolveVideoFrameRange } from './frame-source-video';
 import type { PreparedVideo } from './frame-source-video';
 import type { PicFrame } from '../core/handflow';
 import { startLiveRecorder } from './live-recorder';
@@ -756,7 +756,7 @@ export class PoomsaeSession {
 
   // ---- upload ------------------------------------------------------------------------------------------------------
 
-  async startUpload(file: File): Promise<void> {
+  async startUpload(file: File, clipRange?: { startSec: number; endSec: number }): Promise<void> {
     const gen = this.resetRun('upload');
     try {
       if (!(await this.openEngine(gen, 'full'))) return;
@@ -770,12 +770,13 @@ export class PoomsaeSession {
       if (video.fpsSource === 'estimated') {
         this.notice(`Không đọc được số khung hình chính xác từ tệp này; tốc độ khung hình được ước lượng (${video.fps} fps) nên không thể đối chiếu số khung đã phân tích.`);
       }
+      const range = resolveVideoFrameRange(video, clipRange?.startSec, clipRange?.endSec);
       const poolConfig = computeIndependentPoolConfig({
         hwConcurrency: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined,
         deviceMemoryGb: typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory : undefined,
       });
       const decoderWindow = Math.min(this.config.maxBacklogFramesUpload, poolConfig.decoderWindowSize);
-      this.totalFrames = video.expectedFrames;
+      this.totalFrames = range.count;
       this.analysisStartedAt = performance.now();
       this.smoothedEtaSec = null;
       this.telemetry?.markAnalysisStart();
@@ -784,18 +785,21 @@ export class PoomsaeSession {
         phase: 'analyzing',
         progress: 0,
         processedFrames: 0,
-        totalFrames: video.expectedFrames,
-        remainingFrames: video.expectedFrames,
+        totalFrames: range.count,
+        remainingFrames: range.count,
         etaSeconds: null,
         backlogCap: Math.max(decoderWindow * 2, this.config.maxBacklogFramesUpload * 2),
       });
       this.startMonitor(gen);
+      const rangeDur = Math.max(0.1, range.end - range.start);
       const outcome = await feedVideo(video, {
         queue: this.queue!,
         kick: () => this.processor!.kick(),
         signal: this.abort!.signal,
         maxEdge: this.config.uploadMaxEdge,
         window: decoderWindow,
+        startSec: clipRange?.startSec,
+        endSec: clipRange?.endSec,
         onProgress: (fraction) => {
           if (this.alive(gen)) {
             const stats = this.computeProgressStats();
@@ -803,7 +807,7 @@ export class PoomsaeSession {
               {
                 ...stats,
                 progress: stats.totalFrames ? stats.progress : fraction,
-                elapsedSec: fraction * video.durationSec,
+                elapsedSec: range.start + fraction * rangeDur,
               },
               false,
             );
@@ -812,7 +816,7 @@ export class PoomsaeSession {
       });
       if (!this.alive(gen)) return;
       void outcome;
-      await this.finalize(gen, video.expectedFrames);
+      await this.finalize(gen, range.count);
     } catch (error) {
       this.fail(gen, error);
     }

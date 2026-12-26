@@ -12,6 +12,24 @@ export interface RStance { t0: number; t1: number; name: string; lead: 'L' | 'R'
 export type LiveView = LiveFrame & { label: string };
 export interface OverlayData { pic: PicFrame[]; techniques: RTech[]; stances: RStance[]; live?: { t0: number; rate: number; frames: LiveView[] }; flow: Flow | null; unit: string; text: { power: string; speed: string } }
 export interface Place { w: number; h: number; ox: number; oy: number }
+export type OverlayDragId = 'stanceChip' | 'techCard' | 'infoPanel' | 'stanceDim';
+export interface OverlayOffset { dx: number; dy: number }
+export type OverlayOffsets = Partial<Record<OverlayDragId, OverlayOffset>>;
+export interface OverlayHitBox { id: OverlayDragId; x: number; y: number; w: number; h: number }
+export type OverlayRenderer = ((
+  c: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  P: Place,
+  t: number,
+  now: number,
+  mode: Mode,
+  flowOn: boolean,
+  latest?: LiveFrame | null,
+  offsets?: OverlayOffsets,
+) => void) & {
+  hitTest: (x: number, y: number) => OverlayHitBox | null;
+};
 
 const BLUE = '#4cc3ff', ORANGE = '#ff7a45', YELLOW = '#ffc21a', GREEN = '#4ade80', RED = '#ff4d4f';
 export const STATE_COLOR: Record<StanceState, string> = { ok: GREEN, off: YELLOW, shaky: '#ff4d66', guess: '#9aa3b2' };
@@ -45,11 +63,12 @@ export function sample(pic: PicFrame[], t: number, out = new Float32Array(99)): 
   return out;
 }
 
-function pill(c: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, size: number) {
+function pill(c: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, size: number): { x: number; y: number; w: number; h: number } {
   c.save(); c.font = `800 ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const w = c.measureText(text).width + size * 0.7, a = c.globalAlpha;
-  c.globalAlpha = a * 0.85; c.fillStyle = 'rgba(8,8,10,0.85)'; c.beginPath(); c.roundRect(x - w / 2, y - size * 0.7, w, size * 1.4, size * 0.35); c.fill();
+  const w = c.measureText(text).width + size * 0.7, h = size * 1.4, a = c.globalAlpha;
+  c.globalAlpha = a * 0.85; c.fillStyle = 'rgba(8,8,10,0.85)'; c.beginPath(); c.roundRect(x - w / 2, y - h / 2, w, h, size * 0.35); c.fill();
   c.globalAlpha = a; c.fillStyle = color; c.fillText(text, x, y + size * 0.04); c.restore();
+  return { x: x - w / 2, y: y - h / 2, w, h };
 }
 
 function techCard(d: OverlayData, t: RTech): HTMLCanvasElement {
@@ -79,11 +98,18 @@ function chip(st: RStance): HTMLCanvasElement {
 }
 
 /** Create a renderer bound to one analysis; call the returned function every frame. */
-export function createRenderer(d: OverlayData) {
+export function createRenderer(d: OverlayData): OverlayRenderer {
   const cards = new Map<number, HTMLCanvasElement>(), chips = new Map<number, HTMLCanvasElement>();
   const bufA = new Float32Array(99), bufB = new Float32Array(99), bufC = new Float32Array(99), bufD = new Float32Array(99);
   const rnd = d.techniques.map((_, i) => { let k = 9 + i * 131; const f = () => (k = (k * 16807) % 2147483647) / 2147483647; return Array.from({ length: 14 }, () => ({ a: f() * Math.PI * 2, k: 0.6 + f() * 0.4 })); });
-  return (c: CanvasRenderingContext2D, W: number, H: number, P: Place, t: number, now: number, mode: Mode, flowOn: boolean, latest?: LiveFrame | null) => {
+  let hitBoxes: OverlayHitBox[] = [];
+  const offPos = (id: OverlayDragId, x: number, y: number, w: number, h: number, W: number, H: number, offsets?: OverlayOffsets): [number, number, boolean] => {
+    const o = offsets?.[id];
+    const moved = !!o && (Math.abs(o.dx) > 0.002 || Math.abs(o.dy) > 0.002);
+    return [clamp(x + (o?.dx ?? 0) * W, 4, Math.max(4, W - w - 4)), clamp(y + (o?.dy ?? 0) * H, 4, Math.max(4, H - h - 4)), moved];
+  };
+  const draw = ((c: CanvasRenderingContext2D, W: number, H: number, P: Place, t: number, now: number, mode: Mode, flowOn: boolean, latest?: LiveFrame | null, offsets?: OverlayOffsets) => {
+    hitBoxes = [];
     c.clearRect(0, 0, W, H);
     if (mode === 'off') return;
     const p = sample(d.pic, t, bufA); if (!p) return;
@@ -176,11 +202,14 @@ export function createRenderer(d: OverlayData) {
       if (lab && foot && vis(p, N.anL) > 0.3 && vis(p, N.anR) > 0.3) {
         const a = X(p, N.anL), b = X(p, N.anR), colr = lab.off ? YELLOW : GREEN;
         c.strokeStyle = colr; c.lineWidth = Math.max(1.5, lw * 0.5); c.beginPath(); c.moveTo(a, foot.fy); c.lineTo(b, foot.fy); for (const x of [a, b]) { c.moveTo(x, foot.fy - lw * 1.4); c.lineTo(x, foot.fy + lw * 1.4); } c.stroke();
-        const sz = Math.max(11, lw2 * 3.2); pill(c, `${lab.v.toFixed(1)} ${d.unit}`, (a + b) / 2, foot.fy - sz * 1.5, colr, sz);
+        const sz = Math.max(11, lw2 * 3.2), ox = (offsets?.stanceDim?.dx ?? 0) * W, oy = (offsets?.stanceDim?.dy ?? 0) * H;
+        const px = clamp((a + b) / 2 + ox, 36, Math.max(36, W - 36)), py = clamp(foot.fy - sz * 1.5 + oy, sz, Math.max(sz, H - sz));
+        const box = pill(c, `${lab.v.toFixed(1)} ${d.unit}`, px, py, colr, sz);
+        hitBoxes.push({ id: 'stanceDim', ...box });
       }
       c.restore();
     }
-    if (L) measures(c, p, P, t, d, L, { si, fadeB, subtle, lw, lw2, body, W, H, hx, hy });
+    if (L) measures(c, p, P, t, d, L, { si, fadeB, subtle, lw, lw2, body, W, H, hx, hy }, offsets, hitBoxes);
     // impacts + cards
     const recent: number[] = [];
     for (let i = d.techniques.length - 1; i >= 0 && recent.length < 3; i--) { const a = t - d.techniques[i].t + NAME_LEAD_S; if (a >= 0 && a < 1.15) recent.push(i); }
@@ -199,15 +228,33 @@ export function createRenderer(d: OverlayData) {
       let cx = zx + dir * 0.3 * K * body - (dir < 0 ? wd : 0), cy = zy - ht - body * 0.08 - body * 0.12 * ease(a / 1.15);
       const old = recent[0] !== i; if (old) cy -= ht * 1.05;
       cx = clamp(cx, 4, W - wd - 4); cy = clamp(cy, 30, H - ht - 4);
-      c.save(); c.globalAlpha = (a > 1.15 - 0.3 ? (1.15 - a) / 0.3 : 1) * (old ? 0.4 : 1); c.drawImage(card, cx, cy, wd, ht); c.restore();
+      const [dcx, dcy] = offPos('techCard', cx, cy, wd, ht, W, H, offsets);
+      c.save(); c.globalAlpha = (a > 1.15 - 0.3 ? (1.15 - a) / 0.3 : 1) * (old ? 0.4 : 1); c.drawImage(card, dcx, dcy, wd, ht); c.restore();
+      hitBoxes.push({ id: 'techCard', x: dcx, y: dcy, w: wd, h: ht });
     }
     if (si >= 0 && foot && fadeB > 0) {
       const st = d.stances[si], early = st.faultAt !== undefined && t < st.faultAt - 0.02, key = si * 2 + (early ? 1 : 0);
       let ch = chips.get(key); if (!ch) { ch = chip(early ? { ...st, faults: [], state: st.state === 'off' ? 'guess' : st.state, label: st.state === 'off' ? '' : st.label } : st); chips.set(key, ch); }
-      const wd = clamp(body * 0.85, 110, Math.min(260, W * 0.45)), ht = wd * ch.height / 420, x = clamp(foot.cx - wd / 2, 4, W - wd - 4), y = clamp(foot.fy + foot.ry + lw * 3, 30, H - ht - 4);
-      c.save(); c.globalAlpha = fadeB * 0.95; c.drawImage(ch, x, y, wd, ht); c.restore();
+      const wd = clamp(body * 0.85, 110, Math.min(260, W * 0.45)), ht = wd * ch.height / 420;
+      const baseX = clamp(foot.cx - wd / 2, 4, W - wd - 4), baseY = clamp(foot.fy + foot.ry + lw * 3, 30, H - ht - 4);
+      const [x, y, moved] = offPos('stanceChip', baseX, baseY, wd, ht, W, H, offsets);
+      c.save();
+      if (moved) {
+        c.globalAlpha = fadeB * 0.55; c.strokeStyle = STATE_COLOR[st.state]; c.lineWidth = 1.5; c.setLineDash([4, 4]);
+        c.beginPath(); c.moveTo(foot.cx, foot.fy); c.lineTo(x + wd / 2, y + ht / 2); c.stroke(); c.setLineDash([]);
+      }
+      c.globalAlpha = fadeB * 0.95; c.drawImage(ch, x, y, wd, ht); c.restore();
+      hitBoxes.push({ id: 'stanceChip', x, y, w: wd, h: ht });
     }
+  }) as OverlayRenderer;
+  draw.hitTest = (x: number, y: number): OverlayHitBox | null => {
+    for (let i = hitBoxes.length - 1; i >= 0; i--) {
+      const b = hitBoxes[i];
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
+    }
+    return null;
   };
+  return draw;
 }
 function tipPos(a: Float32Array, tip: string, P: Place): [number, number] {
   const i = TIP[tip], j = TIP_END[tip], k = tip.startsWith('ankle') ? 0.55 : 0.4;
@@ -252,7 +299,7 @@ function drawSkeleton(c: CanvasRenderingContext2D, p: Float32Array, P: Place, lw
 }
 
 /** Live measurements: joint angles, stance length/width, limb heights and an info panel (own addition; Vietnamese labels). */
-function measures(c: CanvasRenderingContext2D, p: Float32Array, P: Place, t: number, d: OverlayData, L: NonNullable<OverlayData['live']>['frames'][number], o: { si: number; fadeB: number; subtle: boolean; lw: number; lw2: number; body: number; W: number; H: number; hx: number; hy: number }) {
+function measures(c: CanvasRenderingContext2D, p: Float32Array, P: Place, t: number, d: OverlayData, L: NonNullable<OverlayData['live']>['frames'][number], o: { si: number; fadeB: number; subtle: boolean; lw: number; lw2: number; body: number; W: number; H: number; hx: number; hy: number }, offsets?: OverlayOffsets, hitBoxes?: OverlayHitBox[]) {
   const X = (i: number) => P.ox + p[i * 3] * P.w, Y = (i: number) => P.oy + p[i * 3 + 1] * P.h, ok = (...ids: number[]) => ids.every((i) => vis(p, i) > 0.25);
   const { subtle, lw, lw2, body } = o, sz = Math.max(11, lw2 * 3.2), NEUTRAL = '#d6e6ff';
   const act = d.techniques.filter((tc) => t >= tc.t - 0.02 && t <= (tc.t1 ?? tc.tHold ?? tc.t) + 0.35);
@@ -279,10 +326,21 @@ function measures(c: CanvasRenderingContext2D, p: Float32Array, P: Place, t: num
   if (!L.kicking && !L.moving && ok(N.anL, N.anR) && !confirmed) {
     const a = X(N.anL), b = X(N.anR), fy = Math.max(Y(N.anL), Y(N.anR)) + body * 0.04, long = L.length >= 0.7 && L.stance !== 'juchum', val = long ? L.length : L.width, col = L.sure ? NEUTRAL : '#9aa3b2';
     { c.globalAlpha = 0.9; c.strokeStyle = col; c.lineWidth = Math.max(1.5, lw * 0.45); c.beginPath(); c.moveTo(a, fy); c.lineTo(b, fy); for (const x of [a, b]) { c.moveTo(x, fy - lw * 1.2); c.lineTo(x, fy + lw * 1.2); } c.stroke(); }
-    if (Math.abs(a - b) > body * 0.08) pill(c, `${val.toFixed(1)} ${d.unit}`, (a + b) / 2, fy + sz * 1.3, col, sz * 0.95);
-    c.globalAlpha = 0.95; pill(c, `${L.label}${L.sure ? '' : ' (ước lượng)'}`, (a + b) / 2, fy + sz * 3, col, sz * 1.05);
+    if (Math.abs(a - b) > body * 0.08) {
+      const ox = (offsets?.stanceDim?.dx ?? 0) * o.W, oy = (offsets?.stanceDim?.dy ?? 0) * o.H;
+      const box = pill(c, `${val.toFixed(1)} ${d.unit}`, clamp((a + b) / 2 + ox, 36, Math.max(36, o.W - 36)), clamp(fy + sz * 1.3 + oy, sz, Math.max(sz, o.H - sz)), col, sz * 0.95);
+      hitBoxes?.push({ id: 'stanceDim', ...box });
+    }
+    const cox = (offsets?.stanceChip?.dx ?? 0) * o.W, coy = (offsets?.stanceChip?.dy ?? 0) * o.H;
+    c.globalAlpha = 0.95;
+    const lbox = pill(c, `${L.label}${L.sure ? '' : ' (ước lượng)'}`, clamp((a + b) / 2 + cox, 48, Math.max(48, o.W - 48)), clamp(fy + sz * 3 + coy, sz, Math.max(sz, o.H - sz)), col, sz * 1.05);
+    hitBoxes?.push({ id: 'stanceChip', ...lbox });
   } else if (!L.kicking && L.moving && !confirmed && !subtle && ok(N.anL, N.anR)) {
-    const fy = Math.max(Y(N.anL), Y(N.anR)) + body * 0.04; c.globalAlpha = 0.7; pill(c, L.label, (X(N.anL) + X(N.anR)) / 2, fy + sz * 1.6, '#9aa3b2', sz * 0.95);
+    const fy = Math.max(Y(N.anL), Y(N.anR)) + body * 0.04;
+    const cox = (offsets?.stanceChip?.dx ?? 0) * o.W, coy = (offsets?.stanceChip?.dy ?? 0) * o.H;
+    c.globalAlpha = 0.7;
+    const lbox = pill(c, L.label, clamp((X(N.anL) + X(N.anR)) / 2 + cox, 48, Math.max(48, o.W - 48)), clamp(fy + sz * 1.6 + coy, sz, Math.max(sz, o.H - sz)), '#9aa3b2', sz * 0.95);
+    hitBoxes?.push({ id: 'stanceChip', ...lbox });
   }
   // info panel (detailed mode)
   if (!subtle) {
@@ -291,10 +349,14 @@ function measures(c: CanvasRenderingContext2D, p: Float32Array, P: Place, t: num
     if (!L.kicking) rows.push(!wide ? ['Dài', `${L.length.toFixed(1)} ${d.unit}`] : ['Rộng', `${L.width.toFixed(1)} ${d.unit}`], ['Hạ thấp', `${L.drop} cm`], ['Gối trước/sau', `${L.frontKnee}° / ${L.backKnee}°`], ['Trọng tâm trước', `${L.weight}%`]);
     rows.push(['Gối T/P', `${L.kneeL}° / ${L.kneeR}°`], ['Nghiêng thân', `${L.lean}°`]);
     rows.push(['Khuỷu T/P', `${L.elbowL}° / ${L.elbowR}°`], ['Chân cao T/P', `${Math.round(L.ankleL)} / ${Math.round(L.ankleR)} cm`]);
-    const fs = Math.max(10, Math.min(15, o.W * 0.016)), lh = fs * 1.45, w = fs * 15, h = rows.length * lh + fs, x0 = Math.max(0, P.ox) + fs * 0.7, y0 = Math.min(o.H, P.oy + P.h) - h - fs * 4.2;
+    const fs = Math.max(10, Math.min(15, o.W * 0.016)), lh = fs * 1.45, w = fs * 15, h = rows.length * lh + fs;
+    const bx0 = Math.max(0, P.ox) + fs * 0.7, by0 = Math.min(o.H, P.oy + P.h) - h - fs * 4.2;
+    const x0 = clamp(bx0 + (offsets?.infoPanel?.dx ?? 0) * o.W, 4, Math.max(4, o.W - w - 4));
+    const y0 = clamp(by0 + (offsets?.infoPanel?.dy ?? 0) * o.H, 4, Math.max(4, o.H - h - 4));
     c.globalAlpha = 0.78; c.fillStyle = 'rgba(8,10,16,0.82)'; c.beginPath(); c.roundRect(x0, y0, w, h, fs * 0.5); c.fill();
     c.globalAlpha = 1; c.font = `600 ${fs}px system-ui, sans-serif`; c.textBaseline = 'middle';
     rows.forEach(([k, v], i) => { const y = y0 + fs * 0.5 + lh * (i + 0.5); c.textAlign = 'left'; c.fillStyle = '#9fb0c8'; c.fillText(k, x0 + fs * 0.6, y); c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText(v, x0 + w - fs * 0.6, y); });
+    hitBoxes?.push({ id: 'infoPanel', x: x0, y: y0, w, h });
   }
   c.restore();
 }

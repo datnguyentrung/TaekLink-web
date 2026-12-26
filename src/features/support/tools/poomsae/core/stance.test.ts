@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyStance } from './stance';
+import { classifyStance, estimateFootLength, FOOT } from './stance';
 import type { PoseJoints, StanceName } from './stance';
 import { computeStanceTolerance } from './stance-spec';
 import { DEFAULT_RULES } from './rules';
@@ -104,6 +104,31 @@ describe('ST01–ST11 criteria & viewMode', () => {
     const out = keys(p, 0, 'front');
     expect(out.some((k) => k === 'ST01' || k === 'ST02')).toBe(true);
     expect(out).toContain('ST08');
+  });
+
+  it('ignores small MediaPipe flat-foot heel bias on ST07/ST08 while scaling estimateFootLength', () => {
+    const p = pose(0.35, 0, 178, 178);
+    // ~0.12L apparent vertical offset on flat feet should not trigger ST07/ST08 at 15% tolerance
+    p.heelL = v(0.175, 0.03, 0);
+    p.toeL = v(0.175, 0.0, 0.24);
+    p.heelR = v(-0.175, 0.025, 0);
+    p.toeR = v(-0.175, 0.0, 0.24);
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const out = keys(p, 0, 'front');
+    expect(out).not.toContain('ST07');
+    expect(out).not.toContain('ST08');
+
+    const mkFrame = (len: number) => {
+      const f = new Array(33 * 4).fill(0);
+      f.splice(29 * 4, 4, 0, 0, 0, 1);
+      f.splice(31 * 4, 4, 0, 0, len, 1);
+      f.splice(30 * 4, 4, 0.2, 0, 0, 1);
+      f.splice(32 * 4, 4, 0.2, 0, len, 1);
+      return f;
+    };
+    expect(estimateFootLength([mkFrame(0.2), mkFrame(0.2)], 0.7, 1.5)).toBeCloseTo(0.3);
+    expect(estimateFootLength([], 0.7, 1.5)).toBe(FOOT);
   });
 
   it('marks depth unseen and skips ST03 in front viewMode', () => {

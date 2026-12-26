@@ -155,7 +155,46 @@ export interface FeedVideoOptions {
   maxEdge: number;
   /** Producer waits while the queue holds this many frames (the file can be re-read, so it simply waits: no loss, no overflow). */
   window: number;
+  /** Optional analysis time range in seconds (inclusive start, inclusive end). */
+  startSec?: number;
+  endSec?: number;
   onProgress?: (fraction: number, offered: number) => void;
+}
+
+/** Resolve `[startIdx, endIdx]` frame bounds (inclusive) for an optional `[startSec, endSec]` clip range. */
+export function resolveVideoFrameRange(
+  p: Pick<PreparedVideo, 'expectedFrames' | 'fps' | 'durationSec' | 'ptsSec'>,
+  startSec?: number,
+  endSec?: number,
+): { startIdx: number; endIdx: number; count: number; start: number; end: number } {
+  const maxIdx = Math.max(0, p.expectedFrames - 1);
+  const start = Math.max(0, Math.min(p.durationSec, Number.isFinite(startSec) ? startSec! : 0));
+  const rawEnd = Number.isFinite(endSec) ? endSec! : p.durationSec;
+  const end = Math.max(start, Math.min(p.durationSec, rawEnd));
+  const ptsList = p.ptsSec && p.ptsSec.length === p.expectedFrames ? p.ptsSec : null;
+  let startIdx = 0;
+  let endIdx = maxIdx;
+  if (p.expectedFrames === 0) {
+    return { startIdx: 0, endIdx: -1, count: 0, start, end };
+  }
+  if (ptsList) {
+    if (start > 0) {
+      const found = ptsList.findIndex((t) => t >= start - 1e-4);
+      startIdx = found >= 0 ? found : maxIdx;
+    }
+    if (end < p.durationSec - 1e-3) {
+      let last = startIdx;
+      for (let i = startIdx; i < ptsList.length; i++) {
+        if (ptsList[i] <= end + 1e-4) last = i;
+        else break;
+      }
+      endIdx = last;
+    }
+  } else {
+    startIdx = Math.min(maxIdx, Math.max(0, Math.floor(start * p.fps)));
+    endIdx = end >= p.durationSec - 1e-3 ? maxIdx : Math.min(maxIdx, Math.max(startIdx, Math.ceil(end * p.fps) - 1));
+  }
+  return { startIdx, endIdx, count: Math.max(0, endIdx - startIdx + 1), start, end };
 }
 
 /**
@@ -167,6 +206,7 @@ export async function feedVideo(p: PreparedVideo, o: FeedVideoOptions): Promise<
   const { video } = p;
   const step = 1 / p.fps;
   const ptsList = p.ptsSec && p.ptsSec.length === p.expectedFrames ? p.ptsSec : null;
+  const range = resolveVideoFrameRange(p, o.startSec, o.endSec);
   const scale = Math.min(1, o.maxEdge / Math.max(p.width, p.height));
   const rw = Math.max(1, Math.round(p.width * scale));
   const rh = Math.max(1, Math.round(p.height * scale));
@@ -174,7 +214,7 @@ export async function feedVideo(p: PreparedVideo, o: FeedVideoOptions): Promise<
   let seekFailures = 0;
   let lastTMs = -Infinity;
 
-  for (let i = 0; i < p.expectedFrames; i++) {
+  for (let i = range.startIdx; i <= range.endIdx; i++) {
     let reportSec: number;
     let seekSec: number;
     if (ptsList) {
@@ -205,7 +245,7 @@ export async function feedVideo(p: PreparedVideo, o: FeedVideoOptions): Promise<
     o.queue.enqueue(tMs, bitmap);
     offered += 1;
     o.kick();
-    o.onProgress?.(Math.min(1, (i + 1) / Math.max(1, p.expectedFrames)), offered);
+    o.onProgress?.(Math.min(1, (i - range.startIdx + 1) / Math.max(1, range.count)), offered);
   }
   return { offered, seekFailures };
 }

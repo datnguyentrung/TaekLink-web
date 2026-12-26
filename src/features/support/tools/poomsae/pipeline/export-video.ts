@@ -1,4 +1,4 @@
-import type { OverlayData, Mode } from '../ui/overlay-renderer';
+import type { OverlayData, Mode, OverlayOffsets } from '../ui/overlay-renderer';
 import { createRenderer } from '../ui/overlay-renderer';
 import { pickRecorderMime } from './live-recorder';
 
@@ -35,6 +35,7 @@ export interface ExportOptions {
   data: OverlayData | null;
   flowOn: boolean;
   durationSec: number;
+  offsets?: OverlayOffsets;
   onProgress?: (ratio: number) => void;
   signal?: AbortSignal;
 }
@@ -46,7 +47,7 @@ export interface ExportOptions {
  *   and captures it with MediaRecorder into a downloadable video file.
  */
 export async function exportVideoWithMode(options: ExportOptions): Promise<void> {
-  const { url, mode, data, flowOn, durationSec, onProgress, signal } = options;
+  const { url, mode, data, flowOn, durationSec, offsets, onProgress, signal } = options;
 
   if (mode === 'off' || !data) {
     onProgress?.(0.2);
@@ -135,7 +136,7 @@ export async function exportVideoWithMode(options: ExportOptions): Promise<void>
 
   const paintFrame = () => {
     ctx.drawImage(video, 0, 0, width, height);
-    renderOverlay(ctx, width, height, place, video.currentTime, performance.now() / 1000, mode, flowOn);
+    renderOverlay(ctx, width, height, place, video.currentTime, performance.now() / 1000, mode, flowOn, undefined, offsets);
     onProgress?.(Math.min(0.99, video.currentTime / totalSec));
   };
 

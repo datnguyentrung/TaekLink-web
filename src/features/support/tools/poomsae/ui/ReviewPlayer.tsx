@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Download, Loader2, Maximize2, Minimize2, Pause, Play, ShieldCheck, Waves, X } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Maximize2, Minimize2, Pause, Play, RotateCcw, ShieldCheck, Waves, X } from 'lucide-react';
 import { exportVideoWithMode } from '../pipeline/export-video';
 import type { ScoreReport } from '../core/scoring';
 import { accuracyAt, deductionColor, KIND_LABEL, subjectLabel, visibleAt } from '../core/deductions';
@@ -9,7 +9,7 @@ import type { SessionSummary, SkeletonTrack } from '../pipeline/session';
 import type { ConfidenceTier, GapCause } from '../pipeline/integrity';
 import { buildOverlayData, smoothTrack, toPicture } from './overlay-data';
 import { createRenderer } from './overlay-renderer';
-import type { Mode } from './overlay-renderer';
+import type { Mode, OverlayDragId, OverlayOffset, OverlayOffsets, OverlayRenderer } from './overlay-renderer';
 import { ScoreOverlay } from './ScoreOverlay';
 import { ViewModes } from './ViewModes';
 import { fitOverlay } from './draw';
@@ -61,7 +61,12 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const frameRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [offsets, setOffsets] = useState<OverlayOffsets>({});
+  const [hoverDrag, setHoverDrag] = useState(false);
   const dragRef = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
+  const overlayDragRef = useRef<{ id: OverlayDragId; startX: number; startY: number; startOffset: OverlayOffset; rectW: number; rectH: number } | null>(null);
+  const suppressClickRef = useRef(false);
+  const rendererRef = useRef<OverlayRenderer | null>(null);
   const { full, toggle: toggleFull } = usePageFullscreen();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [ratio, setRatio] = useState(16 / 9);
@@ -73,7 +78,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   const [exporting, setExporting] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const exportAbort = useRef<AbortController | null>(null);
-  const live = useRef({ mode, flowOn, zoom: 1 });
+  const live = useRef<{ mode: Mode; flowOn: boolean; zoom: number; offsets: OverlayOffsets }>({ mode, flowOn, zoom: 1, offsets: {} });
   const data = useMemo(() => {
     if (!detail) return null;
     const pic = toPicture(track);
@@ -91,8 +96,8 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   useImperativeHandle(ref, () => ({ seek }), [seek]);
 
   useEffect(() => {
-    live.current = { mode, flowOn, zoom };
-  }, [mode, flowOn, zoom]);
+    live.current = { mode, flowOn, zoom, offsets };
+  }, [mode, flowOn, zoom, offsets]);
 
   // Metadata: aspect, duration. MediaRecorder files report an infinite duration until the end has been seeked once.
   useEffect(() => {
@@ -131,8 +136,12 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
 
   // Draw the overlay for the frame on screen, every animation frame.
   useEffect(() => {
-    if (!data) return;
+    if (!data) {
+      rendererRef.current = null;
+      return;
+    }
     const render = createRenderer(data);
+    rendererRef.current = render;
     let raf = 0;
     let last = -1;
     const loop = () => {
@@ -142,7 +151,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
       if (v && c && b) {
         const { ctx, W, H, place } = fitOverlay(c, b, live.current.zoom);
         if (ctx) {
-          render(ctx, W, H, place, v.currentTime, performance.now() / 1000, live.current.mode, live.current.flowOn);
+          render(ctx, W, H, place, v.currentTime, performance.now() / 1000, live.current.mode, live.current.flowOn, undefined, live.current.offsets);
         }
         if (Math.abs(v.currentTime - last) > 0.03) {
           last = v.currentTime;
@@ -152,7 +161,10 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (rendererRef.current === render) rendererRef.current = null;
+    };
   }, [data]);
 
   const quarter = Math.floor(t * 4) / 4;
@@ -192,6 +204,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
         data,
         flowOn,
         durationSec: dur,
+        offsets,
         onProgress: (ratio) => setExporting(ratio),
         signal: ctrl.signal,
       });
@@ -203,7 +216,7 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
       if (exportAbort.current === ctrl) exportAbort.current = null;
       setExporting(null);
     }
-  }, [exporting, url, mode, data, flowOn, dur]);
+  }, [exporting, url, mode, data, flowOn, dur, offsets]);
 
   const modeLabel = mode === 'off' ? 'gốc' : mode === 'subtle' ? 'Tinh gọn' : 'Chi tiết';
   const downloadLabel = exporting !== null ? `Hủy xuất (${Math.round(exporting * 100)}%)` : `Tải video (${modeLabel})`;
@@ -251,15 +264,56 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
+  const hitOverlayAt = (clientX: number, clientY: number) => {
+    const c = canvasRef.current;
+    const render = rendererRef.current;
+    if (!c || !render || live.current.mode === 'off') return null;
+    const rect = c.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const cx = ((clientX - rect.left) / rect.width) * c.clientWidth;
+    const cy = ((clientY - rect.top) / rect.height) * c.clientHeight;
+    const hit = render.hitTest(cx, cy);
+    return hit ? { hit, rect } : null;
+  };
+
+  const hasOffsets = Object.values(offsets).some((o) => !!o && (Math.abs(o.dx) > 0.002 || Math.abs(o.dy) > 0.002));
+
   const handleFramePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (zoom <= 1 || e.button !== 0) return;
+    if (e.button !== 0) return;
+    const found = hitOverlayAt(e.clientX, e.clientY);
+    if (found) {
+      const { hit, rect } = found;
+      overlayDragRef.current = {
+        id: hit.id,
+        startX: e.clientX,
+        startY: e.clientY,
+        startOffset: live.current.offsets[hit.id] ?? { dx: 0, dy: 0 },
+        rectW: rect.width,
+        rectH: rect.height,
+      };
+      e.stopPropagation();
+      suppressClickRef.current = true;
+      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+      return;
+    }
+    if (zoom <= 1) return;
     dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false };
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
   };
 
   const handleFramePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const od = overlayDragRef.current;
+    if (od) {
+      const dx = od.startOffset.dx + (e.clientX - od.startX) / od.rectW;
+      const dy = od.startOffset.dy + (e.clientY - od.startY) / od.rectH;
+      setOffsets((prev) => ({ ...prev, [od.id]: { dx, dy } }));
+      return;
+    }
     const d = dragRef.current;
-    if (!d) return;
+    if (!d) {
+      setHoverDrag(Boolean(hitOverlayAt(e.clientX, e.clientY)));
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (Math.hypot(dx, dy) > 4) d.moved = true;
@@ -273,10 +327,27 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
   };
 
   const handleFramePointerUp = () => {
+    if (overlayDragRef.current) {
+      overlayDragRef.current = null;
+      return;
+    }
     if (dragRef.current && !dragRef.current.moved) {
       toggle();
     }
     dragRef.current = null;
+  };
+
+  const handleFrameDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const found = hitOverlayAt(e.clientX, e.clientY);
+    if (found) {
+      setOffsets((prev) => {
+        const next = { ...prev };
+        delete next[found.hit.id];
+        return next;
+      });
+      return;
+    }
+    resetZoom();
   };
 
   return (
@@ -284,11 +355,11 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
       <div
         ref={frameRef}
         className={styles.frame}
-        style={{ ['--ratio' as string]: ratio, cursor: zoom > 1 ? 'grab' : undefined }}
+        style={{ ['--ratio' as string]: ratio, cursor: overlayDragRef.current ? 'grabbing' : hoverDrag || zoom > 1 ? 'grab' : undefined }}
         onPointerDown={handleFramePointerDown}
         onPointerMove={handleFramePointerMove}
         onPointerUp={handleFramePointerUp}
-        onDoubleClick={resetZoom}
+        onDoubleClick={handleFrameDoubleClick}
       >
         <div
           className={styles.zoomLayer}
@@ -306,6 +377,10 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
               preload="auto"
               className={styles.video}
               onClick={() => {
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  return;
+                }
                 if (zoom <= 1) toggle();
               }}
             />
@@ -335,6 +410,17 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
           <button type="button" className={styles.toggle} aria-label="Luồng tay" title="Luồng tay" aria-pressed={flowOn} onClick={() => setFlowOn((x) => !x)}>
             <Waves size={16} aria-hidden="true" /> <span className={controls.label}>Luồng tay</span>
           </button>
+          {hasOffsets && (
+            <button
+              type="button"
+              className={styles.toggle}
+              aria-label="Đặt lại vị trí nhãn"
+              title="Đặt lại vị trí tất cả thẻ/nhãn đã kéo"
+              onClick={() => setOffsets({})}
+            >
+              <RotateCcw size={15} aria-hidden="true" /> <span className={controls.label}>Đặt lại nhãn</span>
+            </button>
+          )}
           <button
             type="button"
             className={styles.toggle}

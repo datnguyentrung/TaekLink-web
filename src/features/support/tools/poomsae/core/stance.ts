@@ -23,12 +23,12 @@ export type KneeReads = Record<'L' | 'R', KneeRead | null>;
 export const FOOT = 0.25; // fallback metres per "foot" unit when heel/toe landmarks are unavailable
 
 /**
- * Estimate the athlete's real foot length (metres in the MediaPipe world frame)
- * using the median distance from heel (29/30) to foot_index (31/32) across
- * high-visibility frames. Falls back to `FOOT` (0.25 m) when insufficient
- * reliable samples exist.
+ * Estimate the athlete's real foot length (metres) using the median distance from
+ * heel (29/30) to foot_index (31/32) across high-visibility frames.
+ * Pass `scale` (e.g. `legScale(world)`) so the returned unit matches `stanceView`
+ * coordinates. Falls back to `FOOT` (0.25 m) when insufficient reliable samples exist.
  */
-export function estimateFootLength(world?: number[][], minVis = 0.7): number {
+export function estimateFootLength(world?: number[][], minVis = 0.7, scale = 1): number {
   if (!world || world.length === 0) return FOOT;
   const samples: number[] = [];
   for (const w of world) {
@@ -46,7 +46,24 @@ export function estimateFootLength(world?: number[][], minVis = 0.7): number {
       if (d >= 0.16 && d <= 0.36) samples.push(d);
     }
   }
-  return samples.length >= 3 ? median(samples) : FOOT;
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  return samples.length >= 3 ? median(samples) * safeScale : FOOT;
+}
+
+/** Typical MediaPipe vertical offset between heel (29/30) and foot_index (31/32) when the foot is flat. */
+const HEEL_FLAT_BIAS_L = 0.04;
+
+/**
+ * Measure heel lift relative to the toe in units of `L`.
+ * Returns `null` when the foot segment is too short/foreshortened for reliable vertical comparison.
+ */
+function measureHeelLiftL(heel: Vec3, toe: Vec3, safeFoot: number): { raw: number; adjusted: number } | null {
+  const dx = toe.x - heel.x, dy = toe.y - heel.y, dz = toe.z - heel.z;
+  const len3d = Math.hypot(dx, dy, dz);
+  const horiz = Math.hypot(dx, dz);
+  if (len3d < 0.08 || horiz < 0.06) return null;
+  const raw = (heel.y - toe.y) / safeFoot;
+  return { raw, adjusted: Math.max(0, raw - HEEL_FLAT_BIAS_L) };
 }
 const medianVec3 = (f: PoseJoints[], pick: (j: PoseJoints) => Vec3): Vec3 => {
   if (f.length === 1) return pick(f[0]);
@@ -327,22 +344,22 @@ export function classifyStance(
     }
   }
 
-  // ST07: front heel requirement (in L)
+  // ST07: front heel requirement (in L, calibrated for MediaPipe flat-foot bias)
   if (frontFootOK && frontHeel && frontToe) {
-    const liftL = round1((frontHeel.y - frontToe.y) / safeFoot);
-    const flatMax = round1(tol.heelFlatL);
-    if (spec.frontHeel === 'flat' && liftL > flatMax) {
-      push('ST07', liftL, [0, flatMax], 'foot');
-    } else if (spec.frontHeel === 'raised' && liftL < 0.03) {
-      push('ST07', Math.max(0, liftL), [0.03, 0.4], 'foot');
+    const lift = measureHeelLiftL(frontHeel, frontToe, safeFoot);
+    if (lift) {
+      if (spec.frontHeel === 'flat' && lift.adjusted > tol.heelFlatL) {
+        push('ST07', round1(lift.adjusted), [0, round1(tol.heelFlatL)], 'foot');
+      } else if (spec.frontHeel === 'raised' && lift.raw < 0.03) {
+        push('ST07', round1(Math.max(0, lift.raw)), [0.03, 0.4], 'foot');
+      }
     }
   }
-  // ST08: back heel requirement (in L)
+  // ST08: back heel requirement (in L, calibrated for MediaPipe flat-foot bias)
   if (backFootOK && backHeel && backToe) {
-    const liftL = round1((backHeel.y - backToe.y) / safeFoot);
-    const flatMax = round1(tol.heelFlatL);
-    if (spec.backHeel === 'flat' && liftL > flatMax) {
-      push('ST08', liftL, [0, flatMax], 'foot');
+    const lift = measureHeelLiftL(backHeel, backToe, safeFoot);
+    if (lift && spec.backHeel === 'flat' && lift.adjusted > tol.heelFlatL) {
+      push('ST08', round1(lift.adjusted), [0, round1(tol.heelFlatL)], 'foot');
     }
   }
 

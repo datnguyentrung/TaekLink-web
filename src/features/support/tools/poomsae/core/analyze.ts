@@ -201,6 +201,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
   const soft = findSoftHolds(r, [...strict, ...cranes], kicks.map((k) => ({ k0: at(k.t0), k1: at((k as { t1: number }).t1) })));
   const spans = [...strict.map((s) => ({ ...s, crane: undefined as 'L' | 'R' | undefined, soft: false })), ...soft.map((s) => ({ ...s, crane: undefined as 'L' | 'R' | undefined, soft: true })), ...cranes.map((c) => ({ k0: c.k0, k1: c.k1, crane: c.stand, soft: false }))];
   const lifted = liftedMask(r);
+  const footUnit = estimateFootLength(r.world, 0.7, r.world ? legScale(r.world) : 1);
   for (const s of spans) {
     // no stance while a leg is kicking (a hakdari hold stands on one leg on purpose)
     if (!s.crane && lifted.slice(s.k0, s.k1 + 1).filter(Boolean).length > 0.2 * (s.k1 - s.k0 + 1)) continue;
@@ -209,7 +210,6 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     const settle = Math.round(r.rate * 0.15);
     const k0 = techniques.reduce((k, t) => { const stop = at(t.t); return stop >= s.k0 - Math.round(r.rate * 0.4) && stop <= s.k1 - settle ? Math.max(k, stop) : k; }, s.k0);
     const knees = readKnees(r, k0, s.k1);
-    const footUnit = estimateFootLength(r.world);
     const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1), footUnit, viewMode);
     // only a loosely matching stance is named but never deducted
     stance.issues = counted(stance.sure && !(stance.name === 'naranhi' && expectedAt(graded, r, k0, s.k1) === 'apSeogi') ? stance.issues : [...bentAgainstForm(r, view, k0, s.k1, knees, graded, rules), ...sideAgainstForm(r, view, k0, s.k1, stance, knees, graded, rules)]);
