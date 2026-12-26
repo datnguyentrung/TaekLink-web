@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { heelTurns } from './feet';
-import { DEFAULT_RULES } from './rules';
+import { DEFAULT_RULES, levelOf } from './rules';
 import type { Run } from './skeleton';
 
 const RATE = 30, N = 60, FOOT = 0.25, PER_M = 0.45;
@@ -43,5 +43,5 @@ describe('heelTurns', () => {
     expect(keys(turn('heel', 0, 'lost'))).toEqual([]);
   });
 
-  it('costs nothing unless it is switched on', () => expect(DEFAULT_RULES.levels.heelTurn).toBe(0));
+  it('costs nothing unless it is switched on', () => expect(levelOf(DEFAULT_RULES, 'heelTurn')).toBe(0));
 });

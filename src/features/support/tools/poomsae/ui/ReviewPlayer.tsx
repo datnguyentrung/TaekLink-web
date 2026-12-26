@@ -251,8 +251,12 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
+  const isInteractiveTarget = (target: EventTarget | null) =>
+    target instanceof Element &&
+    Boolean(target.closest('button, a, input, select, textarea, [role="button"], [role="tablist"], [role="radio"]'));
+
   const handleFramePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (zoom <= 1 || e.button !== 0) return;
+    if (zoom <= 1 || e.button !== 0 || isInteractiveTarget(e.target)) return;
     dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false };
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
   };
@@ -288,7 +292,9 @@ export const ReviewPlayer = forwardRef<PlayerApi, Props>(function ReviewPlayer({
         onPointerDown={handleFramePointerDown}
         onPointerMove={handleFramePointerMove}
         onPointerUp={handleFramePointerUp}
-        onDoubleClick={resetZoom}
+        onDoubleClick={(e) => {
+          if (!isInteractiveTarget(e.target)) resetZoom();
+        }}
       >
         <div
           className={styles.zoomLayer}

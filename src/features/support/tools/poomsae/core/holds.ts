@@ -19,13 +19,18 @@ export function findHolds(r: Run, o: { speed?: number; minSec?: number } = {}): 
   for (const s of runs) { const p = merged[merged.length - 1]; if (p && s.k0 - p.k1 <= Math.round(fs * 0.1)) p.k1 = s.k1; else merged.push({ ...s }); }
   return merged.filter((s) => s.k1 - s.k0 + 1 >= Math.round(fs * minSec));
 }
-/** Crane (hakdari) spans: one ankle ≥0.25 m above the other and within 0.28 m of the standing knee, ≥0.33 s. */
-export function findCranes(r: Run): (Span & { stand: 'L' | 'R' })[] {
+/** Crane (hakdari) spans: one ankle ≥0.25 m above the other, within 0.28 m of the standing knee, AND held still (not kicking/retracting), ≥0.5 s. */
+export function findCranes(r: Run, o: { speed?: number; minSec?: number } = {}): (Span & { stand: 'L' | 'R' })[] {
+  const speed = o.speed ?? 0.55, minSec = o.minSec ?? 0.5;
+  const fs = r.rate, rad = Math.max(1, Math.round(fs * 0.1));
+  const sl = smooth(tipSpeedRelPelvis(col(r, 'ankleL'), pel(r), fs), rad);
+  const sr = smooth(tipSpeedRelPelvis(col(r, 'ankleR'), pel(r), fs), rad);
   const at = (i: number): 'L' | 'R' | null => {
     const j = r.joints[i];
     for (const s of ['L', 'R'] as const) {
       const other = s === 'L' ? j.ankleR : j.ankleL, own = s === 'L' ? j.ankleL : j.ankleR, knee = s === 'L' ? j.kneeL : j.kneeR;
-      if (other.y - own.y > 0.25 && len(sub(other, knee)) < 0.28) return s;
+      const otherSpeed = s === 'L' ? sr[i] : sl[i];
+      if (other.y - own.y > 0.25 && len(sub(other, knee)) < 0.28 && otherSpeed < speed) return s;
     }
     return null;
   };
@@ -33,7 +38,7 @@ export function findCranes(r: Run): (Span & { stand: 'L' | 'R' })[] {
   for (let i = 0; i < r.joints.length; i++) {
     const s = at(i); if (!s) continue;
     let k = i; while (k < r.joints.length - 1 && at(k + 1) === s) k++;
-    if (k - i + 1 >= Math.round(r.rate * 0.33)) out.push({ k0: i, k1: k, stand: s });
+    if (k - i + 1 >= Math.round(fs * minSec)) out.push({ k0: i, k1: k, stand: s });
     i = k;
   }
   return out;

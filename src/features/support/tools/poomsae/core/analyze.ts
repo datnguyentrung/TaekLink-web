@@ -1,7 +1,7 @@
 // Port of the Poomsae analysis spec (see docs: analysis/algorithms/poomsae-analysis.md) into TaekLink. Algorithm unchanged; module layout is TaekLink-owned.
 import type { Run } from './skeleton';
 import { findHolds, findSoftHolds, findCranes, findWobble } from './holds';
-import { FOOT, classifyStance, estimateFootLength, standingPelvisY } from './stance';
+import { FOOT, classifyStance, estimateFootLength, estimateHeelBaseline, standingPelvisY } from './stance';
 import type { ScoringViewMode } from './stance-spec';
 import type { KneeRead, StanceIssue, StanceResult } from './stance';
 import { limbAngles, shownAngle, sideOn, MIN_VIS } from './limbs';
@@ -196,11 +196,14 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
   }
   for (const t of techniques) t.issues = counted(strikingPartner.has(t) ? t.issues.filter((x) => !OTHER_HAND.includes(x.key)) : t.issues);
   const holds: HoldReport[] = [];
-  const cranes = findCranes(r);
   const strict = findHolds(r), at = (t: number) => Math.round((t - r.t0) * r.rate);
+  const kickWindows = kicks.map((k) => ({ k0: at(k.t0 - 0.1), k1: at((k as { t1: number }).t1 + 0.15) }));
+  const cranes = findCranes(r).filter((c) => !kickWindows.some((w) => c.k0 <= w.k1 && c.k1 >= w.k0));
   const soft = findSoftHolds(r, [...strict, ...cranes], kicks.map((k) => ({ k0: at(k.t0), k1: at((k as { t1: number }).t1) })));
   const spans = [...strict.map((s) => ({ ...s, crane: undefined as 'L' | 'R' | undefined, soft: false })), ...soft.map((s) => ({ ...s, crane: undefined as 'L' | 'R' | undefined, soft: true })), ...cranes.map((c) => ({ k0: c.k0, k1: c.k1, crane: c.stand, soft: false }))];
   const lifted = liftedMask(r);
+  const footUnit = estimateFootLength(r.world);
+  const heelBaseline = estimateHeelBaseline(view.joints, footUnit, 0.7, lifted);
   for (const s of spans) {
     // no stance while a leg is kicking (a hakdari hold stands on one leg on purpose)
     if (!s.crane && lifted.slice(s.k0, s.k1 + 1).filter(Boolean).length > 0.2 * (s.k1 - s.k0 + 1)) continue;
@@ -209,8 +212,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     const settle = Math.round(r.rate * 0.15);
     const k0 = techniques.reduce((k, t) => { const stop = at(t.t); return stop >= s.k0 - Math.round(r.rate * 0.4) && stop <= s.k1 - settle ? Math.max(k, stop) : k; }, s.k0);
     const knees = readKnees(r, k0, s.k1);
-    const footUnit = estimateFootLength(r.world);
-    const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1), footUnit, viewMode);
+    const stance = classifyStance(view.joints.slice(k0, s.k1 + 1), median(view.heading.slice(k0, s.k1 + 1)), viewStand, s.crane, rules, knees, sideOn(r, k0, s.k1), footUnit, viewMode, heelBaseline);
     // only a loosely matching stance is named but never deducted
     stance.issues = counted(stance.sure && !(stance.name === 'naranhi' && expectedAt(graded, r, k0, s.k1) === 'apSeogi') ? stance.issues : [...bentAgainstForm(r, view, k0, s.k1, knees, graded, rules), ...sideAgainstForm(r, view, k0, s.k1, stance, knees, graded, rules)]);
     // too short to be recognised: call it by the name it is judged under (legacy 'short' fault only)
@@ -239,8 +241,17 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     holds.push({ t0: r.t0 + s.k0 / r.rate, t1: r.t0 + s.k1 / r.rate, tStable: r.t0 + k0 / r.rate, tJudge: r.t0 + judged / r.rate, heading, judged: true, soft: s.soft, stance, sway, rock });
   }
   holds.sort((a, b) => a.t0 - b.t0);
-  // only holds inside the performance are judged: not the ready/bow stance before the first or after the last technique
-  if (techniques.length) { const f = techniques[0].t0 - 0.6, l = techniques[techniques.length - 1].t + 0.6; for (const h of holds) h.judged = h.t0 >= f && h.t0 <= l; }
+  // only holds inside the performance are judged: not the ready/bow stance before the first or after the last technique,
+  // nor the closing Baro/Joonbi (naranhi/moa) posture at the very end of the run
+  const runEnd = r.t0 + (r.joints.length - 1) / r.rate;
+  if (techniques.length) {
+    const f = techniques[0].t0 - 0.6, l = techniques[techniques.length - 1].t + 0.6;
+    for (const h of holds) h.judged = h.t0 >= f && h.t0 <= l;
+  }
+  const lastHold = holds[holds.length - 1];
+  if (lastHold && (lastHold.stance.name === 'naranhi' || lastHold.stance.name === 'moa') && lastHold.t1 >= runEnd - 0.8) {
+    lastHold.judged = false;
+  }
   // while the video is still being read, a movement that reaches the newest frames may yet turn out right: no fault until it is over
   const over = (t1: number) => !running || t1 <= r.t0 + (r.joints.length - 1) / r.rate - RUNNING_MARGIN_S;
   for (const t of techniques) if (!over((t as { t1?: number }).t1 ?? t.tHold)) t.issues = [];
@@ -256,7 +267,7 @@ export function analyzeRun(r: Run, withLive = false, poomsae: PoomsaeForm | null
     ...(graded ? formDeductions(graded) : []),
     ...(poomsae?.id.startsWith('taegeuk') ? offLineDeductions(holds.filter((h) => h.judged), rules) : []),
   ], rules).filter((d) => over(d.t1)).sort((a, b) => a.t - b.t);
-  return { rules, ...(poomsae ? { formName: poomsae.name } : {}), ...(graded ? { form: graded } : {}), t0: r.t0, rate: r.rate, duration: r.joints.length / r.rate, standingPelvis: stand, stanceStanding: viewStand, techniques, holds, presentation, deductions, accuracy: accuracyScore(totalPoints(deductions)), live: withLive ? liveFrames(r, view, viewStand, holds.map((h) => ({ k0: Math.round((h.t0 - r.t0) * r.rate), k1: Math.round((h.t1 - r.t0) * r.rate), stance: h.stance.name }))) : [], notes: [
+  return { rules, ...(poomsae ? { formName: poomsae.name } : {}), ...(graded ? { form: graded } : {}), t0: r.t0, rate: r.rate, duration: r.joints.length / r.rate, standingPelvis: stand, stanceStanding: viewStand, techniques, holds, presentation, deductions, accuracy: accuracyScore(totalPoints(deductions)), live: withLive ? liveFrames(r, view, viewStand, holds.map((h) => ({ k0: Math.round((h.t0 - r.t0) * r.rate), k1: Math.round((h.t1 - r.t0) * r.rate), stance: h.stance.name })), rules) : [], notes: [
     'Accuracy = 4.0 − deductions. Choreography faults need the form to be chosen; kihap (sound) and late head turns are not graded.',
     'Presentation follows the reference formula but uses this reconstruction’s own retargeting, so values are indicative, not equal to the website.'] };
 }

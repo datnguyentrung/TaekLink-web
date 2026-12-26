@@ -3,7 +3,7 @@
 // on the floor, which does not depend on the camera angle.
 import type { Vec3 } from './types';
 import { clamp01, jointAngle, median, sub, trunkLean } from './geometry';
-import { DEFAULT_RULES, activeParam, stanceTolerancePct } from './rules';
+import { DEFAULT_RULES, activeParam, isDetectEnabled, stanceTolerancePct } from './rules';
 import type { ScoringRules } from './rules';
 import { STANCE_SPECS, computeStanceTolerance } from './stance-spec';
 import type { ScoringViewMode } from './stance-spec';
@@ -11,6 +11,8 @@ import type { ScoringViewMode } from './stance-spec';
 export interface PoseJoints {
   pelvis: Vec3; neck: Vec3; hipL: Vec3; hipR: Vec3; kneeL: Vec3; kneeR: Vec3; ankleL: Vec3; ankleR: Vec3;
   heelL?: Vec3; heelR?: Vec3; toeL?: Vec3; toeR?: Vec3; footVisL?: number; footVisR?: number;
+  /** Optional 2D horizontal foot spans (|toe.x - heel.x| in aspect-corrected image space) to detect camera-facing toe splay. */
+  footSpan2DL?: number; footSpan2DR?: number;
 }
 export type StanceName = 'moa' | 'naranhi' | 'juchum' | 'beom' | 'dwitKubi' | 'apKubi' | 'apSeogi' | 'hakdari';
 export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm' }
@@ -48,6 +50,39 @@ export function estimateFootLength(world?: number[][], minVis = 0.7): number {
   }
   return samples.length >= 3 ? median(samples) : FOOT;
 }
+export interface HeelBaseline { L: number; R: number }
+
+/**
+ * Estimate each foot's resting `heel.y - toe.y` offset (in units of `L`) from frames
+ * where both feet are planted flat on the floor. MediaPipe often places the heel landmark
+ * above the toe landmark even on a flat foot; subtracting this baseline prevents false
+ * ST07/ST08 heel-lift deductions while still catching genuine heel raises.
+ */
+export function estimateHeelBaseline(
+  joints: PoseJoints[],
+  footUnit = FOOT,
+  minVis = 0.7,
+  skipMask?: boolean[],
+): HeelBaseline {
+  const safeFoot = Number.isFinite(footUnit) && footUnit > 0.1 ? footUnit : FOOT;
+  const samplesL: number[] = [];
+  const samplesR: number[] = [];
+  for (let i = 0; i < joints.length; i++) {
+    if (skipMask && skipMask[i]) continue;
+    const j = joints[i];
+    if ((j.footVisL ?? 0) >= minVis && j.heelL && j.toeL) {
+      samplesL.push((j.heelL.y - j.toeL.y) / safeFoot);
+    }
+    if ((j.footVisR ?? 0) >= minVis && j.heelR && j.toeR) {
+      samplesR.push((j.heelR.y - j.toeR.y) / safeFoot);
+    }
+  }
+  return {
+    L: samplesL.length >= 5 ? median(samplesL) : 0,
+    R: samplesR.length >= 5 ? median(samplesR) : 0,
+  };
+}
+
 const medianVec3 = (f: PoseJoints[], pick: (j: PoseJoints) => Vec3): Vec3 => {
   if (f.length === 1) return pick(f[0]);
   const xs: number[] = [], ys: number[] = [], zs: number[] = [];
@@ -55,25 +90,41 @@ const medianVec3 = (f: PoseJoints[], pick: (j: PoseJoints) => Vec3): Vec3 => {
   return { x: median(xs), y: median(ys), z: median(zs) };
 };
 
-interface Shape { distL: number; lengthL: number; widthL: number; wide: boolean; front: number; back: number; weight: number; depthOK: boolean; widthOK: boolean }
+interface Shape { distL: number; lengthL: number; widthL: number; bodyLengthL: number; feetParallel: boolean; wide: boolean; front: number; back: number; weight: number; depthOK: boolean; widthOK: boolean }
 
-/** Every posture gets the closest stance using foot-length (L) thresholds aligned with `STANCE_SPECS`. */
-function pickStance({ distL, lengthL, widthL, wide, front, back, weight, depthOK, widthOK }: Shape): { name: StanceName; sure: boolean } {
-  if (distL < 0.68) return { name: 'moa', sure: true };
+/** Every posture gets the closest enabled stance using foot-length (L) thresholds aligned with `STANCE_SPECS`. */
+function pickStance(
+  { distL, lengthL, widthL, bodyLengthL, feetParallel, wide, front, back, weight, depthOK, widthOK }: Shape,
+  canDetect: (name: StanceName) => boolean = () => true,
+): { name: StanceName; sure: boolean } {
+  const choose = (name: StanceName, sure: boolean, fallbacks: StanceName[]): { name: StanceName; sure: boolean } => {
+    if (canDetect(name)) return { name, sure };
+    for (const alt of fallbacks) {
+      if (canDetect(alt)) return { name: alt, sure: false };
+    }
+    const any: StanceName[] = ['apSeogi', 'moa', 'naranhi', 'apKubi', 'dwitKubi', 'juchum', 'beom', 'hakdari'];
+    const fallback = any.find((s) => canDetect(s)) ?? name;
+    return { name: fallback, sure: false };
+  };
+  if (distL < 0.68) return choose('moa', true, ['naranhi', 'apSeogi', 'beom']);
   const rearSitting = back < 150 && weight < 0.45;
   if (distL >= 2.0) {
     const uneven = Math.abs(front - back) >= 25;
+    const bentHorse = Math.min(front, back) < 160 && Math.max(front, back) < 168;
+    const straightSquareHorse = feetParallel && lengthL <= 0.25 && bodyLengthL <= 0.25 && widthL >= 2.1 && weight >= 0.45 && weight <= 0.55;
     const horse = wide && !uneven && Math.min(front, back) < 155 && Math.max(front, back) < 165 && weight >= 0.3 && weight <= 0.7;
-    if (wide && widthOK && !uneven && widthL >= 2.1 && weight >= 0.3 && weight <= 0.7) return { name: 'juchum', sure: true };
-    if (horse && (widthOK || !rearSitting)) return { name: 'juchum', sure: widthOK };
-    if (rearSitting) return { name: 'dwitKubi', sure: depthOK };
-    if (distL >= 3.0 || (distL >= 2.6 && front < 150)) return { name: 'apKubi', sure: depthOK };
-    return { name: 'apSeogi', sure: depthOK };
+    if (wide && widthOK && !uneven && widthL >= 2.1 && weight >= 0.3 && weight <= 0.7 && (bentHorse || straightSquareHorse)) {
+      return choose('juchum', true, ['apSeogi', 'naranhi', 'apKubi']);
+    }
+    if (horse && (widthOK || !rearSitting)) return choose('juchum', widthOK, ['apSeogi', 'naranhi', 'apKubi']);
+    if (rearSitting) return choose('dwitKubi', depthOK, ['apSeogi', 'beom', 'apKubi']);
+    if (distL >= 3.0 || (distL >= 2.6 && front < 150)) return choose('apKubi', depthOK, ['apSeogi', 'dwitKubi', 'juchum']);
+    return choose('apSeogi', depthOK, ['apKubi', 'dwitKubi', 'naranhi', 'moa']);
   }
-  if (front < 145 && back < 145 && weight < 0.35 && !(widthOK && widthL > lengthL)) return { name: 'beom', sure: depthOK };
-  if (distL >= 1.4 && back < 145 && weight < 0.42 && !(widthOK && widthL > lengthL)) return { name: 'dwitKubi', sure: depthOK && distL >= 1.8 };
-  if (distL >= 0.8 && lengthL >= widthL) return { name: 'apSeogi', sure: depthOK };
-  return { name: 'naranhi', sure: widthOK && widthL >= lengthL };
+  if (front < 145 && back < 145 && weight < 0.35 && !(widthOK && widthL > lengthL)) return choose('beom', depthOK, ['dwitKubi', 'apSeogi', 'moa']);
+  if (distL >= 1.4 && back < 145 && weight < 0.42 && !(widthOK && widthL > lengthL)) return choose('dwitKubi', depthOK && distL >= 1.8, ['apSeogi', 'beom', 'apKubi']);
+  if (distL >= 0.8 && lengthL >= widthL) return choose('apSeogi', depthOK, ['moa', 'naranhi', 'apKubi', 'dwitKubi']);
+  return choose('naranhi', widthOK && widthL >= lengthL, ['moa', 'apSeogi', 'juchum']);
 }
 
 function footHorizontalLen(heel?: Vec3, toe?: Vec3): number {
@@ -168,6 +219,7 @@ export function classifyStance(
   depthSeen = true,
   footUnit = FOOT,
   viewMode?: ScoringViewMode,
+  heelBaseline?: HeelBaseline,
 ): StanceResult {
   const mid = frames.slice(Math.floor(frames.length / 4), Math.max(Math.floor(frames.length / 4) + 1, Math.ceil((frames.length * 3) / 4)));
   const p = {
@@ -190,6 +242,13 @@ export function classifyStance(
   };
   const heelL = meanOpt('L', 'heel'), toeL = meanOpt('L', 'toe'), visL = avgVis('L');
   const heelR = meanOpt('R', 'heel'), toeR = meanOpt('R', 'toe'), visR = avgVis('R');
+  const medianSpan2D = (side: 'L' | 'R'): number | undefined => {
+    const key = side === 'L' ? 'footSpan2DL' : 'footSpan2DR';
+    const vals = mid.map((j) => j[key]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    return vals.length ? median(vals) : undefined;
+  };
+  const span2DL = medianSpan2D('L');
+  const span2DR = medianSpan2D('R');
 
   // PA1: derive stance forward direction from feet (preferring the foot aligned with the step line
   // when feet diverge > 45° such as Dwit kubi 90° or a splayed back foot).
@@ -205,11 +264,22 @@ export function classifyStance(
   const drop = Math.max(0, (standingPelvisY - p.pelvis.y) * 100);
   const lean = trunkLean(p.neck, p.pelvis);
 
+  const frontSpan2D = lead === 'L' ? span2DL : span2DR;
+  const backSpan2D = rear === 'L' ? span2DL : span2DR;
+  // Only treat 2D horizontal shortening as severe camera-facing toe splay when the rear foot
+  // is strongly foreshortened (< 0.38 of front foot, i.e. >= ~68°). Moderate shortening
+  // (0.40–0.70) happens routinely on textbook 30° back feet in Ap kubi / Ap seogi.
+  const clearSideOn2D =
+    frontSpan2D !== undefined &&
+    backSpan2D !== undefined &&
+    frontSpan2D >= 0.03 &&
+    backSpan2D / frontSpan2D < 0.38;
+
   // Real stance orientation relative to the camera plane:
   // 'front' = camera positioned in front of the mat (athlete still turns left/right during forms).
   const stanceYaw = heading + Math.atan2(footDir.x, footDir.z);
   const camYaw = viewMode === 'left' || viewMode === 'right' ? stanceYaw + Math.PI / 2 : stanceYaw;
-  const depthOK = depthSeen && Math.abs(Math.sin(camYaw)) >= 0.70;
+  const depthOK = depthSeen && (Math.abs(Math.sin(camYaw)) >= 0.70 || clearSideOn2D);
   const widthOK = Math.abs(Math.cos(camYaw)) >= 0.70;
 
   const safeFoot = Number.isFinite(footUnit) && footUnit > 0.1 ? footUnit : FOOT;
@@ -225,9 +295,21 @@ export function classifyStance(
 
   const lengthL = effAlong / safeFoot;
   const widthL = effAcross / safeFoot;
+  const bodyLengthL = Math.abs(fa.z - ra.z) / safeFoot;
+  const feetParallel = !frontFootOK || !backFootOK || (() => {
+    const f1x = frontToe!.x - frontHeel!.x, f1z = frontToe!.z - frontHeel!.z;
+    const f2x = backToe!.x - backHeel!.x, f2z = backToe!.z - backHeel!.z;
+    const l1 = Math.hypot(f1x, f1z), l2 = Math.hypot(f2x, f2z);
+    if (l1 < 0.04 || l2 < 0.04) return true;
+    return (f1x * f2x + f1z * f2z) / (l1 * l2) >= 0.85;
+  })();
   const wide = effAcross > effAlong * 1.2;
 
-  const { name, sure } = crane ? { name: 'hakdari' as const, sure: true } : pickStance({ distL, lengthL, widthL, wide, front, back, weight, depthOK, widthOK });
+  const canDetect = (s: StanceName) => isDetectEnabled(rules, s);
+  const { name, sure } =
+    crane && canDetect('hakdari')
+      ? { name: 'hakdari' as const, sure: true }
+      : pickStance({ distL, lengthL, widthL, bodyLengthL, feetParallel, wide, front, back, weight, depthOK, widthOK }, canDetect);
 
   const spec = STANCE_SPECS[name];
   const tol = computeStanceTolerance(stanceTolerancePct(rules));
@@ -265,17 +347,26 @@ export function classifyStance(
   const canJudgeToeYaw = !isLong || depthOK;
   const minToeLen = isLong ? 0.08 : 0.04;
 
-  // ST01: front/left toe yaw (skip when monocular Z-depth contradicts step line)
+  // ST01: front/left toe yaw, compensating for the geometric diagonal angle between rear->front ankle
+  // line and the true forward travel axis (arctan(width / length)), so a straight front foot in a
+  // stance with lateral width (e.g. Ap seogi / Ap kubi) is not falsely penalized 12–24°.
+  const diagAlong = Math.max(effAlong, Math.abs(fa.z - ra.z));
+  const diagAcross = Math.max(effAcross, Math.abs(fa.x - ra.x));
+  const diagOffsetDeg = isLong && diagAlong >= 0.05 ? Math.min(25, (Math.atan2(diagAcross, diagAlong) * 180) / Math.PI) : 0;
   if (paramOn('frontToe') && canJudgeToeYaw && !footStepInconsistent && frontFootOK && footHorizontalLen(frontHeel, frontToe) >= minToeLen) {
-    const yaw = toeYawDeg(frontHeel, frontToe, fwdX, fwdZ, minToeLen);
+    const rawYaw = toeYawDeg(frontHeel, frontToe, fwdX, fwdZ, minToeLen);
+    const yaw = rawYaw !== null ? Math.max(0, rawYaw - diagOffsetDeg) : null;
     if (yaw !== null && Math.abs(yaw - spec.frontToeDeg) > tol.marginDeg) {
       push('ST01', yaw, [Math.max(0, spec.frontToeDeg - Math.round(tol.marginDeg)), spec.frontToeDeg + Math.round(tol.marginDeg)], 'deg');
     }
   }
-  // ST02: back/right toe yaw (measure relative to front foot when Z-depth twists the pair)
-  if (paramOn('backToe') && canJudgeToeYaw && backFootOK && footHorizontalLen(backHeel, backToe) >= minToeLen) {
+  // ST02: back/right toe yaw (combine 3D world angle with 2D image foreshortening when the rear
+  // foot splays straight toward the camera and monocular Z-depth underestimates the angle).
+  if (paramOn('backToe') && canJudgeToeYaw && backFootOK) {
     let refX = fwdX, refZ = fwdZ;
-    if (footStepInconsistent && frontFootOK && frontHeel && frontToe) {
+    // Measure back foot relative to the visible front foot vector (eliminates the diagonal
+    // rear->front ankle bias of +12..19° in Ap kubi / Ap seogi).
+    if (isLong && frontFootOK && frontHeel && frontToe) {
       const fdx = frontToe.x - frontHeel.x;
       const fdz = frontToe.z - frontHeel.z;
       const fl = Math.hypot(fdx, fdz);
@@ -284,7 +375,15 @@ export function classifyStance(
         refZ = fdz / fl;
       }
     }
-    const yaw = toeYawDeg(backHeel, backToe, refX, refZ, minToeLen);
+    const yaw3D =
+      footHorizontalLen(backHeel, backToe) >= minToeLen
+        ? toeYawDeg(backHeel, backToe, refX, refZ, minToeLen)
+        : null;
+    const yaw2D =
+      clearSideOn2D && frontSpan2D !== undefined && backSpan2D !== undefined && frontSpan2D > 0
+        ? (Math.acos(Math.max(0, Math.min(1, backSpan2D / frontSpan2D))) * 180) / Math.PI
+        : null;
+    const yaw = yaw3D !== null || yaw2D !== null ? Math.max(yaw3D ?? 0, yaw2D ?? 0) : null;
     if (yaw !== null && Math.abs(yaw - spec.backToeDeg) > tol.marginDeg) {
       push('ST02', yaw, [Math.max(0, spec.backToeDeg - Math.round(tol.marginDeg)), spec.backToeDeg + Math.round(tol.marginDeg)], 'deg');
     }
@@ -327,19 +426,21 @@ export function classifyStance(
     }
   }
 
-  // ST07: front heel requirement (in L)
+  // ST07: front heel requirement (in L), relative to resting flat-foot baseline
+  const frontBase = heelBaseline ? (lead === 'L' ? heelBaseline.L : heelBaseline.R) : 0;
+  const backBase = heelBaseline ? (rear === 'L' ? heelBaseline.L : heelBaseline.R) : 0;
   if (frontFootOK && frontHeel && frontToe) {
-    const liftL = round1((frontHeel.y - frontToe.y) / safeFoot);
+    const liftL = round1(Math.max(0, (frontHeel.y - frontToe.y) / safeFoot - frontBase));
     const flatMax = round1(tol.heelFlatL);
     if (spec.frontHeel === 'flat' && liftL > flatMax) {
       push('ST07', liftL, [0, flatMax], 'foot');
     } else if (spec.frontHeel === 'raised' && liftL < 0.03) {
-      push('ST07', Math.max(0, liftL), [0.03, 0.4], 'foot');
+      push('ST07', liftL, [0.03, 0.4], 'foot');
     }
   }
-  // ST08: back heel requirement (in L)
+  // ST08: back heel requirement (in L), relative to resting flat-foot baseline
   if (backFootOK && backHeel && backToe) {
-    const liftL = round1((backHeel.y - backToe.y) / safeFoot);
+    const liftL = round1(Math.max(0, (backHeel.y - backToe.y) / safeFoot - backBase));
     const flatMax = round1(tol.heelFlatL);
     if (spec.backHeel === 'flat' && liftL > flatMax) {
       push('ST08', liftL, [0, flatMax], 'foot');

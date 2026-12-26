@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyStance } from './stance';
+import { classifyStance, estimateHeelBaseline } from './stance';
 import type { PoseJoints, StanceName } from './stance';
 import { computeStanceTolerance } from './stance-spec';
 import { DEFAULT_RULES } from './rules';
@@ -196,6 +196,97 @@ describe('ST01–ST11 criteria & viewMode', () => {
     const issueKeys = res.issues.map((i) => i.key);
     expect(issueKeys).not.toContain('ST01');
     expect(issueKeys).not.toContain('ST02');
+  });
+
+  it('quyen_1.mp4 regression (0:05.3 / 0:18.2): does not misclassify straight-legged Ap seogi as Juchum when footDir twists sideways', () => {
+    const p = pose(0.08, 0.62, 176, 171, 0.41); // ~2.5L step along body Z, straight knees, ~1-3cm drop
+    p.pelvis = v(0, 0.99, p.pelvis.z);
+    // Simulate monocular Z-depth twisting both feet sideways (~X axis) toward the camera
+    p.heelL = v(0.02, 0, 0.31);
+    p.toeL = v(0.22, 0, 0.33);
+    p.heelR = v(-0.04, 0, -0.31);
+    p.toeR = v(0.16, 0, -0.29);
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const res = classifyStance([p], Math.PI / 2, 1.0, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
+    expect(res.name).toBe('apSeogi');
+  });
+
+  it('calibrates resting flat-foot heel baseline to suppress false ST07/ST08 while still catching real lifts', () => {
+    // Resting flat foot where MediaPipe places heel 0.06m (0.24L) above toe
+    const flat = pose(0.35, 0, 178, 178);
+    flat.heelL = v(0.175, 0.06, 0);
+    flat.toeL = v(0.175, 0.0, 0.2);
+    flat.heelR = v(-0.175, 0.06, 0);
+    flat.toeR = v(-0.175, 0.0, 0.2);
+    flat.footVisL = 0.9;
+    flat.footVisR = 0.9;
+    const baseline = estimateHeelBaseline(Array.from({ length: 10 }, () => flat), 0.25);
+    expect(baseline.L).toBeCloseTo(0.24);
+    expect(baseline.R).toBeCloseTo(0.24);
+
+    // Same flat pose should produce ZERO ST07/ST08 faults with calibrated baseline
+    const flatRes = classifyStance([flat], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front', baseline);
+    expect(flatRes.issues.map((i) => i.key)).not.toContain('ST07');
+    expect(flatRes.issues.map((i) => i.key)).not.toContain('ST08');
+
+    // Genuine extra heel lift (+0.08m above resting = 0.32L delta) should still trigger ST08
+    const raised = { ...flat, heelR: v(-0.175, 0.14, 0) };
+    const raisedRes = classifyStance([raised], 0, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front', baseline);
+    expect(raisedRes.issues.map((i) => i.key)).toContain('ST08');
+  });
+
+  it('compensates ST01 diagonal offset so a straight front foot in Ap seogi is not falsely flagged', () => {
+    // 1.4L long (0.35m), 0.6L wide (0.15m) -> diagonal rear->front line is ~23 deg off straight forward
+    const p = pose(0.15, 0.35, 178, 178, 0.5);
+    p.heelL = v(0.075, 0, 0.08);
+    p.toeL = v(0.075, 0, 0.28); // perfectly straight along +Z
+    p.heelR = v(-0.075, 0, -0.25);
+    p.toeR = v(0.025, 0, -0.077); // ~30 deg splayed
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    const res = classifyStance([p], SIDE, 1, undefined, DEFAULT_RULES, undefined, true, 0.25, 'front');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST01');
+  });
+
+  it('catches camera-facing splayed back foot (ST02) using 2D horizontal foot foreshortening even at 40% tolerance', () => {
+    const p = pose(0.1, 0.5, 176, 171, 0.45);
+    p.heelL = v(0.05, 0, 0.15);
+    p.toeL = v(0.05, 0, 0.35); // front foot side-on
+    p.heelR = v(-0.05, 0, -0.35);
+    p.toeR = v(-0.15, 0, -0.18); // underestimated ~30 deg in 3D Z-depth
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    p.footSpan2DL = 0.12; // full horizontal span in 2D image
+    p.footSpan2DR = 0.03; // severely foreshortened (pointing toward camera -> ~75 deg)
+    const rules40 = { ...DEFAULT_RULES, params: { ...DEFAULT_RULES.params, 'camera.stanceTolerancePct': { on: true, min: 0, max: 40 } } };
+    const res = classifyStance([p], 0, 1, undefined, rules40, undefined, true, 0.25, 'front');
+    expect(res.sure).toBe(true);
+    expect(res.issues.map((i) => i.key)).toContain('ST02');
+  });
+
+  it('does not falsely flag ST02 on a textbook 30° Ap kubi back foot with moderate 2D shortening (ratio ~0.56)', () => {
+    const p = pose(0.28, 0.82, 125, 172, 0.7);
+    p.heelL = v(0.14, 0, 0.31);
+    p.toeL = v(0.14, 0, 0.51); // front foot straight
+    p.heelR = v(-0.14, 0, -0.51);
+    p.toeR = v(-0.24, 0, -0.337); // textbook ~30 deg outward back foot
+    p.footVisL = 0.9;
+    p.footVisR = 0.9;
+    p.footSpan2DL = 0.12;
+    p.footSpan2DR = 0.067; // ~0.56 ratio (previously misread as acos(0.56) = 56 deg!)
+    const rules30 = { ...DEFAULT_RULES, params: { ...DEFAULT_RULES.params, 'camera.stanceTolerancePct': { on: true, min: 0, max: 30 } } };
+    const res = classifyStance([p], SIDE, 1, undefined, rules30, undefined, true, 0.25, 'front');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST02');
+  });
+
+  it('never outputs a stance whose detect toggle is disabled, falling back to the nearest enabled stance', () => {
+    const naranhiPose = pose(0.35, 0, 178, 178);
+    expect(classifyStance([naranhiPose], 0, 1, undefined, DEFAULT_RULES).name).toBe('naranhi');
+    const noNaranhi = { ...DEFAULT_RULES, detect: { ...DEFAULT_RULES.detect, naranhi: false } };
+    const res = classifyStance([naranhiPose], 0, 1, undefined, noNaranhi);
+    expect(res.name).not.toBe('naranhi');
+    expect(res.name).toBe('moa');
   });
 });
 
