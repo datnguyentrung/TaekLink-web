@@ -187,6 +187,9 @@ function pickStance(
     const bentHorse = Math.min(front, back) < 160 && Math.max(front, back) < 168;
     const straightSquareHorse = feetParallel && lengthL <= 0.25 && bodyLengthL <= 0.25 && widthL >= 2.1 && weight >= 0.45 && weight <= 0.55;
     const horse = wide && !uneven && Math.min(front, back) < 155 && Math.max(front, back) < 165 && weight >= 0.3 && weight <= 0.7;
+    if (wide && widthOK && !uneven && widthL >= 1.8 && weight >= 0.3 && weight <= 0.7 && bentHorse) {
+      return choose('juchum', true, ['naranhi', 'apSeogi', 'dwitKubi']);
+    }
     if (wide && widthOK && !uneven && widthL >= 2.1 && weight >= 0.3 && weight <= 0.7 && (bentHorse || straightSquareHorse)) {
       return choose('juchum', true, ['apSeogi', 'naranhi', 'apKubi']);
     }

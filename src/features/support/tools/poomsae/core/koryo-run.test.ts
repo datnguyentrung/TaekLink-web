@@ -46,37 +46,29 @@ const TECHNIQUES: [number, 'L' | 'R', string][] = [
   // two strokes with a short stop between them, read from the frames: the knife hand, then the punch into the open palm
   [27.46, 'R', 'momtongJireugi'],
 ];
-/** Current ST01–ST11 + stability baseline on the Koryo fixture. */
+/** Current canonical fault baseline on the Koryo fixture (d01_xx / d03_xx). */
 const REAL = [
-  'ST03 @9.4',
-  'ST02 @11.5', 'ST03 @11.5',
-  'ST03 @14.0',
-  'ST04 @25.7',
-  'ST02 @30.1', 'ST03 @30.1',
-  'ST01 @32.8', 'ST02 @32.8', 'ST04 @32.8',
-  'ST01 @34.1', 'ST02 @34.1', 'ST04 @34.1',
-  'ST02 @36.6', 'ST03 @36.6',
-  'ST01 @39.4', 'ST02 @39.4', 'ST04 @39.4', 'ST08 @39.4',
-  'ST04 @41.6',
-  'ST04 @44.6',
-  'ST01 @54.1', 'ST02 @54.1',
-  'wobble @55.9', 'rock @55.9',
+  'd01_04 @11.5',
+  'd01_02 @22.8',
+  'd01_04 @30.1',
+  'd01_03 @32.8', 'd01_04 @32.8', 'd01_02 @32.8',
+  'd01_03 @34.1', 'd01_04 @34.1', 'd01_02 @34.1',
+  'd01_04 @36.6',
+  'd01_03 @39.4', 'd01_04 @39.4', 'd01_02 @39.4', 'd01_11 @39.4',
+  'd01_03 @54.1', 'd01_04 @54.1',
 ];
 const REAL_IN_FORM = [
-  'ST03 @9.4',
-  'weightForward @10.3',
-  'ST02 @11.5', 'ST03 @11.5',
-  'ST03 @14.0',
-  'armStraight @27.1',
-  'ST02 @30.1', 'ST03 @30.1',
-  'ST01 @32.8', 'ST02 @32.8', 'ST04 @32.8',
-  'ST01 @34.1', 'ST02 @34.1', 'ST04 @34.1',
-  'ST02 @36.6', 'ST03 @36.6',
-  'ST01 @39.4', 'ST02 @39.4', 'ST04 @39.4', 'ST08 @39.4',
-  'ST04 @41.6',
-  'ST04 @44.6',
-  'ST01 @54.1', 'ST02 @54.1',
-  'wobble @55.9', 'rock @55.9',
+  'd01_08 @10.3',
+  'd01_04 @11.5',
+  'd01_02 @22.8',
+  'd01_17 @27.1',
+  'd01_04 @30.1',
+  'd01_03 @32.8', 'd01_04 @32.8', 'd01_02 @32.8',
+  'd01_03 @34.1', 'd01_04 @34.1', 'd01_02 @34.1',
+  'd01_04 @36.6',
+  'd01_01 @37.6',
+  'd01_03 @39.4', 'd01_04 @39.4', 'd01_02 @39.4', 'd01_11 @39.4',
+  'd01_03 @54.1', 'd01_04 @54.1',
 ];
 const labels = (d: ReturnType<typeof run>) => d.deductions.map((x) => `${x.issues.map((i) => i.key).join('+')} @${x.t.toFixed(1)}`);
 const GONE: [string, number[]][] = [
@@ -125,7 +117,7 @@ describe.each(FORMS)('real faults are still caught, form %s', (form) => {
 
   it('a punch held with the elbow at 120 degrees', () => {
     const d = run(mutate(punch.t - 0.05, punch.tHold + 0.1, bend(12, 14, 16, 120)), form);
-    expect(keysNear(d, 13.8, 0.35)).toContain('punchBent');
+    expect(keysNear(d, 13.8, 0.35)).toContain('d01_17');
   });
 
   it('a pulling hand left at chest height during the low block', () => {
@@ -134,19 +126,19 @@ describe.each(FORMS)('real faults are still caught, form %s', (form) => {
       move(15, [wrist[0], hip[1] + (shoulder[1] - hip[1]) * 0.8, wrist[2]]);
     };
     const d = run(mutate(block.t - 0.25, block.tHold + 0.1, chest), form);
-    expect(keysNear(d, 17.85, 0.35).filter((k) => k === 'hikiteHeight' || k === 'noHikite')).not.toEqual([]);
+    expect(keysNear(d, 17.85, 0.35).filter((k) => k === 'd01_21')).not.toEqual([]);
   });
 
   it('a back knee bent to 145 degrees through the front stance', () => {
     const hold = clean.holds.find((h) => h.t0 < 14 && h.t1 > 13.8)!;
     const [hip, knee, ankle] = hold.stance.lead === 'L' ? [24, 26, 28] : [23, 25, 27];
     const d = run(mutate(13.55, 14.4, bend(hip, knee, ankle, 145)), form);
-    expect(keysNear(d, 13.95, 0.45)).toContain('ST10');
+    expect(keysNear(d, 13.95, 0.45)).toContain('d01_06');
   });
 
   it('but not an elbow that is bent only while the arm is still swinging', () => {
     const d = run(mutate(punch.t0 + 0.04, punch.t - 0.12, bend(12, 14, 16, 120)), form);
-    expect(keysNear(d, 13.8, 0.35)).not.toContain('punchBent');
+    expect(keysNear(d, 13.8, 0.35)).not.toContain('d01_17');
   });
 });
 
@@ -168,7 +160,7 @@ const knees = (deg: number): Edit => (at, move) => {
 describe('a movement done badly does not escape by looking like another one', () => {
   it.each([[8.99, 11, 13, 15], [13.69, 12, 14, 16], [27.46, 12, 14, 16]])('the punch at %s s with the elbow at 100 degrees', (t, a, b, c) => {
     const x = reports.get('koryo')!.techniques.find((y) => y.limb === 'arm' && near(y.t, t, 0.08))!;
-    expect(keysNear(run(mutate(x.t - 0.08, x.tHold + 0.1, flex(a, b, c, 100)), 'koryo'), t + 0.1, 0.45)).toContain('punchBent');
+    expect(keysNear(run(mutate(x.t - 0.08, x.tHold + 0.1, flex(a, b, c, 100)), 'koryo'), t + 0.1, 0.45)).toContain('d01_17');
   });
 
   it.each(FORMS)('horse stances with straight legs, form %s', (form) => {
@@ -183,9 +175,9 @@ describe('a movement done badly does not escape by looking like another one', ()
   it('a middle block with a stretched arm, and one with the hand dropped to the hip', () => {
     const x = reports.get('koryo')!.techniques.find((y) => y.tip === 'wristR' && near(y.t, 10.12, 0.08))!;
     expect(x.name).toBe('momtongMakki');
-    expect(keysNear(run(mutate(x.t - 0.08, x.tHold + 0.1, flex(12, 14, 16, 172)), 'koryo'), x.t + 0.1, 0.45)).toContain('armStraight');
+    expect(keysNear(run(mutate(x.t - 0.08, x.tHold + 0.1, flex(12, 14, 16, 172)), 'koryo'), x.t + 0.1, 0.45)).toContain('d01_17');
     const low: Edit = (at, move) => { const w = at(16), sh = at(12), hip = at(24); move(16, [w[0], sh[1] + (hip[1] - sh[1]) * 0.95, w[2]]); };
-    expect(keysNear(run(mutate(x.t - 0.08, x.tHold + 0.1, low), 'koryo'), x.t + 0.1, 0.45)).toContain('handLow');
+    expect(keysNear(run(mutate(x.t - 0.08, x.tHold + 0.1, low), 'koryo'), x.t + 0.1, 0.45)).toContain('d01_15');
   });
 });
 
@@ -201,7 +193,7 @@ describe('weight in a stance with the trunk half turned', () => {
     const h = hold(t);
     expect([h.stance.name, h.stance.sure]).toEqual(['dwitKubi', sure]);
     const found = keysNear(run(mutate(h.t0 - 0.3, h.t1 + 0.2, lean(front, rear, 0.35)), 'koryo'), t, 0.5);
-    expect(found.some((k) => k === 'weightForward' || k === 'ST05' || k === 'ST06')).toBe(true);
+    expect(found.includes('d01_08')).toBe(true);
   });
 
   // seen as sure stances under ST01–ST11; leaning backward flags weight/knee criteria where visible
@@ -209,7 +201,7 @@ describe('weight in a stance with the trunk half turned', () => {
     const h = hold(t);
     expect([h.stance.name, h.stance.sure]).toEqual(['apKubi', true]);
     const found = keysNear(run(mutate(h.t0 - 0.3, h.t1 + 0.2, lean(front, rear, -0.25)), 'koryo'), t, 0.5);
-    if (mustFlag) expect(found.some((k) => k === 'weightBack' || k === 'ST05' || k === 'ST06' || k === 'ST10')).toBe(true);
+    if (mustFlag) expect(found.some((k) => k === 'd01_08' || k === 'd01_06')).toBe(true);
   });
 });
 
@@ -232,8 +224,8 @@ describe('the running score while the video is still being read', () => {
   it('keeps a real fault from the running score to the final one', () => {
     const punch = reports.get(null)!.techniques.find((x) => x.tip === 'wristR' && near(x.t, 13.7, 0.08))!;
     const bent = mutate(punch.t - 0.05, punch.tHold + 0.1, bend(12, 14, 16, 120));
-    for (const end of [15, 25]) expect(keysNear(scorePoomsae(bent.filter((s) => s.t <= end), { form: 'koryo', running: true }).detail!, 13.8, 0.35)).toContain('punchBent');
-    expect(keysNear(run(bent, null), 13.8, 0.35)).toContain('punchBent');
+    for (const end of [15, 25]) expect(keysNear(scorePoomsae(bent.filter((s) => s.t <= end), { form: 'koryo', running: true }).detail!, 13.8, 0.35)).toContain('d01_17');
+    expect(keysNear(run(bent, null), 13.8, 0.35)).toContain('d01_17');
   }, 30000);
 });
 

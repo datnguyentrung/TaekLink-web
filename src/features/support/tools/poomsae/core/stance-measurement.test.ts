@@ -402,7 +402,7 @@ describe('Phase 6 — Synthetic Ground-Truth & Koryo Fixture Benchmark', () => {
 
   it('uses ground-plane normal for d01_11 so a flat foot on a 12° pitched floor is PASS', () => {
     const rad = (12 * Math.PI) / 180;
-    const normal = { x: 0, y: Math.cos(rad), z: -Math.sin(rad) };
+    const normal = { x: 0, y: Math.cos(rad), z: Math.sin(rad) };
     // Toe is 0.20 m ahead in +Z; on a 12° tilted floor, heel sits dy = 0.20 * tan(12°) ≈ 0.0425 m higher in raw Y.
     const dy = 0.20 * Math.tan(rad);
     const res = classifyStance(
