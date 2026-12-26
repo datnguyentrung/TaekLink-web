@@ -4,9 +4,11 @@ import {
   AVATAR_LEG_M,
   FALLBACK_FOOT_M,
   estimateGroundPlane,
+  measureStanceAdaptive,
   projectStanceToGround,
   quantileSorted,
   resolveFootUnit,
+  smoothstep,
 } from './stance-measurement';
 import { STRIDE } from './types';
 
@@ -220,5 +222,86 @@ describe('Phase 2 — Ground Plane & Stance Projection', () => {
     expect(proj.verticalDifference).toBeCloseTo(0.08, 4);
     expect(proj.ankleDistance).toBeCloseTo(Math.hypot(0.90, 0.25), 4);
     expect(proj.raw3DAnkleDistance).toBeGreaterThan(proj.ankleDistance);
+  });
+});
+
+describe('Phase 3 — View-Adaptive 2D/3D Measurement Fusion', () => {
+  const make2DStance = (horizM: number) => {
+    const im = new Array(33 * 3).fill(0);
+    const set = (i: number, x: number, y: number, vis = 0.95) => {
+      im[i * 3] = x; im[i * 3 + 1] = y; im[i * 3 + 2] = vis;
+    };
+    const leg2 = 0.4;
+    const dx = (horizM / AVATAR_LEG_M) * leg2;
+    set(11, 0.5, 0.15); set(12, 0.5, 0.15);
+    set(23, 0.5 - dx / 2, 0.35); set(24, 0.5 + dx / 2, 0.35);
+    set(25, 0.5 - dx / 2, 0.55); set(26, 0.5 + dx / 2, 0.55);
+    set(27, 0.5 - dx / 2, 0.75);
+    set(28, 0.5 + dx / 2, 0.75);
+    return [im];
+  };
+
+  it('smoothstep transitions continuously with zero step jumps', () => {
+    const vals = Array.from({ length: 19 }, (_, i) => smoothstep(45, 75, i * 5));
+    for (let i = 1; i < vals.length; i++) {
+      expect(vals[i]).toBeGreaterThanOrEqual(vals[i - 1]);
+      expect(vals[i] - vals[i - 1]).toBeLessThan(0.28);
+    }
+  });
+
+  it('blends toward clean 2D length in side-on views to suppress 3D Z-noise', () => {
+    const gp = estimateGroundPlane([]);
+    const proj = projectStanceToGround({ x: 0.05, y: 0.08, z: 1.09 }, { x: 0, y: 0.08, z: 0 }, { x: 0, z: 1 }, gp);
+    const res = measureStanceAdaptive({
+      projection: proj,
+      camYawRad: Math.PI / 2,
+      imageFrames: make2DStance(0.99),
+      groundPlane: { ...gp, confidence: 0.85 },
+      footUnitConfidence: 0.85,
+      depthSeen: true,
+    });
+    expect(res.cameraViewAngle).toBeCloseTo(90, 0);
+    expect(res.fusionWeight2D).toBeGreaterThan(0.6);
+    expect(res.lengthM).toBeCloseTo(1.01, 1); // pulled cleanly toward 0.99 m instead of noisy 1.09 m
+    expect(res.lengthConfidence).toBeGreaterThan(res.widthConfidence);
+  });
+
+  it('does not use raw 2D distance directly as length in oblique views (45 deg)', () => {
+    const gp = estimateGroundPlane([]);
+    const proj = projectStanceToGround({ x: 0.25, y: 0.08, z: 0.85 }, { x: 0, y: 0.08, z: 0 }, { x: 0, z: 1 }, gp);
+    const res = measureStanceAdaptive({
+      projection: proj,
+      camYawRad: Math.PI / 4,
+      imageFrames: make2DStance(0.62),
+      groundPlane: { ...gp, confidence: 0.85 },
+      footUnitConfidence: 0.85,
+      depthSeen: true,
+    });
+    expect(res.cameraViewAngle).toBeCloseTo(45, 0);
+    expect(res.fusionWeight2D).toBe(0);
+    expect(res.lengthM).toBeCloseTo(0.85, 3);
+    expect(res.widthM).toBeCloseTo(0.25, 3);
+  });
+
+  it('sweeps 0 -> 90 deg continuously with no sudden jumps in fused length', () => {
+    const gp = estimateGroundPlane([]);
+    const proj = projectStanceToGround({ x: 0.20, y: 0.08, z: 0.95 }, { x: 0, y: 0.08, z: 0 }, { x: 0, z: 1 }, gp);
+    let prev: number | null = null;
+    for (let deg = 0; deg <= 90; deg += 5) {
+      const rad = (deg * Math.PI) / 180;
+      const horiz = Math.hypot(0.95 * Math.sin(rad), 0.20 * Math.cos(rad));
+      const r = measureStanceAdaptive({
+        projection: proj,
+        camYawRad: rad,
+        imageFrames: make2DStance(horiz),
+        groundPlane: { ...gp, confidence: 0.85 },
+        footUnitConfidence: 0.85,
+        depthSeen: true,
+      });
+      if (prev !== null) {
+        expect(Math.abs(r.lengthM - prev)).toBeLessThan(0.06);
+      }
+      prev = r.lengthM;
+    }
   });
 });

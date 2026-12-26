@@ -495,3 +495,185 @@ export function projectStanceToGround(
     uLateral,
   };
 }
+
+// -------------------------------------------------------------------------------------------------
+// Phase 3 — View-Adaptive 2D / 3D Measurement Fusion
+// -------------------------------------------------------------------------------------------------
+
+export type MeasurementSource = '2d' | '3d' | 'fused_2d_3d' | 'low_confidence';
+
+export interface AdaptiveMeasurementInput {
+  projection: StanceProjection;
+  /** Stance yaw relative to the camera plane in radians (`0` = front/back, `±π/2` = pure side). */
+  camYawRad: number;
+  /** Optional isotropic 2D image frames (`[x,y,vis]*33`, x already multiplied by aspect). */
+  imageFrames?: (number[] | undefined)[];
+  /** Ground plane estimate for confidence propagation. */
+  groundPlane: GroundPlane;
+  /** Foot unit confidence (`0..1`). */
+  footUnitConfidence: number;
+  /** Mean ankle landmark visibility (`0..1`). */
+  ankleVisibility?: number;
+  /** Whether camera depth axis is reliable from frame context. */
+  depthSeen?: boolean;
+  /** Whether stance forward axis disagreed with step line (lowers confidence, never inflates ST03). */
+  footStepInconsistent?: boolean;
+}
+
+export interface AdaptiveStanceMeasurement {
+  /** Fused longitudinal stance length (avatar metres). */
+  lengthM: number;
+  /** Fused lateral stance width (avatar metres). */
+  widthM: number;
+  /** Ankle vertical difference along ground normal (avatar metres). */
+  verticalDifferenceM: number;
+  /** Overall planar ankle distance on ground plane (avatar metres). */
+  ankleDistanceM: number;
+  /** Raw 2D horizontal ankle separation scaled to avatar metres, or null if no 2D frames. */
+  raw2DAnkleDistance: number | null;
+  /** Raw 3D Euclidean ankle distance in avatar metres. */
+  raw3DAnkleDistance: number;
+  /** Continuous camera view angle in degrees (`0°` = front/back, `90°` = pure side). */
+  cameraViewAngle: number;
+  /** Separate confidence scores (`0..1`). */
+  lengthConfidence: number;
+  widthConfidence: number;
+  verticalConfidence: number;
+  measurementConfidence: number;
+  /** Effective 2D fusion weight used for the dominant axis (`0..1`). */
+  fusionWeight2D: number;
+  /** Disagreement between observed 2D ankle separation and 3D-predicted 2D projection (metres). */
+  disagreement2D3D: number | null;
+  measurementSource: MeasurementSource;
+}
+
+/** C1-continuous Hermite smoothstep mapping `x` from `[edge0, edge1]` to `[0, 1]`. */
+export function smoothstep(edge0: number, edge1: number, x: number): number {
+  if (edge0 === edge1) return x >= edge1 ? 1 : 0;
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+/** Estimate roll-corrected 2D ankle horizontal separation scaled to `AVATAR_LEG_M`. */
+function measure2DAnkleSeparation(imageFrames?: (number[] | undefined)[]): { distM: number; vis: number } | null {
+  if (!imageFrames || imageFrames.length === 0) return null;
+  const samples: number[] = [];
+  const visList: number[] = [];
+  for (const im of imageFrames) {
+    if (!im || im.length < 33 * 3) continue;
+    const vis = Math.min(im[27 * 3 + 2] ?? 1, im[28 * 3 + 2] ?? 1);
+    if (vis < 0.35) continue;
+    const leg2 = legLen2I(im);
+    if (leg2 <= 0.08) continue;
+    // Correct camera roll using the horizontal shoulder-to-hip image axis if reliable.
+    const shMidX = (im[11 * 3] + im[12 * 3]) / 2;
+    const shMidY = (im[11 * 3 + 1] + im[12 * 3 + 1]) / 2;
+    const hpMidX = (im[23 * 3] + im[24 * 3]) / 2;
+    const hpMidY = (im[23 * 3 + 1] + im[24 * 3 + 1]) / 2;
+    const upX = hpMidX - shMidX;
+    const upY = hpMidY - shMidY;
+    const upL = Math.hypot(upX, upY);
+    const dx = im[27 * 3] - im[28 * 3];
+    const dy = im[27 * 3 + 1] - im[28 * 3 + 1];
+    // Horizontal axis perpendicular to trunk vertical (limits roll bias; ignores large trunk leans).
+    let horizPx = Math.abs(dx);
+    if (upL > 0.05) {
+      const tilt = Math.abs(Math.atan2(upX, upY));
+      if (tilt < 0.35) {
+        const hx = upY / upL;
+        const hy = -upX / upL;
+        horizPx = Math.abs(dx * hx + dy * hy);
+      }
+    }
+    samples.push((horizPx / leg2) * AVATAR_LEG_M);
+    visList.push(vis);
+  }
+  if (!samples.length) return null;
+  return { distM: median(samples), vis: median(visList) };
+}
+
+/**
+ * View-adaptive 2D/3D fusion for ground-projected stance dimensions.
+ * - Uses smoothstep blending near pure side-on (`theta >= 45°..75°` for Length) and pure front-on
+ *   (`theta <= 45°..15°` for Width) so turning athletes produce continuous, jump-free readings.
+ * - In oblique views (`25° < theta < 65°`), never treats raw 2D horizontal distance directly as
+ *   Length or Width; validates the 3D ground projection against the coupled 2D prediction instead.
+ */
+export function measureStanceAdaptive(input: AdaptiveMeasurementInput): AdaptiveStanceMeasurement {
+  const { projection, camYawRad, groundPlane, footUnitConfidence } = input;
+  const sinT = Math.abs(Math.sin(camYawRad));
+  const cosT = Math.abs(Math.cos(camYawRad));
+  const cameraViewAngle = Math.round(((Math.asin(clamp01(sinT)) * 180) / Math.PI) * 10) / 10;
+
+  const l3d = projection.projectedStanceLength;
+  const w3d = projection.projectedStanceWidth;
+  const sep2d = measure2DAnkleSeparation(input.imageFrames);
+  const raw2D = sep2d ? sep2d.distM : null;
+  const visFactor = clamp01(input.ankleVisibility ?? (sep2d ? sep2d.vis : 0.85));
+  const depthFactor = input.depthSeen === false ? 0.25 : 1;
+  const stepFactor = input.footStepInconsistent ? 0.72 : 1;
+
+  let disagreement2D3D: number | null = null;
+  let agreeFactor = 1;
+  if (raw2D !== null) {
+    // Coupled 2D horizontal projection prediction from 3D ground-projected (L, W).
+    const predicted2D = Math.hypot(l3d * sinT, w3d * cosT);
+    disagreement2D3D = Math.round(Math.abs(raw2D - predicted2D) * 1000) / 1000;
+    agreeFactor = clamp01(1 - Math.max(0, disagreement2D3D - 0.12) / 0.45);
+  }
+
+  // Smooth weights: zero in oblique zone when cross-term dominates, rising smoothly near orthogonal views.
+  const lenViewGate = smoothstep(45, 75, cameraViewAngle);
+  const widViewGate = 1 - smoothstep(15, 45, cameraViewAngle);
+  const w2dLen = raw2D !== null && sinT >= 0.7 ? lenViewGate * 0.80 * visFactor * Math.max(0.35, agreeFactor) : 0;
+  const w2dWid = raw2D !== null && cosT >= 0.7 ? widViewGate * 0.80 * visFactor * Math.max(0.35, agreeFactor) : 0;
+
+  // Compute view-deprojected 2D candidates (accounting for cross-axis coupling before dividing).
+  let lengthM = l3d;
+  if (raw2D !== null && w2dLen > 0) {
+    const l2d = raw2D / Math.max(0.7, sinT);
+    lengthM = w2dLen * l2d + (1 - w2dLen) * l3d;
+  }
+
+  let widthM = w3d;
+  if (raw2D !== null && w2dWid > 0) {
+    const w2d = raw2D / Math.max(0.7, cosT);
+    widthM = w2dWid * w2d + (1 - w2dWid) * w3d;
+  }
+
+  // Separate per-axis confidence scores.
+  const lenAlign = 0.25 + 0.75 * sinT;
+  const widAlign = 0.25 + 0.75 * cosT;
+  const baseGeo = 0.55 * groundPlane.confidence + 0.45 * footUnitConfidence;
+  const lengthConfidence = Math.round(clamp01(baseGeo * lenAlign * visFactor * depthFactor * stepFactor * (0.65 + 0.35 * agreeFactor)) * 100) / 100;
+  const widthConfidence = Math.round(clamp01(baseGeo * widAlign * visFactor * (0.65 + 0.35 * agreeFactor)) * 100) / 100;
+  const verticalConfidence = Math.round(clamp01(groundPlane.confidence * visFactor * (0.7 + 0.3 * sinT)) * 100) / 100;
+  const measurementConfidence = Math.round(Math.max(lengthConfidence, widthConfidence) * 100) / 100;
+
+  const fusionWeight2D = Math.round(Math.max(w2dLen, w2dWid) * 100) / 100;
+  let measurementSource: MeasurementSource = '3d';
+  if (measurementConfidence < 0.4) {
+    measurementSource = 'low_confidence';
+  } else if (fusionWeight2D >= 0.75) {
+    measurementSource = '2d';
+  } else if (fusionWeight2D > 0.05) {
+    measurementSource = 'fused_2d_3d';
+  }
+
+  return {
+    lengthM,
+    widthM,
+    verticalDifferenceM: projection.verticalDifference,
+    ankleDistanceM: projection.ankleDistance,
+    raw2DAnkleDistance: raw2D !== null ? Math.round(raw2D * 1000) / 1000 : null,
+    raw3DAnkleDistance: Math.round(projection.raw3DAnkleDistance * 1000) / 1000,
+    cameraViewAngle,
+    lengthConfidence,
+    widthConfidence,
+    verticalConfidence,
+    measurementConfidence,
+    fusionWeight2D,
+    disagreement2D3D,
+    measurementSource,
+  };
+}
