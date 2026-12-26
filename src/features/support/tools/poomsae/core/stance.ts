@@ -205,7 +205,7 @@ function pickStance(
   if (front < 145 && back < 145 && weight < 0.35 && !(widthOK && widthL > lengthL)) return choose('beom', depthOK, ['dwitKubi', 'apSeogi', 'moa']);
   if (distL >= 1.4 && back < 145 && weight < 0.42 && !(widthOK && widthL > lengthL)) return choose('dwitKubi', depthOK && distL >= 1.8, ['apSeogi', 'beom', 'apKubi']);
   if (distL >= 0.8 && lengthL >= widthL) return choose('apSeogi', depthOK, ['moa', 'naranhi', 'apKubi', 'dwitKubi']);
-  return choose('naranhi', widthOK && widthL >= lengthL, ['moa', 'apSeogi', 'juchum']);
+  return choose('naranhi', widthOK && widthL >= lengthL, distL >= 1.2 ? ['apSeogi', 'juchum', 'moa'] : ['moa', 'apSeogi', 'juchum']);
 }
 
 function footHorizontalLen(heel?: Vec3, toe?: Vec3): number {
@@ -406,7 +406,7 @@ export function classifyStance(
   const earlyStepLen = Math.hypot(fa.x - ra.x, fa.z - ra.z);
   const earlyStepInconsistent =
     !isLateralGeometry &&
-    earlyStepLen >= 0.35 &&
+    earlyStepLen >= safeFoot * 1.15 &&
     footDir.hasFeet &&
     Math.abs((footDir.x * (fa.x - ra.x) + footDir.z * (fa.z - ra.z)) / earlyStepLen) < 0.7;
   const forwardHint =

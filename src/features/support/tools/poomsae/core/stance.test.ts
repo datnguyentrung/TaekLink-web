@@ -305,12 +305,36 @@ describe('ST01–ST11 criteria & viewMode', () => {
   });
 
   it('never outputs a stance whose detect toggle is disabled, falling back to the nearest enabled stance', () => {
-    const naranhiPose = pose(0.35, 0, 178, 178);
+    const naranhiPose = pose(0.35, 0, 178, 178); // 1.4L — closer to apSeogi (2.0L) than moa (0.4L)
     expect(classifyStance([naranhiPose], 0, 1, undefined, DEFAULT_RULES).name).toBe('naranhi');
     const noNaranhi = { ...DEFAULT_RULES, detect: { ...DEFAULT_RULES.detect, naranhi: false } };
     const res = classifyStance([naranhiPose], 0, 1, undefined, noNaranhi);
     expect(res.name).not.toBe('naranhi');
-    expect(res.name).toBe('moa');
+    expect(res.name).toBe('apSeogi');
+  });
+
+  it('recognizes Ap seogi (1.4L–1.7L) when back foot splays ~90° toward the camera and reports d01_04', () => {
+    const noNaranhi = { ...DEFAULT_RULES, detect: { ...DEFAULT_RULES.detect, naranhi: false } };
+    for (const stepL of [1.4, 1.7]) {
+      const foot = 0.22; // smaller/youth athlete
+      const stepM = stepL * foot;
+      const p = pose(0.06, stepM, 171, 174, 0.55);
+      p.pelvis = v(0, 0.94, 0);
+      // Front foot (L) straight along step (+Z); back foot (R) splayed 90° toward camera (+X)
+      p.heelL = v(p.ankleL.x, 0, p.ankleL.z);
+      p.toeL = v(p.ankleL.x, 0, p.ankleL.z + foot);
+      p.heelR = v(p.ankleR.x, 0, p.ankleR.z);
+      p.toeR = v(p.ankleR.x + foot, 0, p.ankleR.z);
+      p.footVisL = 0.95;
+      p.footVisR = 0.95;
+      // Side-on camera: front foot spans full 2D width, back foot foreshortened pointing at camera
+      p.footSpan2DL = 0.12;
+      p.footSpan2DR = 0.02;
+      const res = classifyStance([p], Math.PI / 2, 1.0, undefined, noNaranhi, undefined, true, foot, 'front');
+      expect(res.name).toBe('apSeogi');
+      expect(res.name).not.toBe('moa');
+      expect(res.issues.map((i) => i.key)).toContain('d01_04');
+    }
   });
 });
 
