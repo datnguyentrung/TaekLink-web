@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { MotionLabState } from '../useMotionLab'
 import { createCompositeBroadcaster } from './compositeStream'
+import { createHostRoomTransport, type RoomTransport } from './roomTransport'
 import {
-  resolveMotionWsUrl,
   RTC_ICE_SERVERS,
   type MotionRoomClientMessage,
   type MotionRoomMediaState,
-  type MotionRoomServerMessage,
   type RoomConnectionStatus,
 } from './roomTypes'
 
@@ -37,7 +36,7 @@ export function useMotionRoomHost(
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
-  const wsRef = useRef<WebSocket | null>(null)
+  const transportRef = useRef<RoomTransport | null>(null)
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map())
   const viewerIdsRef = useRef<Set<string>>(new Set())
   const labRef = useRef(lab)
@@ -73,9 +72,7 @@ export function useMotionRoomHost(
   }, [overlayCanvasRef])
 
   const send = useCallback((message: MotionRoomClientMessage) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(message))
-    }
+    transportRef.current?.send(message)
   }, [])
 
   const closePeer = useCallback((viewerId: string) => {
@@ -165,111 +162,90 @@ export function useMotionRoomHost(
     [closePeer, ensureBroadcaster, send],
   )
 
-  // Connect WebSocket signaling channel when host mode mounts
+  // Connect signaling transport (Supabase Realtime on Vercel/default, or WebSocket when configured)
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
     viewerIdsRef.current.clear()
     lastStateJsonRef.current = ''
 
-    const ws = new WebSocket(resolveMotionWsUrl())
-    wsRef.current = ws
-
-    ws.onopen = () => {
-      if (cancelled) return
-      ws.send(JSON.stringify({ type: 'create_room' } satisfies MotionRoomClientMessage))
-    }
-
-    ws.onmessage = (event) => {
-      if (cancelled) return
-      let msg: MotionRoomServerMessage
-      try {
-        msg = JSON.parse(String(event.data)) as MotionRoomServerMessage
-      } catch {
-        return
-      }
-
-      switch (msg.type) {
-        case 'room_created': {
-          setRoomId(msg.roomId)
-          setStatus('connected')
-          setError('')
-          const initial = buildMediaState()
-          lastStateJsonRef.current = JSON.stringify(initial)
-          ws.send(JSON.stringify({ type: 'media_state', state: initial } satisfies MotionRoomClientMessage))
-          break
-        }
-        case 'viewer_joined': {
-          viewerIdsRef.current.add(msg.viewerId)
-          setViewerCount(msg.viewerCount)
-          const current = buildMediaState()
-          lastStateJsonRef.current = JSON.stringify(current)
-          ws.send(JSON.stringify({ type: 'media_state', state: current } satisfies MotionRoomClientMessage))
-          if (mediaActiveRef.current) {
-            void createOfferForViewer(msg.viewerId)
+    const transport = createHostRoomTransport({
+      onMessage(msg) {
+        if (cancelled) return
+        switch (msg.type) {
+          case 'room_created': {
+            setRoomId(msg.roomId)
+            setStatus('connected')
+            setError('')
+            const initial = buildMediaState()
+            lastStateJsonRef.current = JSON.stringify(initial)
+            transportRef.current?.send({ type: 'media_state', state: initial })
+            break
           }
-          break
-        }
-        case 'viewer_left': {
-          viewerIdsRef.current.delete(msg.viewerId)
-          setViewerCount(msg.viewerCount)
-          closePeer(msg.viewerId)
-          if (viewerIdsRef.current.size === 0) {
-            broadcasterRef.current?.stop()
+          case 'viewer_joined': {
+            viewerIdsRef.current.add(msg.viewerId)
+            setViewerCount(msg.viewerCount)
+            const current = buildMediaState()
+            lastStateJsonRef.current = JSON.stringify(current)
+            transportRef.current?.send({ type: 'media_state', state: current })
+            if (mediaActiveRef.current) {
+              void createOfferForViewer(msg.viewerId)
+            }
+            break
           }
-          break
-        }
-        case 'rtc_answer': {
-          const pc = peersRef.current.get(msg.fromId)
-          if (pc && pc.signalingState !== 'closed') {
-            void pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)).catch(() => {
-              /* Ignore stale answer */
-            })
+          case 'viewer_left': {
+            viewerIdsRef.current.delete(msg.viewerId)
+            setViewerCount(msg.viewerCount)
+            closePeer(msg.viewerId)
+            if (viewerIdsRef.current.size === 0) {
+              broadcasterRef.current?.stop()
+            }
+            break
           }
-          break
-        }
-        case 'rtc_ice': {
-          const pc = peersRef.current.get(msg.fromId)
-          if (pc && pc.signalingState !== 'closed') {
-            void pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {
-              /* Ignore stale ICE candidate */
-            })
+          case 'rtc_answer': {
+            const pc = peersRef.current.get(msg.fromId)
+            if (pc && pc.signalingState !== 'closed') {
+              void pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)).catch(() => {
+                /* Ignore stale answer */
+              })
+            }
+            break
           }
-          break
+          case 'rtc_ice': {
+            const pc = peersRef.current.get(msg.fromId)
+            if (pc && pc.signalingState !== 'closed') {
+              void pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {
+                /* Ignore stale ICE candidate */
+              })
+            }
+            break
+          }
+          case 'room_error': {
+            setError(msg.message)
+            break
+          }
         }
-        case 'room_error': {
-          setError(msg.message)
-          break
-        }
-      }
-    }
-
-    ws.onerror = () => {
-      if (cancelled) return
-      setStatus('error')
-      setError('Không kết nối được máy chủ phòng trực tuyến.')
-    }
-
-    ws.onclose = () => {
-      if (cancelled) return
-      setStatus((prev) => (prev === 'error' ? 'error' : 'closed'))
-      closeAllPeers()
-      broadcasterRef.current?.stop()
-    }
-
-    const heartbeat = window.setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'ping' } satisfies MotionRoomClientMessage))
-      }
-    }, 25000)
+      },
+      onError(message) {
+        if (cancelled) return
+        setStatus('error')
+        setError(message)
+      },
+      onClose() {
+        if (cancelled) return
+        setStatus((prev) => (prev === 'error' ? 'error' : 'closed'))
+        closeAllPeers()
+        broadcasterRef.current?.stop()
+      },
+    })
+    transportRef.current = transport
 
     return () => {
       cancelled = true
-      window.clearInterval(heartbeat)
       closeAllPeers()
       broadcasterRef.current?.stop()
-      ws.close()
-      wsRef.current = null
+      transport.close()
+      transportRef.current = null
     }
   }, [attempt, buildMediaState, closeAllPeers, closePeer, createOfferForViewer, enabled])
 

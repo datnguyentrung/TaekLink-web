@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createViewerRoomTransport, type RoomTransport } from './roomTransport'
 import {
   DEFAULT_MEDIA_STATE,
   normalizeRoomId,
-  resolveMotionWsUrl,
   RTC_ICE_SERVERS,
-  type MotionRoomClientMessage,
   type MotionRoomMediaState,
-  type MotionRoomServerMessage,
   type RoomConnectionStatus,
 } from './roomTypes'
 
@@ -29,7 +27,7 @@ export function useMotionRoomViewer(rawRoomId: string): MotionRoomViewerState {
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
-  const wsRef = useRef<WebSocket | null>(null)
+  const transportRef = useRef<RoomTransport | null>(null)
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([])
 
@@ -50,137 +48,112 @@ export function useMotionRoomViewer(rawRoomId: string): MotionRoomViewerState {
     let cancelled = false
     pendingIceRef.current = []
 
-    const ws = new WebSocket(resolveMotionWsUrl())
-    wsRef.current = ws
-
-    const send = (msg: MotionRoomClientMessage) => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(msg))
-      }
-    }
-
-    ws.onopen = () => {
-      if (cancelled) return
-      send({ type: 'join_room', roomId })
-    }
-
-    ws.onmessage = async (event) => {
-      if (cancelled) return
-      let msg: MotionRoomServerMessage
-      try {
-        msg = JSON.parse(String(event.data)) as MotionRoomServerMessage
-      } catch {
-        return
-      }
-
-      switch (msg.type) {
-        case 'room_joined': {
-          setStatus('connected')
-          setError('')
-          setHostLeft(!msg.hostConnected)
-          setMediaState(msg.mediaState)
-          if (!msg.mediaState.active) {
+    const transport = createViewerRoomTransport(roomId, {
+      onMessage: async (msg) => {
+        if (cancelled) return
+        switch (msg.type) {
+          case 'room_joined': {
+            setStatus('connected')
+            setError('')
+            setHostLeft(!msg.hostConnected)
+            setMediaState(msg.mediaState)
+            if (!msg.mediaState.active) {
+              closePeer()
+            }
+            break
+          }
+          case 'room_error': {
+            setStatus('error')
+            setError(msg.message)
+            break
+          }
+          case 'media_state': {
+            setMediaState(msg.state)
+            if (!msg.state.active) {
+              closePeer()
+            }
+            break
+          }
+          case 'host_left': {
+            setHostLeft(true)
+            setMediaState((prev) => ({ ...prev, active: false }))
             closePeer()
+            break
           }
-          break
-        }
-        case 'room_error': {
-          setStatus('error')
-          setError(msg.message)
-          break
-        }
-        case 'media_state': {
-          setMediaState(msg.state)
-          if (!msg.state.active) {
+          case 'rtc_offer': {
             closePeer()
-          }
-          break
-        }
-        case 'host_left': {
-          setHostLeft(true)
-          setMediaState((prev) => ({ ...prev, active: false }))
-          closePeer()
-          break
-        }
-        case 'rtc_offer': {
-          closePeer()
-          const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS })
-          pcRef.current = pc
+            const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS })
+            pcRef.current = pc
 
-          pc.ontrack = (trackEvent) => {
-            if (cancelled) return
-            const stream = trackEvent.streams[0] ?? new MediaStream([trackEvent.track])
-            setRemoteStream(stream)
-          }
-
-          pc.onicecandidate = (iceEvent) => {
-            if (iceEvent.candidate) {
-              send({
-                type: 'rtc_ice',
-                targetId: msg.fromId,
-                candidate: iceEvent.candidate.toJSON(),
-              })
+            pc.ontrack = (trackEvent) => {
+              if (cancelled) return
+              const stream = trackEvent.streams[0] ?? new MediaStream([trackEvent.track])
+              setRemoteStream(stream)
             }
-          }
 
-          try {
-            await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
-            const queued = pendingIceRef.current.splice(0)
-            for (const candidate of queued) {
-              await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {
-                /* Ignore invalid early candidate */
-              })
+            pc.onicecandidate = (iceEvent) => {
+              if (iceEvent.candidate) {
+                transportRef.current?.send({
+                  type: 'rtc_ice',
+                  targetId: msg.fromId,
+                  candidate: iceEvent.candidate.toJSON(),
+                })
+              }
             }
-            const answer = await pc.createAnswer()
-            await pc.setLocalDescription(answer)
-            if (pc.localDescription && !cancelled) {
-              send({
-                type: 'rtc_answer',
-                targetId: msg.fromId,
-                sdp: pc.localDescription.toJSON(),
-              })
+
+            try {
+              await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
+              const queued = pendingIceRef.current.splice(0)
+              for (const candidate of queued) {
+                await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {
+                  /* Ignore invalid early candidate */
+                })
+              }
+              const answer = await pc.createAnswer()
+              await pc.setLocalDescription(answer)
+              if (pc.localDescription && !cancelled) {
+                transportRef.current?.send({
+                  type: 'rtc_answer',
+                  targetId: msg.fromId,
+                  sdp: pc.localDescription.toJSON(),
+                })
+              }
+            } catch {
+              if (!cancelled) closePeer()
             }
-          } catch {
-            if (!cancelled) closePeer()
+            break
           }
-          break
-        }
-        case 'rtc_ice': {
-          const pc = pcRef.current
-          if (!pc || !pc.remoteDescription) {
-            pendingIceRef.current.push(msg.candidate)
-            return
+          case 'rtc_ice': {
+            const pc = pcRef.current
+            if (!pc || !pc.remoteDescription) {
+              pendingIceRef.current.push(msg.candidate)
+              return
+            }
+            void pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {
+              /* Ignore stale ICE candidate */
+            })
+            break
           }
-          void pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {
-            /* Ignore stale ICE candidate */
-          })
-          break
         }
-      }
-    }
-
-    ws.onerror = () => {
-      if (cancelled) return
-      setStatus('error')
-      setError('Không kết nối được máy chủ phòng trực tuyến.')
-    }
-
-    ws.onclose = () => {
-      if (cancelled) return
-      setStatus((prev) => (prev === 'error' ? 'error' : 'closed'))
-      closePeer()
-    }
-
-    const heartbeat = window.setInterval(() => {
-      send({ type: 'ping' })
-    }, 25000)
+      },
+      onError(message) {
+        if (cancelled) return
+        setStatus('error')
+        setError(message)
+      },
+      onClose() {
+        if (cancelled) return
+        setStatus((prev) => (prev === 'error' ? 'error' : 'closed'))
+        closePeer()
+      },
+    })
+    transportRef.current = transport
 
     return () => {
       cancelled = true
-      window.clearInterval(heartbeat)
       closePeer()
-      ws.close()
-      wsRef.current = null
+      transport.close()
+      transportRef.current = null
     }
   }, [attempt, closePeer, roomId])
 
