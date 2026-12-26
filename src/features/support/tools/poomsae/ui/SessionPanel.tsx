@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, Play } from 'lucide-react';
 import type { SessionPhase, SessionState } from '../pipeline/session';
 import type { ScoreReport } from '../core/scoring';
@@ -96,6 +97,7 @@ export function MeasurementDiagnostics({
   time?: number;
   seek?: (t: number) => void;
 }) {
+  const [manualIdx, setManualIdx] = useState<number | null>(null);
   const detail = report.detail;
   const foot = detail?.footUnitInfo;
   const gp = detail?.groundPlane;
@@ -103,7 +105,8 @@ export function MeasurementDiagnostics({
   if (!detail || (!foot && !gp && !holds.length)) return null;
 
   const activeHoldIdx = holds.findIndex((h) => time >= h.t0 && time <= h.t1);
-  const selectedIdx = activeHoldIdx >= 0 ? activeHoldIdx : 0;
+  const rawIdx = manualIdx !== null ? manualIdx : activeHoldIdx >= 0 ? activeHoldIdx : 0;
+  const selectedIdx = Math.min(Math.max(0, rawIdx), Math.max(0, holds.length - 1));
   const hold = holds[selectedIdx];
   const dbg = hold?.stance.debug;
   const criteria = hold?.stance.criteria ?? [];
@@ -114,6 +117,12 @@ export function MeasurementDiagnostics({
       <summary>
         <ChevronRight size={14} aria-hidden="true" /> Chẩn đoán đo lường thế tấn
       </summary>
+      {cov !== undefined && cov < 0.5 && (
+        <p className={styles.integrity} data-ok={false}>
+          <AlertTriangle size={14} aria-hidden="true" />
+          Độ phủ đo lường thấp ({fmtPct(cov)}): một số tiêu chí không thể quan sát chắc chắn.
+        </p>
+      )}
       <dl>
         {foot && (
           <>
@@ -152,9 +161,44 @@ export function MeasurementDiagnostics({
               color: 'inherit',
             }}
           >
-            <span>
-              #{selectedIdx + 1} {stanceName(hold.stance)} · {mmss(hold.tJudge ?? hold.t0)}
-            </span>
+            <select
+              aria-label="Chọn thế tấn để xem chẩn đoán"
+              value={selectedIdx}
+              onChange={(e) => setManualIdx(Number(e.target.value))}
+              style={{
+                flex: '1 1 auto',
+                minWidth: 0,
+                padding: '2px 6px',
+                fontSize: 12,
+                borderRadius: 6,
+                border: '1px solid rgba(148,163,184,0.35)',
+                background: 'rgba(15,23,42,0.75)',
+                color: '#f8fafc',
+              }}
+            >
+              {holds.map((h, i) => (
+                <option key={`${h.t0}-${i}`} value={i}>
+                  #{i + 1} {stanceName(h.stance)} · {mmss(h.tJudge ?? h.t0)}
+                </option>
+              ))}
+            </select>
+            {manualIdx !== null && activeHoldIdx >= 0 && (
+              <button
+                type="button"
+                onClick={() => setManualIdx(null)}
+                style={{
+                  padding: '2px 6px',
+                  fontSize: 11,
+                  borderRadius: 6,
+                  border: '1px solid rgba(148,163,184,0.35)',
+                  background: 'transparent',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                }}
+              >
+                Theo video
+              </button>
+            )}
             {seek && (
               <button
                 type="button"

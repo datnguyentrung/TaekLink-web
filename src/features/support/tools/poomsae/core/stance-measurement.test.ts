@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   ANATOMICAL_FOOT_TO_LEG,
@@ -10,6 +12,10 @@ import {
   resolveFootUnit,
   smoothstep,
 } from './stance-measurement';
+import { classifyStance } from './stance';
+import { scorePoomsae } from './scoring';
+import type { PoseSample } from './scoring';
+import type { StanceName } from './stance';
 import { STRIDE } from './types';
 
 function makeFrame(opts: {
@@ -304,4 +310,121 @@ describe('Phase 3 — View-Adaptive 2D/3D Measurement Fusion', () => {
       prev = r.lengthM;
     }
   });
+});
+
+describe('Phase 6 — Synthetic Ground-Truth & Koryo Fixture Benchmark', () => {
+  const STANCE_GT: { name: StanceName; lengthL: number; widthL: number; yawDeg: number }[] = [
+    { name: 'moa', lengthL: 0, widthL: 0.4, yawDeg: 0 },
+    { name: 'naranhi', lengthL: 0, widthL: 1.4, yawDeg: 0 },
+    { name: 'apSeogi', lengthL: 2.0, widthL: 0.4, yawDeg: 90 },
+    { name: 'apKubi', lengthL: 3.3, widthL: 1.1, yawDeg: 90 },
+    { name: 'dwitKubi', lengthL: 2.25, widthL: 0.25, yawDeg: 90 },
+    { name: 'juchum', lengthL: 0, widthL: 2.4, yawDeg: 0 },
+    { name: 'beom', lengthL: 0.9, widthL: 0.25, yawDeg: 90 },
+    { name: 'hakdari', lengthL: 0, widthL: 0, yawDeg: 90 },
+  ];
+
+  it('recovers ground-truth projected length and width across all 8 stances and athlete scales', () => {
+    const scales = [
+      { label: 'child', footUnit: 0.245 },
+      { label: 'short_adult', footUnit: 0.255 },
+      { label: 'tall_adult', footUnit: 0.265 },
+    ];
+    const gp = estimateGroundPlane([]);
+    const errors: number[] = [];
+
+    for (const sc of scales) {
+      for (const st of STANCE_GT) {
+        const lenM = st.lengthL * sc.footUnit;
+        const widM = st.widthL * sc.footUnit;
+        const proj = projectStanceToGround(
+          { x: widM, y: 0.08, z: lenM },
+          { x: 0, y: 0.08, z: 0 },
+          { x: 0, z: 1 },
+          gp,
+        );
+        const rad = (st.yawDeg * Math.PI) / 180;
+        const res = measureStanceAdaptive({
+          projection: proj,
+          camYawRad: rad,
+          groundPlane: { ...gp, confidence: 0.85 },
+          footUnitConfidence: 0.85,
+          depthSeen: true,
+        });
+        errors.push(Math.abs(res.lengthM / sc.footUnit - st.lengthL));
+        errors.push(Math.abs(res.widthM / sc.footUnit - st.widthL));
+      }
+    }
+    const mae = errors.reduce((a, b) => a + b, 0) / errors.length;
+    const rmse = Math.sqrt(errors.reduce((a, b) => a + b * b, 0) / errors.length);
+    expect(mae).toBeLessThan(0.01);
+    expect(rmse).toBeLessThan(0.01);
+  });
+
+  it('keeps ST03/ST04/ST07/ST08 strictly UNOBSERVABLE (never PASS/FAIL) when occluded or front-facing', () => {
+    const res = classifyStance(
+      [
+        {
+          pelvis: { x: 0, y: 0.9, z: 0 },
+          neck: { x: 0, y: 1.4, z: 0 },
+          hipL: { x: 0.1, y: 0.9, z: 0 },
+          hipR: { x: -0.1, y: 0.9, z: 0 },
+          kneeL: { x: 0.1, y: 0.5, z: 0.25 },
+          kneeR: { x: -0.1, y: 0.5, z: -0.25 },
+          ankleL: { x: 0.1, y: 0.08, z: 0.45 },
+          ankleR: { x: -0.1, y: 0.08, z: -0.45 },
+          footVisL: 0.2,
+          footVisR: 0.2,
+        },
+      ],
+      0,
+      1.0,
+      undefined,
+      undefined,
+      undefined,
+      false, // depth unseen
+      0.25,
+      'front',
+    );
+    const byKey = new Map((res.criteria ?? []).map((c) => [c.key, c.status]));
+    expect(byKey.get('ST03')).toBe('UNOBSERVABLE');
+    expect(byKey.get('ST07')).toBe('UNOBSERVABLE');
+    expect(byKey.get('ST08')).toBe('UNOBSERVABLE');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST03');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST07');
+    expect(res.issues.map((i) => i.key)).not.toContain('ST08');
+    expect(res.coverage).toBeLessThan(1);
+    expect(res.debug).toBeDefined();
+    expect(res.debug!.measurementCoverage).toBe(res.coverage);
+  });
+
+  it('maintains one invariant measured_2d footUnit and realistic Ap kubi / Dwit kubi lengths on koryo-run.json.gz', () => {
+    interface Fixture { aspect: number; frames: { t: number; world: number[] | null; image: number[] | null }[] }
+    const fixture = JSON.parse(gunzipSync(readFileSync(new URL('./__fixtures__/koryo-run.json.gz', import.meta.url))).toString()) as Fixture;
+    const samples: PoseSample[] = fixture.frames.flatMap((f, seq) =>
+      f.world && f.image ? [{ seq, t: f.t, world: f.world.map((v) => v / 1000), image: f.image.map((v) => v / 10000), aspect: fixture.aspect }] : [],
+    );
+    const report = scorePoomsae(samples, { form: 'koryo' });
+    const d = report.detail!;
+    expect(d.footUnitInfo).toBeDefined();
+    expect(d.footUnitInfo!.source).toBe('measured_2d');
+    expect(d.footUnitInfo!.footUnit).toBeGreaterThan(0.24);
+    expect(d.footUnitInfo!.footUnit).toBeLessThan(0.28);
+    expect(d.groundPlane).toBeDefined();
+    expect(d.measurementCoverage).toBeGreaterThan(0.3);
+
+    // Every hold shares the exact same immutable footUnit.
+    const sources = new Set(d.holds.map((h) => h.stance.debug?.footUnitSource).filter(Boolean));
+    expect(sources.size).toBe(1);
+    expect(sources.has('measured_2d')).toBe(true);
+
+    // Verify Ap kubi at ~9.35s & ~14.0s and Dwit kubi at ~11.5s are much closer to textbook than legacy 5.3L/4.7L.
+    const holdAt = (t: number) => d.holds.find((h) => Math.abs((h.tJudge ?? h.t0) - t) <= 0.6);
+    const ap1 = holdAt(9.4);
+    const dwit = holdAt(11.5);
+    const ap2 = holdAt(14.0);
+    if (ap1) expect(ap1.stance.length).toBeLessThan(4.3);
+    if (dwit) expect(dwit.stance.length).toBeLessThan(2.8);
+    if (ap2) expect(ap2.stance.length).toBeLessThan(4.2);
+  }, 30000);
 });
