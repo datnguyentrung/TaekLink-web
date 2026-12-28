@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/Input';
 import { buildAutoDatasetZip } from '../auto/auto-export';
 import { runAutoAnalysisForVideo, type AutoPipelineProgress } from '../auto/auto-pipeline';
 import { computeDatasetCoverageStats } from '../auto/coverage-stats';
+import { buildSessionFromDatasetCsv, type DatasetImportSummary } from '../auto/dataset-importer';
 import { loadPoomsaeTemplates } from '../auto/template-loader';
 import {
   DEFAULT_ADAPTIVE_CUT_CONFIG,
@@ -69,8 +70,22 @@ function triggerZipDownload(blob: Blob, filename: string) {
 export function AutoLabWorkspace({ fps, modelVariant, delegate }: AutoLabWorkspaceProps) {
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const framesCsvInputRef = useRef<HTMLInputElement>(null);
+  const landmarksCsvInputRef = useRef<HTMLInputElement>(null);
+  const reverseVideoInputRef = useRef<HTMLInputElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const previewStopAtRef = useRef<number | null>(null);
+
+  const [autoDirection, setAutoDirection] = useState<'forward' | 'reverse'>('forward');
+  const [reverseFramesFile, setReverseFramesFile] = useState<File | null>(null);
+  const [reverseLandmarksFile, setReverseLandmarksFile] = useState<File | null>(null);
+  const [reverseVideoFile, setReverseVideoFile] = useState<File | null>(null);
+  const [reverseVideoUrl, setReverseVideoUrl] = useState<string | null>(null);
+  const [reverseSession, setReverseSession] = useState<AutoVideoSession | null>(null);
+  const [reverseSummary, setReverseSummary] = useState<DatasetImportSummary | null>(null);
+  const [reverseError, setReverseError] = useState<string | null>(null);
+  const [reverseLoading, setReverseLoading] = useState(false);
+  const [dragTarget, setDragTarget] = useState<'all' | 'frames' | 'landmarks' | 'video' | null>(null);
 
   const [templateReport, setTemplateReport] = useState<TemplateValidationReport | null>(null);
   const [templateError, setTemplateError] = useState<string | null>(null);
@@ -116,6 +131,108 @@ export function AutoLabWorkspace({ fps, modelVariant, delegate }: AutoLabWorkspa
       abortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (reverseVideoUrl) URL.revokeObjectURL(reverseVideoUrl);
+    };
+  }, [reverseVideoUrl]);
+
+  const handleLoadReverseDataset = async () => {
+    if (!reverseFramesFile || !reverseLandmarksFile || !reverseVideoFile || reverseLoading) return;
+    setReverseLoading(true);
+    setReverseError(null);
+    setReverseSummary(null);
+    try {
+      const [datasetFramesCsv, poseLandmarksCsv] = await Promise.all([
+        reverseFramesFile.text(),
+        reverseLandmarksFile.text(),
+      ]);
+      const nextUrl = URL.createObjectURL(reverseVideoFile);
+      const { session, summary } = buildSessionFromDatasetCsv({
+        datasetFramesCsv,
+        poseLandmarksCsv,
+        videoUrl: nextUrl,
+        fileName: reverseVideoFile.name,
+      });
+      setReverseVideoUrl(nextUrl);
+      setReverseSession(session);
+      setReverseSummary(summary);
+    } catch (err) {
+      setReverseError(err instanceof Error ? err.message : 'Không thể đọc dữ liệu CSV để dựng timeline.');
+    } finally {
+      setReverseLoading(false);
+    }
+  };
+
+  const handleClearReverseDataset = () => {
+    setReverseFramesFile(null);
+    setReverseLandmarksFile(null);
+    setReverseVideoFile(null);
+    setReverseVideoUrl(null);
+    setReverseSession(null);
+    setReverseSummary(null);
+    setReverseError(null);
+  };
+
+  const assignReverseFiles = (files: FileList | File[], target: 'all' | 'frames' | 'landmarks' | 'video') => {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+    setReverseError(null);
+
+    if (target === 'frames') {
+      const f = list.find((item) => item.name.toLowerCase().endsWith('.csv') || item.type.includes('csv')) ?? list[0];
+      setReverseFramesFile(f);
+      return;
+    }
+    if (target === 'landmarks') {
+      const f = list.find((item) => item.name.toLowerCase().endsWith('.csv') || item.type.includes('csv')) ?? list[0];
+      setReverseLandmarksFile(f);
+      return;
+    }
+    if (target === 'video') {
+      const f =
+        list.find(
+          (item) =>
+            item.type.startsWith('video/') || /\.(mp4|webm|mov|mkv|m4v|avi)$/i.test(item.name),
+        ) ?? list[0];
+      setReverseVideoFile(f);
+      return;
+    }
+
+    // Auto-route when dropping multiple files onto the container
+    for (const file of list) {
+      const lower = file.name.toLowerCase();
+      if (file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv|m4v|avi)$/i.test(lower)) {
+        setReverseVideoFile(file);
+      } else if (lower.endsWith('.csv') || file.type.includes('csv')) {
+        if (lower.includes('landmark')) {
+          setReverseLandmarksFile(file);
+        } else if (lower.includes('frame')) {
+          setReverseFramesFile(file);
+        }
+      }
+    }
+  };
+
+  const makeDropHandlers = (target: 'all' | 'frames' | 'landmarks' | 'video') => ({
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (dragTarget !== target) setDragTarget(target);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.currentTarget === e.target) setDragTarget(null);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDragTarget(null);
+      assignReverseFiles(e.dataTransfer.files, target);
+    },
+  });
 
   const selectedQueueVideo = useMemo(
     () => queue.find((q) => q.id === selectedQueueId) ?? queue[0] ?? null,
@@ -356,7 +473,153 @@ export function AutoLabWorkspace({ fps, modelVariant, delegate }: AutoLabWorkspa
 
   return (
     <div className={styles.autoWorkspace} data-testid="auto-lab-workspace">
-      <div className={styles.autoConfigCard}>
+      <div className={styles.autoDirectionSwitch} role="tablist" aria-label="Chiều xử lý Auto Mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={autoDirection === 'forward'}
+          className={`${styles.sessionTab} ${autoDirection === 'forward' ? styles.sessionTabActive : ''}`}
+          onClick={() => setAutoDirection('forward')}
+          data-testid="auto-direction-forward"
+        >
+          Video → Xuất Dataset CSV
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={autoDirection === 'reverse'}
+          className={`${styles.sessionTab} ${autoDirection === 'reverse' ? styles.sessionTabActive : ''}`}
+          onClick={() => setAutoDirection('reverse')}
+          data-testid="auto-direction-reverse"
+        >
+          CSV + Video → Xem Landmark &amp; Timeline
+        </button>
+      </div>
+
+      {autoDirection === 'reverse' ? (
+        <>
+          <section
+            className={`${styles.autoConfigCard} ${dragTarget === 'all' ? styles.reverseDropActive : ''}`}
+            aria-label="Nạp bộ dữ liệu CSV và video để xem lại"
+            {...makeDropHandlers('all')}
+          >
+            <h3 className={styles.sectionTitle}>Nạp dataset_frames.csv, pose_landmarks.csv và video gốc</h3>
+            <p className={styles.fileMeta}>
+              Kéo thả cả 3 tệp cùng lúc vào khung này (tự nhận diện theo tên/loại), hoặc thả từng tệp vào đúng ô bên dưới.
+            </p>
+            <div className={styles.reverseInputGrid}>
+              <div
+                className={`${styles.reverseFileCard} ${dragTarget === 'frames' ? styles.reverseDropActive : ''}`}
+                {...makeDropHandlers('frames')}
+              >
+                <input
+                  ref={framesCsvInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className={styles.hiddenInput}
+                  onChange={(e) => setReverseFramesFile(e.target.files?.[0] ?? null)}
+                  data-testid="reverse-frames-input"
+                />
+                <span className={styles.fieldLabel}>1. dataset_frames.csv</span>
+                <Button variant="secondary" size="sm" onClick={() => framesCsvInputRef.current?.click()}>
+                  <Upload size={14} />
+                  <span>{reverseFramesFile ? 'Đổi file CSV' : 'Chọn dataset_frames'}</span>
+                </Button>
+                <span className={styles.fileMeta}>{reverseFramesFile?.name ?? 'Kéo thả hoặc chọn tệp'}</span>
+              </div>
+
+              <div
+                className={`${styles.reverseFileCard} ${dragTarget === 'landmarks' ? styles.reverseDropActive : ''}`}
+                {...makeDropHandlers('landmarks')}
+              >
+                <input
+                  ref={landmarksCsvInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className={styles.hiddenInput}
+                  onChange={(e) => setReverseLandmarksFile(e.target.files?.[0] ?? null)}
+                  data-testid="reverse-landmarks-input"
+                />
+                <span className={styles.fieldLabel}>2. pose_landmarks.csv</span>
+                <Button variant="secondary" size="sm" onClick={() => landmarksCsvInputRef.current?.click()}>
+                  <Upload size={14} />
+                  <span>{reverseLandmarksFile ? 'Đổi file CSV' : 'Chọn pose_landmarks'}</span>
+                </Button>
+                <span className={styles.fileMeta}>{reverseLandmarksFile?.name ?? 'Kéo thả hoặc chọn tệp'}</span>
+              </div>
+
+              <div
+                className={`${styles.reverseFileCard} ${dragTarget === 'video' ? styles.reverseDropActive : ''}`}
+                {...makeDropHandlers('video')}
+              >
+                <input
+                  ref={reverseVideoInputRef}
+                  type="file"
+                  accept="video/*"
+                  className={styles.hiddenInput}
+                  onChange={(e) => setReverseVideoFile(e.target.files?.[0] ?? null)}
+                  data-testid="reverse-video-input"
+                />
+                <span className={styles.fieldLabel}>3. File video gốc</span>
+                <Button variant="secondary" size="sm" onClick={() => reverseVideoInputRef.current?.click()}>
+                  <Upload size={14} />
+                  <span>{reverseVideoFile ? 'Đổi video' : 'Chọn video'}</span>
+                </Button>
+                <span className={styles.fileMeta}>{reverseVideoFile?.name ?? 'Kéo thả hoặc chọn tệp'}</span>
+              </div>
+            </div>
+
+            <div className={styles.autoActionBar} style={{ marginTop: 12 }}>
+              <Button
+                variant="primary"
+                onClick={handleLoadReverseDataset}
+                disabled={
+                  reverseLoading || !reverseFramesFile || !reverseLandmarksFile || !reverseVideoFile
+                }
+                data-testid="reverse-load-btn"
+              >
+                <PlayCircle size={15} />
+                <span>{reverseLoading ? 'Đang nạp dữ liệu...' : 'Hiển thị Video & Timeline'}</span>
+              </Button>
+              {reverseSession ? (
+                <Button variant="ghost" size="sm" onClick={handleClearReverseDataset}>
+                  <Trash2 size={14} />
+                  <span>Xóa dữ liệu đã nạp</span>
+                </Button>
+              ) : null}
+            </div>
+
+            {reverseError ? <div className={styles.warnBanner} role="alert">{reverseError}</div> : null}
+            {reverseSummary ? (
+              <p className={styles.fileMeta} style={{ marginTop: 8 }}>
+                Đã nạp {reverseSummary.frameCount} frame (khớp landmark: {reverseSummary.matchedLandmarkFrames}, phát hiện pose:{' '}
+                {reverseSummary.poseDetectedCount}) · Mốc từ dataset_frames: STANCE {reverseSummary.stanceEventCount} · ARM{' '}
+                {reverseSummary.armEventCount} · KICK {reverseSummary.kickEventCount}.
+              </p>
+            ) : null}
+          </section>
+
+          {reverseSession ? (
+            <AnnotationReviewView
+              session={reverseSession}
+              onUpdateSession={setReverseSession}
+              exportMode="draft"
+              reverseMode
+            />
+          ) : (
+            <div className={styles.emptyAutoCard}>
+              <p>
+                Chọn đủ <strong>dataset_frames.csv</strong>, <strong>pose_landmarks.csv</strong> và{' '}
+                <strong>file video gốc</strong> rồi bấm <strong>Hiển thị Video &amp; Timeline</strong> để xem video kèm bộ
+                khung xương landmark, biểu đồ Motion Energy và 3 timeline STANCE / ARM / KICK đúng theo các mốc trong{' '}
+                <code>dataset_frames.csv</code> (không hiển thị SAMPLES và TEMPLATE).
+              </p>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className={styles.autoConfigCard}>
         <div className={styles.autoConfigGrid}>
           <label className={styles.fieldLabel}>
             <span>Bài quyền (từ poomsae_templates.csv)</span>
@@ -693,6 +956,8 @@ export function AutoLabWorkspace({ fps, modelVariant, delegate }: AutoLabWorkspa
           </p>
         </div>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

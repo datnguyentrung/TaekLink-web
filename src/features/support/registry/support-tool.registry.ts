@@ -61,6 +61,18 @@ export const supportToolRegistry: readonly SupportToolDefinition[] = [
     status: 'AVAILABLE',
     sortOrder: 5,
   },
+  {
+    id: 'dataset-vault',
+    title: 'Lưu trữ Dataset',
+    description:
+      'Quản lý nhiều bộ dataset (thêm, sửa, xóa) từ file ZIP hoặc cặp CSV, lưu trực tiếp tại data/datasets/ và gộp xuất 1 file ZIP tổng hợp.',
+    icon: 'wrench',
+    category: 'UTILITY',
+    tags: ['ZIP / CSV', 'Local Storage', 'Merge Export'],
+    route: ROUTES.SUPPORT_DATASET_VAULT,
+    status: 'AVAILABLE',
+    sortOrder: 6,
+  },
 ];
 
 export function getRegisteredSupportTools(): SupportToolDefinition[] {

@@ -308,6 +308,7 @@ export default function PhotoLabPage() {
     try {
       const result = await analyzeVideoSegmentsToZip({
         videoUrl,
+        videoFile: videoFile ?? undefined,
         segments,
         config: {
           subjectId: cleanSubjectId,

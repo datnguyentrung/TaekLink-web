@@ -182,4 +182,45 @@ describe('csv-builder & zip export', () => {
     expect(strFromU8(entries['dataset_frames.csv']).split('\n')[0]).toBe(DATASET_FRAMES_HEADER);
     expect(strFromU8(entries['pose_landmarks.csv']).split('\n')).toHaveLength(34);
   });
+
+  it('includes the uploaded source video file inside the ZIP without re-compressing bytes', async () => {
+    const frameId = formatFrameId(generateVideoId(), 0);
+    const frames: DatasetFrameRow[] = [
+      {
+        frame_id: frameId,
+        video_id: generateVideoId(),
+        sequence_id: generateSequenceId(),
+        subject_id: generateSubjectId(),
+        frame_index: 0,
+        timestamp_ms: 0,
+        pose_detected: true,
+      },
+    ];
+    const landmarks: PoseLandmarkRow[] = Array.from({ length: 33 }, (_, idx) => ({
+      frame_id: frameId,
+      landmark_index: idx,
+      x: 0.5,
+      y: 0.4,
+      z: -0.1,
+      world_x: 0.1,
+      world_y: -0.2,
+      world_z: -0.3,
+      visibility: 0.99,
+    }));
+    const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50]);
+
+    const { blob } = buildDatasetZip(frames, landmarks, {
+      filename: 'folder/sample-video.mp4',
+      data: videoBytes,
+    });
+    const buffer = await blob.arrayBuffer();
+    const entries = unzipSync(new Uint8Array(buffer));
+
+    expect(Object.keys(entries).sort()).toEqual([
+      'dataset_frames.csv',
+      'pose_landmarks.csv',
+      'sample-video.mp4',
+    ]);
+    expect(entries['sample-video.mp4']).toEqual(videoBytes);
+  });
 });

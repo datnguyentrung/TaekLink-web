@@ -37,6 +37,12 @@ export interface ExtractedPoseFrame {
   timestampMs: number;
   poseDetected: boolean;
   landmarks: PosePoint3D[];
+  /** Exact per-frame phase strings imported from dataset_frames.csv (e.g. START, PREPARING, CHAMBER, EXECUTING, END, HOLD, IDK, NONE). */
+  framePhases?: {
+    STANCE: string | null;
+    ARM: string | null;
+    KICK: string | null;
+  };
 }
 
 export interface TemplateStep {

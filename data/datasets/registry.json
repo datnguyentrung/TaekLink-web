@@ -1,0 +1,30 @@
+[
+  {
+    "id": "bo-so-2-my7hwop9",
+    "name": "Bộ số 2",
+    "description": "",
+    "folder": "data/datasets/bo-so-2-my7hwop9",
+    "frameCount": 1003,
+    "poseDetectedCount": 1003,
+    "landmarkRowCount": 33099,
+    "framesBytes": 141908,
+    "landmarksBytes": 2880329,
+    "sourceType": "csv",
+    "createdAt": "2026-12-28T16:32:31.251Z",
+    "updatedAt": "2026-12-28T16:32:31.251Z"
+  },
+  {
+    "id": "bo-so-1-my7hh6td",
+    "name": "Bộ số 1",
+    "description": "",
+    "folder": "data/datasets/bo-so-1-my7hh6td",
+    "frameCount": 747,
+    "poseDetectedCount": 747,
+    "landmarkRowCount": 24651,
+    "framesBytes": 106072,
+    "landmarksBytes": 2147765,
+    "sourceType": "csv",
+    "createdAt": "2026-12-28T16:20:28.230Z",
+    "updatedAt": "2026-12-28T16:20:28.230Z"
+  }
+]

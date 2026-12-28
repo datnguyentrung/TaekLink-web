@@ -3,6 +3,8 @@ import {
   Check,
   CheckCheck,
   Download,
+  Eye,
+  EyeOff,
   Filter,
   Merge,
   Pause,
@@ -44,6 +46,7 @@ interface AnnotationReviewViewProps {
   session: AutoVideoSession;
   onUpdateSession: (next: AutoVideoSession) => void;
   exportMode: DatasetExportMode;
+  reverseMode?: boolean;
 }
 
 function getLabelOptions(agentType: AgentType): readonly string[] {
@@ -67,6 +70,48 @@ function statusLabel(status: ReviewStatus): string {
   }
 }
 
+function resolveEventPhaseAtFrame(ev: TechniqueEvent, frameIndex: number): string {
+  if (frameIndex === ev.startFrame) return 'START';
+  if (frameIndex === ev.completionFrame) return 'END';
+  if (frameIndex > ev.startFrame && frameIndex < ev.completionFrame) return 'EXECUTING';
+  if (
+    ev.agentType === 'KICK' &&
+    ev.retractionEndFrame !== undefined &&
+    frameIndex > ev.completionFrame &&
+    frameIndex <= ev.retractionEndFrame
+  ) {
+    return 'EXECUTING';
+  }
+  return 'HOLD';
+}
+
+function getAgentDisplayName(agent: AgentType): string {
+  if (agent === 'STANCE') return 'Tấn';
+  if (agent === 'ARM') return 'Tay';
+  return 'Chân';
+}
+
+function getPhaseBadgeClass(phase: string): string {
+  switch (phase.toUpperCase()) {
+    case 'START':
+      return styles.phaseStart;
+    case 'PREPARING':
+      return styles.phasePreparing;
+    case 'CHAMBER':
+      return styles.phaseChamber;
+    case 'EXECUTING':
+      return styles.phaseExecuting;
+    case 'END':
+      return styles.phaseEnd;
+    case 'HOLD':
+      return styles.phaseHold;
+    case 'IDK':
+      return styles.phaseIdk;
+    default:
+      return styles.pillInfo;
+  }
+}
+
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -82,10 +127,13 @@ export function AnnotationReviewView({
   session,
   onUpdateSession,
   exportMode,
+  reverseMode = false,
 }: AnnotationReviewViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const laneRef = useRef<HTMLDivElement>(null);
+  const timelineScrollRef = useRef<HTMLDivElement>(null);
+  const reviewRootRef = useRef<HTMLDivElement>(null);
 
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -95,6 +143,19 @@ export function AnnotationReviewView({
   const [onlyUncertain, setOnlyUncertain] = useState(false);
   const [agentFilter, setAgentFilter] = useState<'ALL' | AgentType>('ALL');
   const [timelineZoom, setTimelineZoom] = useState(1);
+  const [followPlayhead, setFollowPlayhead] = useState(true);
+  const [videoReadyTick, setVideoReadyTick] = useState(0);
+  const [splitPercent, setSplitPercent] = useState(50);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
+  const [energyVisible, setEnergyVisible] = useState<Record<AgentType, boolean>>({
+    STANCE: true,
+    ARM: true,
+    KICK: true,
+  });
+
+  const toggleEnergyLine = (agent: AgentType) => {
+    setEnergyVisible((prev) => ({ ...prev, [agent]: !prev[agent] }));
+  };
 
   type DragState =
     | { kind: 'scrub' }
@@ -118,6 +179,17 @@ export function AnnotationReviewView({
   const maxFrameIndex = totalFrames - 1;
   const durationMs = Math.max(1, session.segmentation.durationMs || session.durationSec * 1000);
 
+  const centerPlayheadInTimeline = useCallback(
+    (frameIdx: number) => {
+      const container = timelineScrollRef.current;
+      if (!container) return;
+      const ratio = frameIdx / Math.max(1, maxFrameIndex);
+      const targetX = ratio * container.scrollWidth;
+      container.scrollLeft = Math.max(0, targetX - container.clientWidth * 0.5);
+    },
+    [maxFrameIndex],
+  );
+
   const currentFrameIndex = useMemo(() => {
     const targetMs = currentTimeSec * 1000;
     let best = 0;
@@ -131,6 +203,48 @@ export function AnnotationReviewView({
     }
     return best;
   }, [currentTimeSec, session.frames]);
+
+  const activeAtPlayhead = useMemo(() => {
+    const currentFrame = session.frames[currentFrameIndex];
+    const pick = (agent: AgentType) => {
+      const exactCsvPhase = currentFrame?.framePhases?.[agent] ?? null;
+      const matches = session.events.filter((ev) => {
+        if (ev.agentType !== agent || ev.reviewStatus === 'REJECTED') return false;
+        const maxEnd =
+          ev.agentType === 'KICK'
+            ? Math.max(ev.endFrame, ev.retractionEndFrame ?? ev.endFrame)
+            : ev.endFrame;
+        return currentFrameIndex >= ev.startFrame && currentFrameIndex <= maxEnd;
+      });
+      if (matches.length === 0) return null;
+      const ev = matches.sort((a, b) => b.startFrame - a.startFrame || b.confidence - a.confidence)[0];
+      return {
+        event: ev,
+        phase: exactCsvPhase ?? resolveEventPhaseAtFrame(ev, currentFrameIndex),
+      };
+    };
+
+    return {
+      STANCE: pick('STANCE'),
+      ARM: pick('ARM'),
+      KICK: pick('KICK'),
+    };
+  }, [currentFrameIndex, session.events, session.frames]);
+
+  // Auto-scroll horizontal timeline to keep playhead visible when zoomed in
+  useEffect(() => {
+    if (!followPlayhead || timelineZoom <= 1) return;
+    const container = timelineScrollRef.current;
+    if (!container) return;
+    const ratio = currentFrameIndex / Math.max(1, maxFrameIndex);
+    const playheadX = ratio * container.scrollWidth;
+    const leftEdge = container.scrollLeft;
+    const rightEdge = leftEdge + container.clientWidth;
+    const margin = Math.min(80, container.clientWidth * 0.15);
+    if (playheadX < leftEdge + margin || playheadX > rightEdge - margin) {
+      container.scrollLeft = Math.max(0, playheadX - container.clientWidth * 0.5);
+    }
+  }, [currentFrameIndex, followPlayhead, maxFrameIndex, timelineZoom]);
 
   // Draw pose skeleton overlay mapped strictly to the rendered `object-fit: contain` video rectangle
   useEffect(() => {
@@ -187,7 +301,7 @@ export function AnnotationReviewView({
       ctx.arc(drawX + pt.x * drawW, drawY + pt.y * drawH, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [currentFrameIndex, session.frames]);
+  }, [currentFrameIndex, session.frames, videoReadyTick]);
 
   const seekToFrame = useCallback(
     (frameIdx: number) => {
@@ -216,6 +330,13 @@ export function AnnotationReviewView({
   const applyEvents = useCallback(
     (nextEvents: TechniqueEvent[]) => {
       const sorted = resolveSameAgentOverlaps(nextEvents);
+      if (reverseMode) {
+        onUpdateSession({
+          ...session,
+          events: sorted,
+        });
+        return;
+      }
       const { combinations, segments } = computeAdaptiveSegments({
         videoId: session.videoId,
         frames: session.frames,
@@ -229,7 +350,7 @@ export function AnnotationReviewView({
         segments,
       });
     },
-    [onUpdateSession, session],
+    [onUpdateSession, reverseMode, session],
   );
 
   // Convert clientX over the timeline lane into clamped frame index
@@ -569,8 +690,46 @@ export function AnnotationReviewView({
     seekToFrame(next.startFrame);
   };
 
+  // Redraw pose skeleton overlay when video container resizes (e.g. splitter drag)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      setVideoReadyTick((t) => t + 1);
+    });
+    ro.observe(video);
+    return () => ro.disconnect();
+  }, []);
+
+  const startSplitResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsResizingSplit(true);
+    const onMove = (ev: PointerEvent) => {
+      const root = reviewRootRef.current;
+      if (!root) return;
+      const rect = root.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+      setSplitPercent(Math.max(22, Math.min(72, pct)));
+    };
+    const onUp = () => {
+      setIsResizingSplit(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
   return (
-    <div className={styles.reviewRoot} data-testid="annotation-review-view">
+    <div
+      ref={reviewRootRef}
+      className={`${styles.reviewRoot} ${isResizingSplit ? styles.reviewRootResizing : ''}`}
+      style={{ '--pl-split-left': `${splitPercent}%` } as React.CSSProperties}
+      data-testid="annotation-review-view"
+    >
       {/* Top video preview + pose skeleton overlay */}
       <div className={styles.reviewTopGrid}>
         <div className={styles.reviewVideoCard}>
@@ -581,6 +740,7 @@ export function AnnotationReviewView({
               className={styles.videoEl}
               muted
               playsInline
+              onLoadedMetadata={() => setVideoReadyTick((t) => t + 1)}
               onTimeUpdate={() => {
                 if (videoRef.current) setCurrentTimeSec(videoRef.current.currentTime);
               }}
@@ -775,7 +935,84 @@ export function AnnotationReviewView({
         </div>
       </div>
 
-      {/* Multi-track zoomable timeline + Motion Energy chart */}
+      {/* Draggable vertical splitter between video and right sidebar */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Kéo trái phải để chỉnh độ rộng video và sidebar"
+        tabIndex={0}
+        className={`${styles.reviewSplitHandle} ${isResizingSplit ? styles.reviewSplitHandleActive : ''}`}
+        onPointerDown={startSplitResize}
+        onDoubleClick={() => setSplitPercent(50)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') setSplitPercent((p) => Math.max(22, p - 2));
+          if (e.key === 'ArrowRight') setSplitPercent((p) => Math.min(72, p + 2));
+        }}
+        title="Kéo trái/phải để thay đổi tỷ lệ video và sidebar (nhấp đúp để đặt lại)"
+        data-testid="review-split-handle"
+      >
+        <span className={styles.reviewSplitGrip} aria-hidden="true" />
+      </div>
+
+      {/* Right sidebar: Large live state for Tấn / Tay / Chân at current playhead */}
+      <aside
+        className={styles.playheadSidebarCard}
+        aria-label="Trạng thái tấn, tay, chân tại thời điểm thanh tiến độ"
+      >
+        <div className={styles.editorHeader}>
+          <span className={styles.sectionTitle}>Trạng thái tại thanh tiến độ</span>
+          <span className={styles.pillInfo}>
+            Frame {currentFrameIndex}/{maxFrameIndex} · {formatTimecode(currentTimeSec)}
+          </span>
+        </div>
+
+        <div
+          className={styles.playheadStateBar}
+          role="status"
+          aria-live="polite"
+          data-testid="playhead-state-bar"
+        >
+          {(['STANCE', 'ARM', 'KICK'] as const).map((agent) => {
+            const item = activeAtPlayhead[agent];
+            const accentClass =
+              agent === 'STANCE'
+                ? styles.playheadStateStance
+                : agent === 'ARM'
+                  ? styles.playheadStateArm
+                  : styles.playheadStateKick;
+            return (
+              <button
+                key={agent}
+                type="button"
+                className={`${styles.playheadStateCard} ${accentClass} ${item ? styles.playheadStateCardActive : ''}`}
+                onClick={() => {
+                  if (item) setSelectedEventId(item.event.eventId);
+                }}
+                disabled={!item}
+              >
+                <span className={styles.playheadStateLabel}>
+                  {getAgentDisplayName(agent)} · {agent}
+                </span>
+                {item ? (
+                  <span className={styles.playheadStateValue}>
+                    <strong className={styles.playheadStateTech}>{item.event.label ?? 'null'}</strong>
+                    <span className={styles.playheadStateBadges}>
+                      <span className={styles.pillMuted}>{item.event.side ?? 'NONE'}</span>
+                      <span className={`${styles.phaseBadge} ${getPhaseBadgeClass(item.phase)}`}>
+                        {item.phase}
+                      </span>
+                    </span>
+                  </span>
+                ) : (
+                  <span className={styles.playheadStateEmpty}>NONE</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Separate full-width panel: Motion Energy & 3 independent timelines (zoom + horizontal scroll) */}
       <div className={styles.timelineCard}>
         <div className={styles.timelineHeader}>
           <span className={styles.sectionTitle}>Biểu đồ Motion Energy &amp; 3 Timeline độc lập</span>
@@ -784,35 +1021,83 @@ export function AnnotationReviewView({
               variant="ghost"
               size="sm"
               onClick={() => setTimelineZoom((z) => Math.max(1, z - 0.5))}
+              disabled={timelineZoom <= 1}
               aria-label="Thu nhỏ timeline"
             >
               <ZoomOut size={14} />
             </Button>
-            <span className={styles.zoomLabel}>{timelineZoom.toFixed(1)}x</span>
+            <button
+              type="button"
+              className={styles.zoomLabel}
+              onClick={() => setTimelineZoom(1)}
+              title="Bấm để đặt lại 1.0x"
+              style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+            >
+              {timelineZoom.toFixed(1)}x
+            </button>
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setTimelineZoom((z) => Math.min(4, z + 0.5))}
+              onClick={() => setTimelineZoom((z) => Math.min(8, z + 0.5))}
+              disabled={timelineZoom >= 8}
               aria-label="Phóng to timeline"
             >
               <ZoomIn size={14} />
             </Button>
-            <Button variant="secondary" size="sm" onClick={handleBulkVerify}>
-              <CheckCheck size={14} /> Xác nhận hàng loạt đề xuất
+            {[1, 2, 4].map((preset) => (
+              <Button
+                key={preset}
+                variant={timelineZoom === preset ? 'primary' : 'ghost'}
+                size="sm"
+                onClick={() => setTimelineZoom(preset)}
+              >
+                {preset}x
+              </Button>
+            ))}
+            <label className={styles.checkboxRow} title="Tự cuộn ngang theo thanh tiến độ khi phóng to">
+              <input
+                type="checkbox"
+                checked={followPlayhead}
+                onChange={(e) => setFollowPlayhead(e.target.checked)}
+              />
+              <span>Bám playhead</span>
+            </label>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => centerPlayheadInTimeline(currentFrameIndex)}
+              disabled={timelineZoom <= 1}
+            >
+              Về giữa
             </Button>
+            {!reverseMode ? (
+              <Button variant="secondary" size="sm" onClick={handleBulkVerify}>
+                <CheckCheck size={14} /> Xác nhận hàng loạt đề xuất
+              </Button>
+            ) : null}
           </div>
         </div>
 
         <div className={styles.energyLegend}>
-          <span className={styles.legendUpper}>● Upper body</span>
-          <span className={styles.legendLower}>● Lower body</span>
-          <span className={styles.legendRoot}>● Body / Root</span>
-          <span className={styles.legendCut}>│ Điểm cắt Adaptive</span>
-          <span className={styles.pillMuted}>Kéo biểu đồ để tua · Kéo chip để dời · Kéo 2 mép chip để dài/ngắn · ←/→ tua frame (Alt+←/→ dời event)</span>
+          <span className={`${styles.legendUpper} ${!energyVisible.ARM ? styles.legendHidden : ''}`}>
+            ● Upper body (ARM)
+          </span>
+          <span className={`${styles.legendLower} ${!energyVisible.STANCE ? styles.legendHidden : ''}`}>
+            ● Lower body (STANCE)
+          </span>
+          <span className={`${styles.legendRoot} ${!energyVisible.KICK ? styles.legendHidden : ''}`}>
+            ● Body / Root (KICK)
+          </span>
+          {!reverseMode ? <span className={styles.legendCut}>│ Điểm cắt Adaptive</span> : null}
+          <span className={styles.pillMuted}>Cuộn ngang vùng 4 thanh · Kéo biểu đồ để tua · Kéo chip để dời · ←/→ tua frame (Alt+←/→ dời event)</span>
         </div>
 
-        <div className={styles.timelineScroll}>
-          <div style={{ width: `${timelineZoom * 100}%`, position: 'relative' }}>
+        <div
+          ref={timelineScrollRef}
+          className={styles.timelineScroll}
+          data-testid="timeline-scroll-container"
+        >
+          <div className={styles.timelineScrollInner} style={{ width: `${timelineZoom * 100}%` }}>
             {energySvg ? (
               <div className={styles.trackRow}>
                 <span className={styles.trackLabel}>ENERGY</span>
@@ -829,24 +1114,38 @@ export function AnnotationReviewView({
                     className={styles.energySvg}
                     preserveAspectRatio="none"
                   >
-                    <polyline points={energySvg.upper} fill="none" stroke="#38bdf8" strokeWidth="2" />
-                    <polyline points={energySvg.lower} fill="none" stroke="#34d399" strokeWidth="2" />
-                    <polyline points={energySvg.root} fill="none" stroke="#fbbf24" strokeWidth="1.5" strokeDasharray="4 2" />
-                    {session.segments.slice(1).map((seg) => {
-                      const x = (seg.startFrame / Math.max(1, maxFrameIndex)) * energySvg.W;
-                      return (
-                        <line
-                          key={seg.id}
-                          x1={x}
-                          y1={0}
-                          x2={x}
-                          y2={energySvg.H}
-                          stroke="#f43f5e"
-                          strokeWidth="2"
-                          strokeDasharray="5 3"
-                        />
-                      );
-                    })}
+                    {energyVisible.ARM ? (
+                      <polyline points={energySvg.upper} fill="none" stroke="#38bdf8" strokeWidth="2" />
+                    ) : null}
+                    {energyVisible.STANCE ? (
+                      <polyline points={energySvg.lower} fill="none" stroke="#34d399" strokeWidth="2" />
+                    ) : null}
+                    {energyVisible.KICK ? (
+                      <polyline
+                        points={energySvg.root}
+                        fill="none"
+                        stroke="#fbbf24"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 2"
+                      />
+                    ) : null}
+                    {!reverseMode
+                      ? session.segments.slice(1).map((seg) => {
+                          const x = (seg.startFrame / Math.max(1, maxFrameIndex)) * energySvg.W;
+                          return (
+                            <line
+                              key={seg.id}
+                              x1={x}
+                              y1={0}
+                              x2={x}
+                              y2={energySvg.H}
+                              stroke="#f43f5e"
+                              strokeWidth="2"
+                              strokeDasharray="5 3"
+                            />
+                          );
+                        })
+                      : null}
                     <line
                       x1={(currentFrameIndex / Math.max(1, maxFrameIndex)) * energySvg.W}
                       y1={0}
@@ -863,9 +1162,28 @@ export function AnnotationReviewView({
             {/* 3 Independent agent tracks — draggable & resizable */}
             {(['STANCE', 'ARM', 'KICK'] as const).map((agent) => {
               const items = session.events.filter((e) => e.agentType === agent);
+              const isVisible = energyVisible[agent];
+              const eyeColor =
+                agent === 'ARM' ? '#38bdf8' : agent === 'STANCE' ? '#34d399' : '#fbbf24';
+              const energyDesc =
+                agent === 'ARM' ? 'Upper body' : agent === 'STANCE' ? 'Lower body' : 'Body / Root';
               return (
                 <div key={agent} className={styles.trackRow}>
-                  <span className={styles.trackLabel}>{agent}</span>
+                  <span className={styles.trackLabel}>
+                    <button
+                      type="button"
+                      className={styles.trackEyeBtn}
+                      onClick={() => toggleEnergyLine(agent)}
+                      aria-pressed={isVisible}
+                      aria-label={`${isVisible ? 'Ẩn' : 'Hiện'} đường ${energyDesc} (${agent}) trên biểu đồ ENERGY`}
+                      title={`${isVisible ? 'Ẩn' : 'Hiện'} đường ${energyDesc} trên ENERGY`}
+                      data-testid={`toggle-energy-${agent.toLowerCase()}`}
+                      style={{ color: isVisible ? eyeColor : undefined }}
+                    >
+                      {isVisible ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
+                    </button>
+                    <span>{agent}</span>
+                  </span>
                   <div className={styles.trackLane}>
                     {items.map((ev) => {
                       const left = (ev.startFrame / totalFrames) * 100;
@@ -912,40 +1230,44 @@ export function AnnotationReviewView({
               );
             })}
 
-            {/* Adaptive cut segments track */}
-            <div className={styles.trackRow}>
-              <span className={styles.trackLabel}>SAMPLES</span>
-              <div className={styles.trackLane}>
-                {session.segments.map((seg) => {
-                  const left = (seg.startFrame / totalFrames) * 100;
-                  const width = Math.max(1.5, ((seg.endFrame - seg.startFrame + 1) / totalFrames) * 100);
-                  return (
-                    <div
-                      key={seg.id}
-                      className={styles.segmentBar}
-                      style={{ left: `${left}%`, width: `${width}%` }}
-                      title={`${seg.sequenceId} · ${(seg.durationMs / 1000).toFixed(1)}s · ${seg.combinationCount} tổ hợp · ${seg.cutReason}`}
-                    >
-                      <span>
-                        S{seg.index + 1} ({(seg.durationMs / 1000).toFixed(1)}s · {seg.combinationCount}TH)
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            {!reverseMode ? (
+              <>
+                {/* Adaptive cut segments track */}
+                <div className={styles.trackRow}>
+                  <span className={styles.trackLabel}>SAMPLES</span>
+                  <div className={styles.trackLane}>
+                    {session.segments.map((seg) => {
+                      const left = (seg.startFrame / totalFrames) * 100;
+                      const width = Math.max(1.5, ((seg.endFrame - seg.startFrame + 1) / totalFrames) * 100);
+                      return (
+                        <div
+                          key={seg.id}
+                          className={styles.segmentBar}
+                          style={{ left: `${left}%`, width: `${width}%` }}
+                          title={`${seg.sequenceId} · ${(seg.durationMs / 1000).toFixed(1)}s · ${seg.combinationCount} tổ hợp · ${seg.cutReason}`}
+                        >
+                          <span>
+                            S{seg.index + 1} ({(seg.durationMs / 1000).toFixed(1)}s · {seg.combinationCount}TH)
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            {/* Template sequence strip */}
-            <div className={styles.trackRow}>
-              <span className={styles.trackLabel}>TEMPLATE</span>
-              <div className={styles.templateStrip}>
-                {session.templateSteps.map((step) => (
-                  <span key={step.stepIndex} className={styles.templateStepChip} title={step.direction}>
-                    #{step.stepIndex} {step.armLabel !== 'NONE' ? step.armLabel : step.kickLabel !== 'NONE' ? step.kickLabel : step.stanceLabel}
-                  </span>
-                ))}
-              </div>
-            </div>
+                {/* Template sequence strip */}
+                <div className={styles.trackRow}>
+                  <span className={styles.trackLabel}>TEMPLATE</span>
+                  <div className={styles.templateStrip}>
+                    {session.templateSteps.map((step) => (
+                      <span key={step.stepIndex} className={styles.templateStepChip} title={step.direction}>
+                        #{step.stepIndex} {step.armLabel !== 'NONE' ? step.armLabel : step.kickLabel !== 'NONE' ? step.kickLabel : step.stanceLabel}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : null}
             <div className={styles.trackRow} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', marginBottom: 0 }}>
               <span />
               <div style={{ position: 'relative', height: '100%' }}>
@@ -957,25 +1279,27 @@ export function AnnotationReviewView({
       </div>
 
       {/* Segments quick export list */}
-      <div className={styles.segmentExportList}>
-        <h3 className={styles.sectionTitle}>Các mẫu dataset adaptive ({session.segments.length})</h3>
-        <div className={styles.segmentExportGrid}>
-          {session.segments.map((seg) => (
-            <div key={seg.id} className={styles.segmentExportCard}>
-              <div>
-                <strong>Mẫu {seg.index + 1}</strong> · <span className={styles.monoCell}>{seg.sequenceId}</span>
-                <div className={styles.fileMeta}>
-                  {(seg.durationMs / 1000).toFixed(2)}s · {seg.combinationCount} tổ hợp · f{seg.startFrame}–f{seg.endFrame}
-                  {seg.exceedsPreferredMax ? ' · >15s (an toàn)' : ''}
+      {!reverseMode ? (
+        <div className={styles.segmentExportList}>
+          <h3 className={styles.sectionTitle}>Các mẫu dataset adaptive ({session.segments.length})</h3>
+          <div className={styles.segmentExportGrid}>
+            {session.segments.map((seg) => (
+              <div key={seg.id} className={styles.segmentExportCard}>
+                <div>
+                  <strong>Mẫu {seg.index + 1}</strong> · <span className={styles.monoCell}>{seg.sequenceId}</span>
+                  <div className={styles.fileMeta}>
+                    {(seg.durationMs / 1000).toFixed(2)}s · {seg.combinationCount} tổ hợp · f{seg.startFrame}–f{seg.endFrame}
+                    {seg.exceedsPreferredMax ? ' · >15s (an toàn)' : ''}
+                  </div>
                 </div>
+                <Button variant="secondary" size="sm" onClick={() => handleExportSingleSegment(seg.id)}>
+                  <Download size={12} /> ZIP
+                </Button>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => handleExportSingleSegment(seg.id)}>
-                <Download size={12} /> ZIP
-              </Button>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {/* Filterable event list */}
       <div className={styles.eventListCard}>

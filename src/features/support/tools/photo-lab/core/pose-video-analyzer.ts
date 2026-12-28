@@ -211,12 +211,13 @@ function appendFrameLandmarks(
 
 export async function analyzeVideoSegmentsToZip(params: {
   videoUrl: string;
+  videoFile?: File;
   segments: readonly CutSegment[];
   config: AnalysisConfig;
   signal?: AbortSignal;
   onProgress?: (progress: AnalysisProgress) => void;
 }): Promise<AnalysisResult> {
-  const { videoUrl, segments, config, signal, onProgress } = params;
+  const { videoUrl, videoFile, segments, config, signal, onProgress } = params;
   const enabledSegments = segments.filter((s) => s.enabled);
 
   if (enabledSegments.length === 0) {
@@ -373,7 +374,9 @@ export async function analyzeVideoSegmentsToZip(params: {
     totalFrames: processedFrames,
     detectedFrames: detectedFrameCount,
     percent: 97,
-    message: 'Đang nén dataset_frames.csv và pose_landmarks.csv...',
+    message: videoFile
+      ? 'Đang đóng gói CSV và video gốc vào ZIP...'
+      : 'Đang nén dataset_frames.csv và pose_landmarks.csv...',
     activeDelegate,
     gpuRenderer: activeDelegate === 'GPU' ? resolvedGpuRenderer : null,
     fallbackReason,
@@ -381,7 +384,14 @@ export async function analyzeVideoSegmentsToZip(params: {
 
   await yieldToMain();
 
-  const { blob, filename, byteLength } = buildDatasetZip(frameRows, landmarkRows);
+  const sourceVideo = videoFile
+    ? {
+        filename: videoFile.name,
+        data: new Uint8Array(await videoFile.arrayBuffer()),
+      }
+    : undefined;
+
+  const { blob, filename, byteLength } = buildDatasetZip(frameRows, landmarkRows, sourceVideo);
 
   return {
     zipBlob: blob,

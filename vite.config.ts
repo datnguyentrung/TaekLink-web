@@ -1,3 +1,4 @@
+import { datasetVaultPlugin } from './dataset-vault.vite.ts'
 import { motionLab } from './motion.vite.ts'
 import { poomsaeTemplatesPlugin } from './poomsae-templates.vite.ts'
 import { PRIVACY_POLICY_PUBLISHED } from './src/features/legal/privacy.config.ts'
@@ -31,5 +32,5 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-  plugins: [react(), motionLab(), poomsaeTemplatesPlugin()],
+  plugins: [react(), motionLab(), poomsaeTemplatesPlugin(), datasetVaultPlugin()],
 }))
