@@ -74,7 +74,16 @@ def make_onnx_dynamic_batch(onnx_path: Path) -> None:
     onnx.save(model, str(onnx_path))
 
 
-def convert_task_to_onnx(task_path: Path, onnx_path: Path, force: bool = False) -> dict[str, Any]:
+def convert_fp16(fp32_onnx_path: Path, fp16_onnx_path: Path) -> None:
+    import onnx
+    from onnxconverter_common import float16
+
+    m = onnx.load(str(fp32_onnx_path))
+    m_fp16 = float16.convert_float_to_float16(m, keep_io_types=True)
+    onnx.save(m_fp16, str(fp16_onnx_path))
+
+
+def convert_task_to_onnx(task_path: Path, onnx_path: Path, force: bool = False, fp16: bool = False) -> dict[str, Any]:
     import subprocess
     import numpy as np
     import onnxruntime as ort
@@ -107,6 +116,12 @@ def convert_task_to_onnx(task_path: Path, onnx_path: Path, force: bool = False) 
             stderr=subprocess.DEVNULL,
         )
         make_onnx_dynamic_batch(onnx_path)
+
+    fp16_path: Path | None = None
+    if fp16:
+        fp16_path = onnx_path.with_name(onnx_path.stem + "_fp16.onnx")
+        if force or not fp16_path.exists():
+            convert_fp16(onnx_path, fp16_path)
 
     # Verify with onnxruntime-gpu on CUDA
     providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in ort.get_available_providers()]
@@ -149,6 +164,7 @@ def main() -> int:
         help="Model variant: full (pose_full.task) or lite (pose.task)",
     )
     parser.add_argument("--force", action="store_true", help="Re-convert even if ONNX already exists.")
+    parser.add_argument("--fp16", action="store_true", help="Also export FP16 ONNX for Tensor Cores.")
     args = parser.parse_args()
 
     task_rel = (
@@ -158,7 +174,7 @@ def main() -> int:
     )
     onnx_rel = f"logs/gpu-batch-weights/pose_landmarks_{args.variant}.onnx"
 
-    info = convert_task_to_onnx(Path(task_rel), Path(onnx_rel), force=args.force)
+    info = convert_task_to_onnx(Path(task_rel), Path(onnx_rel), force=args.force, fp16=args.fp16)
     print(json.dumps(info, ensure_ascii=False, indent=2))
     return 0
 

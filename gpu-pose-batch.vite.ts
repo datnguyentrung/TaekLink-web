@@ -389,6 +389,10 @@ export function gpuPoseBatchPlugin(): Plugin {
                 : 32;
             const model =
               body.model === 'blazepose-lite-cuda' ? 'blazepose-lite-cuda' : 'blazepose-full-cuda';
+            const roiModel =
+              body.roiModel === 'yolo11m-pose.pt' || body.roiModel === 'yolo11s-pose.pt'
+                ? body.roiModel
+                : 'yolo11l-pose.pt';
             const maxPeople =
               typeof body.maxPeople === 'number' && body.maxPeople >= 1
                 ? Math.min(8, Math.round(body.maxPeople))
@@ -416,6 +420,8 @@ export function gpuPoseBatchPlugin(): Plugin {
               String(batchSize),
               '--model',
               model,
+              '--roi-model',
+              roiModel,
               '--max-people',
               String(maxPeople),
               '--min-presence',

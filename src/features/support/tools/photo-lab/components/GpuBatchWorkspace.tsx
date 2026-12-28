@@ -85,8 +85,14 @@ const FPS_PRESETS = [
 const BATCH_SIZE_OPTIONS = [16, 32, 48, 64] as const;
 
 const MODEL_OPTIONS = [
-  { value: 'blazepose-full-cuda', label: 'BlazePose Full 33 điểm 3D (Chính xác cao nhất · CUDA)' },
-  { value: 'blazepose-lite-cuda', label: 'BlazePose Lite 33 điểm 3D (Nhanh hơn · CUDA)' },
+  { value: 'blazepose-full-cuda', label: 'BlazePose Full 33 điểm 3D (Chính xác cao nhất · FP16 CUDA)' },
+  { value: 'blazepose-lite-cuda', label: 'BlazePose Lite 33 điểm 3D (Nhanh hơn · FP16 CUDA)' },
+] as const;
+
+const ROI_MODEL_OPTIONS = [
+  { value: 'yolo11l-pose.pt', label: 'YOLO11-L (Chính xác nhất khi che khuất)' },
+  { value: 'yolo11m-pose.pt', label: 'YOLO11-M (Cân bằng · Nhanh hơn ~1.6×)' },
+  { value: 'yolo11s-pose.pt', label: 'YOLO11-S (Siêu nhanh · Nhanh hơn ~2.5×)' },
 ] as const;
 
 const MAX_PEOPLE_OPTIONS = [
@@ -135,6 +141,7 @@ export function GpuBatchWorkspace() {
   const [targetFps, setTargetFps] = useState<number>(0);
   const [batchSize, setBatchSize] = useState<number>(32);
   const [poseModel, setPoseModel] = useState<string>('blazepose-full-cuda');
+  const [roiModel, setRoiModel] = useState<string>('yolo11l-pose.pt');
   const [maxPeople, setMaxPeople] = useState<number>(1);
   const [minPresence, setMinPresence] = useState<number>(0.15);
   const [cropPersonVideo, setCropPersonVideo] = useState(true);
@@ -285,6 +292,7 @@ export function GpuBatchWorkspace() {
           fps: targetFps,
           batchSize,
           model: poseModel,
+          roiModel,
           maxPeople,
           minPresence,
           cropPersonVideo,
@@ -589,6 +597,25 @@ export function GpuBatchWorkspace() {
                 disabled={isRunning}
               >
                 {MODEL_OPTIONS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className={styles.fieldGroup}>
+              <label htmlFor="gpu-roi-model-select" className={styles.fieldLabel}>
+                Detector cắt khung ROI (Stage 1)
+              </label>
+              <select
+                id="gpu-roi-model-select"
+                className={styles.selectControl}
+                value={roiModel}
+                onChange={(e) => setRoiModel(e.target.value)}
+                disabled={isRunning}
+              >
+                {ROI_MODEL_OPTIONS.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}
                   </option>

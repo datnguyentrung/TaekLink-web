@@ -1,5 +1,47 @@
 [
   {
+    "id": "bo-so-10-my7lndfk",
+    "name": "Bộ số 10",
+    "description": "",
+    "folder": "data/datasets/bo-so-10-my7lndfk",
+    "frameCount": 1665,
+    "poseDetectedCount": 1651,
+    "landmarkRowCount": 54945,
+    "framesBytes": 485585,
+    "landmarksBytes": 7736913,
+    "sourceType": "zip",
+    "createdAt": "2026-12-28T18:17:15.208Z",
+    "updatedAt": "2026-12-28T18:17:15.208Z"
+  },
+  {
+    "id": "bo-so-9-my7lnac2",
+    "name": "Bộ số 9",
+    "description": "",
+    "folder": "data/datasets/bo-so-9-my7lnac2",
+    "frameCount": 1518,
+    "poseDetectedCount": 1516,
+    "landmarkRowCount": 50094,
+    "framesBytes": 447015,
+    "landmarksBytes": 7075575,
+    "sourceType": "zip",
+    "createdAt": "2026-12-28T18:17:11.193Z",
+    "updatedAt": "2026-12-28T18:17:11.193Z"
+  },
+  {
+    "id": "bo-so-8-my7ln6lw",
+    "name": "Bộ số 8",
+    "description": "",
+    "folder": "data/datasets/bo-so-8-my7ln6lw",
+    "frameCount": 2518,
+    "poseDetectedCount": 2489,
+    "landmarkRowCount": 83094,
+    "framesBytes": 731278,
+    "landmarksBytes": 11692541,
+    "sourceType": "zip",
+    "createdAt": "2026-12-28T18:17:06.376Z",
+    "updatedAt": "2026-12-28T18:17:06.376Z"
+  },
+  {
     "id": "bo-so-7-my7kcdd2",
     "name": "Bộ số 7",
     "description": "",

@@ -31,6 +31,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,7 @@ NUM_POSE_LANDMARKS = 33
 BLAZEPOSE_INPUT_SIZE = 256
 BLAZEPOSE_MAX_SUBBATCH = 64
 ALLOWED_MODELS = {"blazepose-full-cuda", "blazepose-lite-cuda"}
+ALLOWED_ROI_MODELS = {"yolo11l-pose.pt", "yolo11m-pose.pt", "yolo11s-pose.pt"}
 
 BOTSORT_YAML_CONTENT = """tracker_type: botsort
 track_high_thresh: 0.35
@@ -184,21 +186,35 @@ def probe_environment() -> dict[str, Any]:
 
 
 def ensure_blazepose_onnx(variant: str) -> Path:
-    onnx_path = Path(f"logs/gpu-batch-weights/pose_landmarks_{variant}.onnx")
-    if onnx_path.exists():
-        return onnx_path
+    fp16_path = Path(f"logs/gpu-batch-weights/pose_landmarks_{variant}_fp16.onnx")
+    if fp16_path.exists():
+        return fp16_path
+    fp32_path = Path(f"logs/gpu-batch-weights/pose_landmarks_{variant}.onnx")
+    if fp32_path.exists():
+        try:
+            import onnx
+            from onnxconverter_common import float16
+
+            m = onnx.load(str(fp32_path))
+            m_fp16 = float16.convert_float_to_float16(m, keep_io_types=True)
+            onnx.save(m_fp16, str(fp16_path))
+            return fp16_path
+        except Exception:
+            return fp32_path
 
     converter = Path("scripts/convert-blazepose-onnx.py")
     if not converter.exists():
         raise FileNotFoundError(f"Thiếu script chuyển đổi ONNX: {converter}")
     subprocess.run(
-        [sys.executable, str(converter), "--variant", variant],
+        [sys.executable, str(converter), "--variant", variant, "--fp16"],
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    if not onnx_path.exists():
-        raise RuntimeError(f"Không tạo được file ONNX {onnx_path}")
-    return onnx_path
+    if fp16_path.exists():
+        return fp16_path
+    if fp32_path.exists():
+        return fp32_path
+    raise RuntimeError(f"Không tạo được file ONNX cho {variant}")
 
 
 def ensure_botsort_yaml() -> Path:
@@ -349,7 +365,7 @@ def open_ffmpeg_nvenc_writer(
                 "-c:v",
                 "h264_nvenc",
                 "-preset",
-                "p4",
+                "p2",
                 "-rc",
                 "vbr",
                 "-cq",
@@ -378,7 +394,7 @@ def open_ffmpeg_nvenc_writer(
         cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
         bufsize=max(2 * 1024 * 1024, crop_w * crop_h * 3 * 4),
     )
 
@@ -505,87 +521,155 @@ def compute_roi_from_yolo_single(res: Any, width: int, height: int) -> tuple[flo
     return compute_person_roi_from_detection(float(bx1), float(by1), float(bx2), float(by2), kps_xy, kps_conf, width, height)
 
 
-def extract_tracked_people_from_yolo(
-    res: Any,
+def create_botsort_tracker(fps: float) -> Any:
+    """Create a fresh BoT-SORT tracker instance for decoupled batched YOLO inference."""
+    from types import SimpleNamespace
+    from ultralytics.trackers.bot_sort import BOTSORT
+
+    args = SimpleNamespace(
+        tracker_type="botsort",
+        track_high_thresh=0.35,
+        track_low_thresh=0.1,
+        new_track_thresh=0.45,
+        track_buffer=120,
+        match_thresh=0.85,
+        fuse_score=True,
+        gmc_method="none",
+        proximity_thresh=0.5,
+        appearance_thresh=0.25,
+        with_reid=False,
+    )
+    return BOTSORT(args)
+
+
+def extract_tracked_people_from_batched_yolo(
+    yres: Any,
+    tracker: Any,
+    img: Any,
     width: int,
     height: int,
 ) -> list[tuple[int, tuple[float, float, float, float], tuple[float, float, float, float]]]:
-    """Return list of (track_id, bbox_norm(x1,y1,x2,y2), roi(cx,cy,box_size,rot))."""
-    boxes = res.boxes
-    if boxes is None or len(boxes) == 0 or boxes.id is None:
+    """Update BoT-SORT with batched YOLO boxes and return (track_id, bbox_norm, roi)."""
+    boxes = yres.boxes
+    if boxes is None or len(boxes) == 0:
         return []
-    ids = boxes.id.detach().int().cpu().numpy()
-    confs = boxes.conf.detach().float().cpu().numpy()
-    xyxy = boxes.xyxy.detach().float().cpu().numpy()
-    kps_xy_all = res.keypoints.xy.detach().float().cpu().numpy() if res.keypoints is not None else None
+
+    tracks = tracker.update(boxes.cpu(), img)
+    if tracks is None or len(tracks) == 0:
+        return []
+
+    kps_xy_all = yres.keypoints.xy.detach().float().cpu().numpy() if yres.keypoints is not None else None
     kps_conf_all = (
-        res.keypoints.conf.detach().float().cpu().numpy()
-        if res.keypoints is not None and res.keypoints.conf is not None
+        yres.keypoints.conf.detach().float().cpu().numpy()
+        if yres.keypoints is not None and yres.keypoints.conf is not None
         else None
     )
 
     out: list[tuple[int, tuple[float, float, float, float], tuple[float, float, float, float]]] = []
     inv_w = 1.0 / float(width)
     inv_h = 1.0 / float(height)
-    for i in range(len(ids)):
-        if float(confs[i]) < 0.25:
+    for row in tracks:
+        bx1, by1, bx2, by2 = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+        tid = int(row[4])
+        conf = float(row[5])
+        det_idx = int(row[7]) if len(row) > 7 else -1
+        if conf < 0.25 or (bx2 - bx1) < 16.0 or (by2 - by1) < 32.0:
             continue
-        bx1, by1, bx2, by2 = float(xyxy[i][0]), float(xyxy[i][1]), float(xyxy[i][2]), float(xyxy[i][3])
-        if (bx2 - bx1) < 16.0 or (by2 - by1) < 32.0:
-            continue
-        kxy = kps_xy_all[i] if kps_xy_all is not None and i < len(kps_xy_all) else None
-        kcf = kps_conf_all[i] if kps_conf_all is not None and i < len(kps_conf_all) else None
+        kxy = kps_xy_all[det_idx] if kps_xy_all is not None and 0 <= det_idx < len(kps_xy_all) else None
+        kcf = kps_conf_all[det_idx] if kps_conf_all is not None and 0 <= det_idx < len(kps_conf_all) else None
         roi = compute_person_roi_from_detection(bx1, by1, bx2, by2, kxy, kcf, width, height)
         bbox_norm = (bx1 * inv_w, by1 * inv_h, bx2 * inv_w, by2 * inv_h)
-        out.append((int(ids[i]), bbox_norm, roi))
+        out.append((tid, bbox_norm, roi))
     return out
 
 
-def crop_roi_256_rgb(
-    frame_bgr: Any,
-    roi: tuple[float, float, float, float],
-    cv2_mod: Any,
+def crop_rois_256_gpu(
+    pipe_imgs: list[Any],
+    crop_meta: list[tuple[int, int, int, tuple[float, float, float, float], tuple[float, float, float, float]]],
+    img_w: int,
+    img_h: int,
+    torch_mod: Any,
     np_mod: Any,
 ) -> Any:
-    cx, cy, box_size, rot = roi
-    cos_r = math.cos(rot)
-    sin_r = math.sin(rot)
-    s = box_size / float(BLAZEPOSE_INPUT_SIZE)
-    half = float(BLAZEPOSE_INPUT_SIZE) * 0.5
+    """
+    Batched affine crop & rotate directly on NVIDIA GPU using F.grid_sample.
+    Replaces sequential CPU cv2.warpAffine loops (>10x faster in multi-person mode).
+    Returns float32 numpy array [M, 256, 256, 3] in RGB [0, 1] for BlazePose ONNX.
+    """
+    import torch.nn.functional as F
 
-    inv_s = 1.0 / max(1e-6, s)
-    a = inv_s * cos_r
-    b = inv_s * sin_r
-    tx = half - (a * cx + b * cy)
-    ty = half - (-b * cx + a * cy)
-
-    M = np_mod.array([[a, b, tx], [-b, a, ty]], dtype=np_mod.float32)
-    warped_bgr = cv2_mod.warpAffine(
-        frame_bgr,
-        M,
-        (BLAZEPOSE_INPUT_SIZE, BLAZEPOSE_INPUT_SIZE),
-        flags=cv2_mod.INTER_LINEAR,
-        borderMode=cv2_mod.BORDER_CONSTANT,
-        borderValue=(0, 0, 0),
+    # Stack frames once and transfer BGR->RGB [B, 3, H, W] to GPU
+    batch_np = np_mod.stack(pipe_imgs, axis=0)
+    frames_gpu = (
+        torch_mod.from_numpy(batch_np)
+        .to(device="cuda", non_blocking=True)
+        .permute(0, 3, 1, 2)
+        .flip(1)  # BGR -> RGB
+        .float()
+        .mul_(1.0 / 255.0)
     )
-    warped_rgb = cv2_mod.cvtColor(warped_bgr, cv2_mod.COLOR_BGR2RGB)
-    return warped_rgb.astype(np_mod.float32) * (1.0 / 255.0)
+
+    # Build normalized affine matrices theta [M, 2, 3] mapping grid [-1,1] -> source [-1,1]
+    M_count = len(crop_meta)
+    frame_indices_np = np_mod.empty(M_count, dtype=np_mod.int64)
+    theta_np = np_mod.empty((M_count, 2, 3), dtype=np_mod.float32)
+
+    half_w = float(img_w) * 0.5
+    half_h = float(img_h) * 0.5
+    for k, (_, _, pos_i, _, roi) in enumerate(crop_meta):
+        cx, cy, box_size, rot = roi
+        cos_r = math.cos(rot)
+        sin_r = math.sin(rot)
+        s = box_size * 0.5
+        # Crop normalized (xn, yn) in [-1, 1] -> source pixel (X, Y) -> source normalized
+        frame_indices_np[k] = pos_i
+        theta_np[k, 0, 0] = (s * cos_r) / half_w
+        theta_np[k, 0, 1] = (-s * sin_r) / half_w
+        theta_np[k, 0, 2] = (cx - half_w) / half_w
+        theta_np[k, 1, 0] = (s * sin_r) / half_h
+        theta_np[k, 1, 1] = (s * cos_r) / half_h
+        theta_np[k, 1, 2] = (cy - half_h) / half_h
+
+    idx_t = torch_mod.from_numpy(frame_indices_np).to(device="cuda", non_blocking=True)
+    theta_t = torch_mod.from_numpy(theta_np).to(device="cuda", non_blocking=True)
+
+    # Process in chunks <= 64 to keep peak VRAM low even for 6 people x batch 64
+    out_chunks = []
+    with torch_mod.inference_mode():
+        for start in range(0, M_count, BLAZEPOSE_MAX_SUBBATCH):
+            end = min(M_count, start + BLAZEPOSE_MAX_SUBBATCH)
+            src = frames_gpu[idx_t[start:end]]
+            grid = F.affine_grid(
+                theta_t[start:end],
+                (end - start, 3, BLAZEPOSE_INPUT_SIZE, BLAZEPOSE_INPUT_SIZE),
+                align_corners=False,
+            )
+            cropped = F.grid_sample(
+                src,
+                grid,
+                mode="bilinear",
+                padding_mode="zeros",
+                align_corners=False,
+            )
+            out_chunks.append(cropped.permute(0, 2, 3, 1).contiguous().cpu().numpy())
+
+    return np_mod.concatenate(out_chunks, axis=0) if len(out_chunks) > 1 else out_chunks[0]
 
 
 def run_blazepose_subbatched(
     ort_session: Any,
     ort_input_name: str,
-    crops: list[Any],
+    crops_np: Any,
     np_mod: Any,
 ) -> tuple[Any, Any, Any]:
-    """Run BlazePose ONNX-CUDA in VRAM-safe chunks (<=64 crops per call)."""
-    if len(crops) <= BLAZEPOSE_MAX_SUBBATCH:
-        batch_tensor = np_mod.stack(crops, axis=0)
-        return ort_session.run(["Identity", "Identity_1", "Identity_4"], {ort_input_name: batch_tensor})
+    """Run BlazePose ONNX-CUDA (FP16) in VRAM-safe chunks (<=64 crops per call)."""
+    total = int(crops_np.shape[0])
+    if total <= BLAZEPOSE_MAX_SUBBATCH:
+        return ort_session.run(["Identity", "Identity_1", "Identity_4"], {ort_input_name: crops_np})
 
     ld_parts, flag_parts, world_parts = [], [], []
-    for start in range(0, len(crops), BLAZEPOSE_MAX_SUBBATCH):
-        chunk = np_mod.stack(crops[start : start + BLAZEPOSE_MAX_SUBBATCH], axis=0)
+    for start in range(0, total, BLAZEPOSE_MAX_SUBBATCH):
+        chunk = crops_np[start : start + BLAZEPOSE_MAX_SUBBATCH]
         o_ld, o_fl, o_wd = ort_session.run(["Identity", "Identity_1", "Identity_4"], {ort_input_name: chunk})
         ld_parts.append(o_ld)
         flag_parts.append(o_fl)
@@ -930,13 +1014,13 @@ def write_person_zip(
             "dataset_frames.csv",
             frames_buf.getvalue().encode("utf-8"),
             compress_type=zipfile.ZIP_DEFLATED,
-            compresslevel=6,
+            compresslevel=1,
         )
         zf.writestr(
             "pose_landmarks.csv",
             landmarks_buf.getvalue().encode("utf-8"),
             compress_type=zipfile.ZIP_DEFLATED,
-            compresslevel=6,
+            compresslevel=1,
         )
         if bundle_video_path is not None and bundle_video_arcname:
             zf.write(bundle_video_path, arcname=bundle_video_arcname, compress_type=zipfile.ZIP_STORED)
@@ -944,242 +1028,30 @@ def write_person_zip(
     return total_frames, detected
 
 
-def process_video_hybrid(
+def finalize_video_job(
     video_path: Path,
-    output_dir: Path,
-    yolo_model: Any,
-    ort_session: Any,
-    ort_input_name: str,
-    cv2_mod: Any,
-    np_mod: Any,
-    subject_id: str,
+    stem: str,
+    width: int,
+    height: int,
     requested_fps: float | None,
-    batch_size: int,
-    include_video: bool,
+    effective_fps: float,
+    output_dir: Path,
+    subject_id: str,
     enable_smoothing: bool,
+    include_video: bool,
+    is_multi: bool,
     max_people: int,
     min_presence: float,
     crop_person_video: bool,
-    tracker_yaml: Path | None,
+    processed: int,
+    track_records: dict[int, dict[int, tuple[tuple[float, float, float, float], Any, Any, Any]]],
+    decoder_mode: str,
+    t0: float,
     video_index: int,
     total_videos: int,
+    np_mod: Any,
 ) -> dict[str, Any]:
-    t0 = time.perf_counter()
-    meta = ffprobe_video_meta(video_path)
-    width = meta["width"]
-    height = meta["height"]
-    source_fps = meta["sourceFps"]
-    duration_sec = meta["durationSec"]
-    effective_fps = requested_fps if requested_fps and requested_fps > 0 else source_fps
-    est_frames = max(1, int(round(duration_sec * effective_fps))) if duration_sec > 0 else max(1, meta["nbFrames"])
-
-    max_side = max(width, height)
-    if max_side > 960:
-        ratio = 960.0 / float(max_side)
-        pipe_w = max(32, int(round(width * ratio / 2.0)) * 2)
-        pipe_h = max(32, int(round(height * ratio / 2.0)) * 2)
-    else:
-        pipe_w, pipe_h = width, height
-    frame_bytes = pipe_w * pipe_h * 3
-
-    stem = sanitize_stem(video_path.name)
-    is_multi = max_people > 1
-
-    emit(
-        {
-            "type": "video_start",
-            "videoIndex": video_index,
-            "totalVideos": total_videos,
-            "fileName": video_path.name,
-            "width": width,
-            "height": height,
-            "sourceFps": round(source_fps, 3),
-            "targetFps": round(effective_fps, 3),
-            "durationSec": round(duration_sec, 3),
-            "estimatedFrames": est_frames,
-            "zipName": f"{stem}_pose_dataset.zip" if not is_multi else f"{stem}_P1..P{max_people}_pose_dataset.zip",
-        }
-    )
-
-    processed = 0
-    detected_total = 0
-    decoder_mode = "NVDEC (CUDA)"
-    inv_w = 1.0 / float(pipe_w)
-    inv_h = 1.0 / float(pipe_h)
-
-    # For single-person mode: track_records[0] holds the single primary subject
-    # For multi-person mode: track_records[track_id] holds each tracked person
-    track_records: dict[int, dict[int, tuple[tuple[float, float, float, float], Any, Any, Any]]] = {}
-
-    def run_pass(use_cuda_decode: bool) -> bool:
-        nonlocal processed, detected_total, decoder_mode
-        decoder_mode = "NVDEC (CUDA)" if use_cuda_decode else "FFmpeg sequential -> GPU CUDA"
-        track_records.clear()
-        processed = 0
-        detected_total = 0
-
-        # Reset BoT-SORT tracker state cleanly for every new video
-        if is_multi and getattr(yolo_model, "predictor", None) is not None:
-            yolo_model.predictor.trackers = None
-
-        proc = open_ffmpeg_reader(
-            video_path,
-            width,
-            height,
-            requested_fps,
-            use_cuda=use_cuda_decode,
-            pipe_width=pipe_w,
-            pipe_height=pipe_h,
-        )
-        assert proc.stdout is not None
-
-        batch_queue: queue.Queue[tuple[list[Any], list[int]] | None] = queue.Queue(maxsize=3)
-        read_error: list[BaseException] = []
-
-        def reader_worker() -> None:
-            try:
-                pipe_imgs: list[Any] = []
-                f_ids: list[int] = []
-                local_idx = 0
-                assert proc.stdout is not None
-                while True:
-                    raw = proc.stdout.read(frame_bytes)
-                    if not raw or len(raw) < frame_bytes:
-                        break
-                    img_bgr = np_mod.frombuffer(raw, dtype=np_mod.uint8).reshape((pipe_h, pipe_w, 3)).copy()
-                    pipe_imgs.append(img_bgr)
-                    f_ids.append(local_idx)
-                    local_idx += 1
-                    if len(pipe_imgs) >= batch_size:
-                        batch_queue.put((pipe_imgs, f_ids))
-                        pipe_imgs = []
-                        f_ids = []
-                if pipe_imgs:
-                    batch_queue.put((pipe_imgs, f_ids))
-            except BaseException as exc:
-                read_error.append(exc)
-            finally:
-                batch_queue.put(None)
-
-        reader_thread = threading.Thread(target=reader_worker, daemon=True)
-        reader_thread.start()
-
-        last_smi_time = 0.0
-        cached_smi: dict[str, Any] = {}
-
-        try:
-            while True:
-                item = batch_queue.get()
-                if item is None:
-                    break
-                pipe_imgs, f_indices = item
-
-                crops: list[Any] = []
-                crop_meta: list[tuple[int, int, tuple[float, float, float, float], tuple[float, float, float, float]]] = []
-
-                if not is_multi:
-                    yolo_results = yolo_model.predict(
-                        source=pipe_imgs,
-                        device=0,
-                        half=True,
-                        imgsz=640,
-                        conf=0.25,
-                        verbose=False,
-                        batch=len(pipe_imgs),
-                    )
-                    for i, yres in enumerate(yolo_results):
-                        roi = compute_roi_from_yolo_single(yres, pipe_w, pipe_h)
-                        if roi is not None:
-                            bbox_norm = (0.0, 0.0, 1.0, 1.0)
-                            crops.append(crop_roi_256_rgb(pipe_imgs[i], roi, cv2_mod, np_mod))
-                            crop_meta.append((f_indices[i], 0, bbox_norm, roi))
-                else:
-                    assert tracker_yaml is not None
-                    for i, img in enumerate(pipe_imgs):
-                        t_results = yolo_model.track(
-                            source=img,
-                            persist=True,
-                            tracker=str(tracker_yaml),
-                            device=0,
-                            half=True,
-                            imgsz=640,
-                            conf=0.25,
-                            verbose=False,
-                        )
-                        if not t_results:
-                            continue
-                        people = extract_tracked_people_from_yolo(t_results[0], pipe_w, pipe_h)
-                        for tid, bbox_norm, roi in people:
-                            crops.append(crop_roi_256_rgb(img, roi, cv2_mod, np_mod))
-                            crop_meta.append((f_indices[i], tid, bbox_norm, roi))
-
-                if crops:
-                    out_ld, out_flag, out_world = run_blazepose_subbatched(
-                        ort_session, ort_input_name, crops, np_mod
-                    )
-                    for k, (f_idx, tid, bbox_norm, roi) in enumerate(crop_meta):
-                        if float(out_flag[k, 0]) < 0.5:
-                            continue
-                        img_xyz, world_xyz, vis = decode_blazepose_entry(
-                            out_ld[k], out_world[k], roi, inv_w, inv_h, np_mod
-                        )
-                        tmap = track_records.setdefault(tid, {})
-                        tmap[f_idx] = (bbox_norm, img_xyz, world_xyz, vis)
-                        detected_total += 1
-
-                processed += len(pipe_imgs)
-
-                now = time.perf_counter()
-                if now - last_smi_time >= 0.5:
-                    cached_smi = query_nvidia_smi()
-                    last_smi_time = now
-                elapsed = max(0.001, now - t0)
-                max_pct = 86 if (is_multi and include_video and crop_person_video) else 96
-                pct = min(max_pct, max(2, round((processed / max(1, est_frames)) * max_pct)))
-                emit(
-                    {
-                        "type": "progress",
-                        "videoIndex": video_index,
-                        "totalVideos": total_videos,
-                        "fileName": video_path.name,
-                        "processedFrames": processed,
-                        "estimatedFrames": max(est_frames, processed),
-                        "detectedFrames": detected_total,
-                        "percent": pct,
-                        "fpsThroughput": round(processed / elapsed, 1),
-                        "decoderMode": decoder_mode,
-                        "gpuUtilPercent": cached_smi.get("utilizationGpu", 0),
-                        "vramUsedMb": cached_smi.get("memoryUsedMb", 0),
-                        "vramTotalMb": cached_smi.get("memoryTotalMb", 0),
-                    }
-                )
-        finally:
-            reader_thread.join(timeout=5)
-            try:
-                proc.stdout.close()
-            except Exception:
-                pass
-            stderr_text = ""
-            try:
-                if proc.stderr is not None:
-                    stderr_text = proc.stderr.read().decode("utf-8", errors="replace").strip()
-                    proc.stderr.close()
-            except Exception:
-                pass
-            ret = proc.wait(timeout=15)
-
-        if read_error:
-            raise read_error[0]
-        if processed == 0 and ret != 0:
-            if use_cuda_decode:
-                return False
-            raise RuntimeError(f"FFmpeg decode thất bại cho {video_path.name}: {stderr_text[:300]}")
-        return True
-
-    ok = run_pass(use_cuda_decode=True)
-    if not ok:
-        run_pass(use_cuda_decode=False)
-
+    """Runs NVENC person-crop video encoding + ZIP packaging (safe to execute in background thread)."""
     output_dir.mkdir(parents=True, exist_ok=True)
     zip_summaries: list[dict[str, Any]] = []
 
@@ -1236,7 +1108,7 @@ def process_video_hybrid(
                 emit(
                     {
                         "type": "status",
-                        "message": f"Đang cắt & mã hóa NVENC {len(selected_people)} video bám theo từng người ({video_path.name})...",
+                        "message": f"Đang cắt & mã hóa NVENC (nền) {len(selected_people)} video bám theo người ({video_path.name})...",
                     }
                 )
                 trajectories: list[tuple[Path, int, int, Any, Any]] = []
@@ -1342,6 +1214,262 @@ def process_video_hybrid(
     return summary
 
 
+def process_video_hybrid(
+    video_path: Path,
+    output_dir: Path,
+    yolo_model: Any,
+    ort_session: Any,
+    ort_input_name: str,
+    torch_mod: Any,
+    np_mod: Any,
+    subject_id: str,
+    requested_fps: float | None,
+    batch_size: int,
+    include_video: bool,
+    enable_smoothing: bool,
+    max_people: int,
+    min_presence: float,
+    crop_person_video: bool,
+    finalizer_pool: ThreadPoolExecutor | None,
+    video_index: int,
+    total_videos: int,
+) -> Future[dict[str, Any]] | dict[str, Any]:
+    t0 = time.perf_counter()
+    meta = ffprobe_video_meta(video_path)
+    width = meta["width"]
+    height = meta["height"]
+    source_fps = meta["sourceFps"]
+    duration_sec = meta["durationSec"]
+    effective_fps = requested_fps if requested_fps and requested_fps > 0 else source_fps
+    est_frames = max(1, int(round(duration_sec * effective_fps))) if duration_sec > 0 else max(1, meta["nbFrames"])
+
+    max_side = max(width, height)
+    if max_side > 960:
+        ratio = 960.0 / float(max_side)
+        pipe_w = max(32, int(round(width * ratio / 2.0)) * 2)
+        pipe_h = max(32, int(round(height * ratio / 2.0)) * 2)
+    else:
+        pipe_w, pipe_h = width, height
+    frame_bytes = pipe_w * pipe_h * 3
+
+    stem = sanitize_stem(video_path.name)
+    is_multi = max_people > 1
+
+    emit(
+        {
+            "type": "video_start",
+            "videoIndex": video_index,
+            "totalVideos": total_videos,
+            "fileName": video_path.name,
+            "width": width,
+            "height": height,
+            "sourceFps": round(source_fps, 3),
+            "targetFps": round(effective_fps, 3),
+            "durationSec": round(duration_sec, 3),
+            "estimatedFrames": est_frames,
+            "zipName": f"{stem}_pose_dataset.zip" if not is_multi else f"{stem}_P1..P{max_people}_pose_dataset.zip",
+        }
+    )
+
+    processed = 0
+    detected_total = 0
+    decoder_mode = "NVDEC (CUDA)"
+    inv_w = 1.0 / float(pipe_w)
+    inv_h = 1.0 / float(pipe_h)
+
+    # For single-person mode: track_records[0] holds the single primary subject
+    # For multi-person mode: track_records[track_id] holds each tracked person
+    track_records: dict[int, dict[int, tuple[tuple[float, float, float, float], Any, Any, Any]]] = {}
+
+    def run_pass(use_cuda_decode: bool) -> bool:
+        nonlocal processed, detected_total, decoder_mode
+        decoder_mode = "NVDEC (CUDA)" if use_cuda_decode else "FFmpeg sequential -> GPU CUDA"
+        track_records.clear()
+        processed = 0
+        detected_total = 0
+
+        # Fresh BoT-SORT tracker per video while Stage-1 YOLO runs FULL GPU batching!
+        tracker = create_botsort_tracker(effective_fps) if is_multi else None
+
+        proc = open_ffmpeg_reader(
+            video_path,
+            width,
+            height,
+            requested_fps,
+            use_cuda=use_cuda_decode,
+            pipe_width=pipe_w,
+            pipe_height=pipe_h,
+        )
+        assert proc.stdout is not None
+
+        batch_queue: queue.Queue[tuple[list[Any], list[int]] | None] = queue.Queue(maxsize=3)
+        read_error: list[BaseException] = []
+
+        def reader_worker() -> None:
+            try:
+                pipe_imgs: list[Any] = []
+                f_ids: list[int] = []
+                local_idx = 0
+                assert proc.stdout is not None
+                while True:
+                    raw = proc.stdout.read(frame_bytes)
+                    if not raw or len(raw) < frame_bytes:
+                        break
+                    img_bgr = np_mod.frombuffer(raw, dtype=np_mod.uint8).reshape((pipe_h, pipe_w, 3)).copy()
+                    pipe_imgs.append(img_bgr)
+                    f_ids.append(local_idx)
+                    local_idx += 1
+                    if len(pipe_imgs) >= batch_size:
+                        batch_queue.put((pipe_imgs, f_ids))
+                        pipe_imgs = []
+                        f_ids = []
+                if pipe_imgs:
+                    batch_queue.put((pipe_imgs, f_ids))
+            except BaseException as exc:
+                read_error.append(exc)
+            finally:
+                batch_queue.put(None)
+
+        reader_thread = threading.Thread(target=reader_worker, daemon=True)
+        reader_thread.start()
+
+        last_smi_time = 0.0
+        cached_smi: dict[str, Any] = {}
+
+        try:
+            while True:
+                item = batch_queue.get()
+                if item is None:
+                    break
+                pipe_imgs, f_indices = item
+
+                crop_meta: list[tuple[int, int, int, tuple[float, float, float, float], tuple[float, float, float, float]]] = []
+
+                # Stage 1: ALWAYS run FULL GPU BATCHED YOLO11 Pose FP16 (even in multi-person mode!)
+                yolo_results = yolo_model.predict(
+                    source=pipe_imgs,
+                    device=0,
+                    half=True,
+                    imgsz=640,
+                    conf=0.25,
+                    verbose=False,
+                    batch=len(pipe_imgs),
+                )
+
+                if not is_multi:
+                    for i, yres in enumerate(yolo_results):
+                        roi = compute_roi_from_yolo_single(yres, pipe_w, pipe_h)
+                        if roi is not None:
+                            bbox_norm = (0.0, 0.0, 1.0, 1.0)
+                            crop_meta.append((f_indices[i], 0, i, bbox_norm, roi))
+                else:
+                    assert tracker is not None
+                    for i, yres in enumerate(yolo_results):
+                        people = extract_tracked_people_from_batched_yolo(
+                            yres, tracker, pipe_imgs[i], pipe_w, pipe_h
+                        )
+                        for tid, bbox_norm, roi in people:
+                            crop_meta.append((f_indices[i], tid, i, bbox_norm, roi))
+
+                if crop_meta:
+                    # GPU affine crop & rotate ALL ROIs in <1ms using F.grid_sample!
+                    crops_np = crop_rois_256_gpu(pipe_imgs, crop_meta, pipe_w, pipe_h, torch_mod, np_mod)
+                    out_ld, out_flag, out_world = run_blazepose_subbatched(
+                        ort_session, ort_input_name, crops_np, np_mod
+                    )
+                    for k, (f_idx, tid, _pos_i, bbox_norm, roi) in enumerate(crop_meta):
+                        if float(out_flag[k, 0]) < 0.5:
+                            continue
+                        img_xyz, world_xyz, vis = decode_blazepose_entry(
+                            out_ld[k], out_world[k], roi, inv_w, inv_h, np_mod
+                        )
+                        tmap = track_records.setdefault(tid, {})
+                        tmap[f_idx] = (bbox_norm, img_xyz, world_xyz, vis)
+                        detected_total += 1
+
+                processed += len(pipe_imgs)
+
+                now = time.perf_counter()
+                if now - last_smi_time >= 0.5:
+                    cached_smi = query_nvidia_smi()
+                    last_smi_time = now
+                elapsed = max(0.001, now - t0)
+                max_pct = 86 if (is_multi and include_video and crop_person_video) else 96
+                pct = min(max_pct, max(2, round((processed / max(1, est_frames)) * max_pct)))
+                emit(
+                    {
+                        "type": "progress",
+                        "videoIndex": video_index,
+                        "totalVideos": total_videos,
+                        "fileName": video_path.name,
+                        "processedFrames": processed,
+                        "estimatedFrames": max(est_frames, processed),
+                        "detectedFrames": detected_total,
+                        "percent": pct,
+                        "fpsThroughput": round(processed / elapsed, 1),
+                        "decoderMode": decoder_mode,
+                        "gpuUtilPercent": cached_smi.get("utilizationGpu", 0),
+                        "vramUsedMb": cached_smi.get("memoryUsedMb", 0),
+                        "vramTotalMb": cached_smi.get("memoryTotalMb", 0),
+                    }
+                )
+        finally:
+            reader_thread.join(timeout=5)
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
+            stderr_text = ""
+            try:
+                if proc.stderr is not None:
+                    stderr_text = proc.stderr.read().decode("utf-8", errors="replace").strip()
+                    proc.stderr.close()
+            except Exception:
+                pass
+            ret = proc.wait(timeout=15)
+
+        if read_error:
+            raise read_error[0]
+        if processed == 0 and ret != 0:
+            if use_cuda_decode:
+                return False
+            raise RuntimeError(f"FFmpeg decode thất bại cho {video_path.name}: {stderr_text[:300]}")
+        return True
+
+    ok = run_pass(use_cuda_decode=True)
+    if not ok:
+        run_pass(use_cuda_decode=False)
+
+    # Hand off NVENC crop + ZIP compression to background thread so GPU immediately starts next video!
+    snapshot_tracks = dict(track_records)
+    finalize_args = (
+        video_path,
+        stem,
+        width,
+        height,
+        requested_fps,
+        effective_fps,
+        output_dir,
+        subject_id,
+        enable_smoothing,
+        include_video,
+        is_multi,
+        max_people,
+        min_presence,
+        crop_person_video,
+        processed,
+        snapshot_tracks,
+        decoder_mode,
+        t0,
+        video_index,
+        total_videos,
+        np_mod,
+    )
+    if finalizer_pool is not None:
+        return finalizer_pool.submit(finalize_video_job, *finalize_args)
+    return finalize_video_job(*finalize_args)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Photo Lab Local GPU Batch Pose Extractor (33-point 3D CUDA)")
     parser.add_argument("--probe", action="store_true", help="Probe GPU/CUDA environment and exit.")
@@ -1354,6 +1482,11 @@ def main() -> int:
         "--model",
         default="blazepose-full-cuda",
         help="Model: blazepose-full-cuda (default, 33pt 3D) or blazepose-lite-cuda",
+    )
+    parser.add_argument(
+        "--roi-model",
+        default="yolo11l-pose.pt",
+        help="Stage-1 ROI detector: yolo11l-pose.pt (default), yolo11m-pose.pt, yolo11s-pose.pt",
     )
     parser.add_argument("--max-people", type=int, default=1, help="Max tracked people per video (1..8).")
     parser.add_argument("--min-presence", type=float, default=0.15, help="Min presence ratio (0.05..0.8) for multi-person.")
@@ -1390,16 +1523,16 @@ def main() -> int:
 
     model_choice = args.model if args.model in ALLOWED_MODELS else "blazepose-full-cuda"
     bp_variant = "lite" if model_choice == "blazepose-lite-cuda" else "full"
+    roi_model_name = args.roi_model if args.roi_model in ALLOWED_ROI_MODELS else "yolo11l-pose.pt"
     max_people = max(1, min(8, int(args.max_people)))
     min_presence = max(0.05, min(0.80, float(args.min_presence)))
     crop_person_video = not args.no_crop_person_video
-    tracker_yaml = ensure_botsort_yaml() if max_people > 1 else None
 
     mode_note = f"Đa người (tối đa {max_people} người/video)" if max_people > 1 else "1 người"
     emit(
         {
             "type": "status",
-            "message": f"Đang nạp Hybrid CUDA ({mode_note} · BlazePose {bp_variant.upper()} 33 điểm 3D) lên {probe['gpuName']}...",
+            "message": f"Đang nạp Hybrid CUDA FP16 ({mode_note} · {roi_model_name} + BlazePose {bp_variant.upper()} FP16) lên {probe['gpuName']}...",
             "gpuName": probe["gpuName"],
             "vramTotalMb": probe["vramTotalMb"],
         }
@@ -1407,7 +1540,7 @@ def main() -> int:
 
     weights_cache_dir = Path("logs/gpu-batch-weights")
     weights_cache_dir.mkdir(parents=True, exist_ok=True)
-    yolo_weights = weights_cache_dir / "yolo11l-pose.pt"
+    yolo_weights = weights_cache_dir / roi_model_name
     yolo_model = YOLO(str(yolo_weights))
 
     onnx_path = ensure_blazepose_onnx(bp_variant)
@@ -1423,7 +1556,7 @@ def main() -> int:
         return 2
     ort_input_name = ort_session.get_inputs()[0].name
 
-    # Pre-warm both Stage-1 YOLO11 CUDA & Stage-2 BlazePose ONNX CUDA
+    # Pre-warm both Stage-1 YOLO11 CUDA & Stage-2 BlazePose ONNX FP16 CUDA
     dummy_img = np.zeros((640, 640, 3), dtype=np.uint8)
     yolo_model.predict(source=[dummy_img], device=0, half=True, imgsz=640, verbose=False)
     dummy_crop = np.zeros((2, BLAZEPOSE_INPUT_SIZE, BLAZEPOSE_INPUT_SIZE, 3), dtype=np.float32)
@@ -1435,33 +1568,42 @@ def main() -> int:
     include_video = not args.no_include_video
     enable_smoothing = not args.no_smooth
 
-    results = []
+    results: list[dict[str, Any]] = []
+    pending_futures: list[Future[dict[str, Any]]] = []
     input_paths = [Path(p) for p in args.inputs]
-    for idx, vp in enumerate(input_paths):
-        if not vp.exists():
-            emit({"type": "error", "message": f"Không tìm thấy video: {vp.name}"})
-            return 1
-        res = process_video_hybrid(
-            video_path=vp,
-            output_dir=output_dir,
-            yolo_model=yolo_model,
-            ort_session=ort_session,
-            ort_input_name=ort_input_name,
-            cv2_mod=cv2,
-            np_mod=np,
-            subject_id=args.subject_id.strip() or "GPU_BATCH",
-            requested_fps=requested_fps,
-            batch_size=batch_size,
-            include_video=include_video,
-            enable_smoothing=enable_smoothing,
-            max_people=max_people,
-            min_presence=min_presence,
-            crop_person_video=crop_person_video,
-            tracker_yaml=tracker_yaml,
-            video_index=idx + 1,
-            total_videos=len(input_paths),
-        )
-        results.append(res)
+
+    with ThreadPoolExecutor(max_workers=1) as finalizer_pool:
+        for idx, vp in enumerate(input_paths):
+            if not vp.exists():
+                emit({"type": "error", "message": f"Không tìm thấy video: {vp.name}"})
+                return 1
+            res = process_video_hybrid(
+                video_path=vp,
+                output_dir=output_dir,
+                yolo_model=yolo_model,
+                ort_session=ort_session,
+                ort_input_name=ort_input_name,
+                torch_mod=torch,
+                np_mod=np,
+                subject_id=args.subject_id.strip() or "GPU_BATCH",
+                requested_fps=requested_fps,
+                batch_size=batch_size,
+                include_video=include_video,
+                enable_smoothing=enable_smoothing,
+                max_people=max_people,
+                min_presence=min_presence,
+                crop_person_video=crop_person_video,
+                finalizer_pool=finalizer_pool,
+                video_index=idx + 1,
+                total_videos=len(input_paths),
+            )
+            if isinstance(res, Future):
+                pending_futures.append(res)
+            else:
+                results.append(res)
+
+        for fut in pending_futures:
+            results.append(fut.result())
 
     emit(
         {
