@@ -1,5 +1,19 @@
 [
   {
+    "id": "bo-so-11-my7idzzp",
+    "name": "Bộ số 11",
+    "description": "",
+    "folder": "data/datasets/bo-so-11-my7idzzp",
+    "frameCount": 2534,
+    "poseDetectedCount": 2534,
+    "landmarkRowCount": 83622,
+    "framesBytes": 357306,
+    "landmarksBytes": 7287256,
+    "sourceType": "csv",
+    "createdAt": "2026-12-28T16:45:59.040Z",
+    "updatedAt": "2026-12-28T16:45:59.040Z"
+  },
+  {
     "id": "bo-so-10-my7lndfk",
     "name": "Bộ số 10",
     "description": "",
