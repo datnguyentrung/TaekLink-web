@@ -1,4 +1,5 @@
 import { motionLab } from './motion.vite.ts'
+import { poomsaeTemplatesPlugin } from './poomsae-templates.vite.ts'
 import { PRIVACY_POLICY_PUBLISHED } from './src/features/legal/privacy.config.ts'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -30,5 +31,5 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-  plugins: [react(), motionLab()],
+  plugins: [react(), motionLab(), poomsaeTemplatesPlugin()],
 }))

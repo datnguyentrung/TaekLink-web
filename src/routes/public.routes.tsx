@@ -51,6 +51,10 @@ export const publicRoutes: RouteObject[] = [
         lazy: lazyPage(() => import('@/features/support/tools/poomsae/pages/PoomsaeLevelsPage').then((m) => m.default)),
       },
       {
+        path: ROUTES.SUPPORT_POOMSAE_TEMPLATES,
+        lazy: lazyPage(() => import('@/features/support/tools/poomsae-templates/pages/PoomsaeTemplatesPage').then((m) => m.default)),
+      },
+      {
         path: ROUTES.TAKE_A_PHOTO,
         lazy: lazyPage(() => import('@/features/support/tools/photo-lab/pages/PhotoLabPage').then((m) => m.default)),
       },

@@ -39,15 +39,27 @@ export const supportToolRegistry: readonly SupportToolDefinition[] = [
   },
   {
     id: 'photo-lab',
-    title: 'Photo Lab',
+    title: 'Video Pose Dataset',
     description:
-      'Chụp ảnh thông minh bằng cử chỉ hoặc bắt đòn đá tự động, lưu trữ cục bộ và phân tích 33 điểm mốc kỹ thuật Taekwondo ngay trên trình duyệt.',
+      'Tải lên video, đặt dấu cắt thành nhiều đoạn và xuất file ZIP chứa dataset_frames.csv cùng pose_landmarks.csv (33 điểm Pose).',
     icon: 'camera',
     category: 'MEDIA',
-    tags: ['Camera', 'Gesture', 'Kick Capture', 'Pose Analysis'],
+    tags: ['Video Cut', 'Pose Landmark', 'CSV / ZIP', 'Dataset'],
     route: ROUTES.TAKE_A_PHOTO,
     status: 'AVAILABLE',
     sortOrder: 4,
+  },
+  {
+    id: 'poomsae-templates',
+    title: 'Poomsae Templates',
+    description:
+      'Quản lý thứ tự động tác bài quyền chuẩn và lưu trực tiếp vào file data/poomsae_templates.csv tại local.',
+    icon: 'wrench',
+    category: 'UTILITY',
+    tags: ['CSV', 'Poomsae', 'Auto Labeling'],
+    route: ROUTES.SUPPORT_POOMSAE_TEMPLATES,
+    status: 'AVAILABLE',
+    sortOrder: 5,
   },
 ];
 
