@@ -20,6 +20,7 @@ import { ROUTES } from '@/constants/route.constants';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { AutoLabWorkspace } from '../components/AutoLabWorkspace';
+import { GpuBatchWorkspace } from '../components/GpuBatchWorkspace';
 import { SegmentListPanel } from '../components/SegmentListPanel';
 import type { CollectorMode } from '../auto/types';
 import { VideoCutTimeline } from '../components/VideoCutTimeline';
@@ -431,6 +432,16 @@ export default function PhotoLabPage() {
             >
               Auto
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'gpu-batch'}
+              className={`${styles.modeTab} ${mode === 'gpu-batch' ? styles.modeTabActive : ''}`}
+              onClick={() => setMode('gpu-batch')}
+              data-testid="mode-gpu-batch-tab"
+            >
+              GPU Batch
+            </button>
           </div>
 
           {mode === 'manual' && videoUrl ? (
@@ -457,7 +468,9 @@ export default function PhotoLabPage() {
         {statusMessage}
       </div>
 
-      {mode === 'auto' ? (
+      {mode === 'gpu-batch' ? (
+        <GpuBatchWorkspace />
+      ) : mode === 'auto' ? (
         <AutoLabWorkspace fps={fps} modelVariant={modelVariant} delegate={delegate} />
       ) : !videoUrl ? (
         <VideoDropzone onSelectFile={handleSelectVideoFile} errorMessage={videoError} />
