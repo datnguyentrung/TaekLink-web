@@ -21,8 +21,19 @@ export const VALID_PHASES = [
   'IDK',
 ] as const;
 
-const VALID_STANCE_LABELS = new Set<string>([...STANCE_LABELS, 'IDK']);
-const VALID_ARM_LABELS = new Set<string>([...ARM_LABELS, 'IDK']);
+const EXTRA_STANCE_LABELS = ['KHAC'] as const;
+const EXTRA_ARM_LABELS = [
+  'DAM',
+  'DO_HA',
+  'DO_TRUNG',
+  'DO_THUONG',
+  'DO_1TAY',
+  'DO_2TAY',
+  'KHAC',
+] as const;
+
+const VALID_STANCE_LABELS = new Set<string>([...STANCE_LABELS, ...EXTRA_STANCE_LABELS, 'IDK']);
+const VALID_ARM_LABELS = new Set<string>([...ARM_LABELS, ...EXTRA_ARM_LABELS, 'IDK']);
 const VALID_KICK_LABELS = new Set<string>([...KICK_LABELS, 'IDK']);
 const VALID_SIDES = new Set<string>([...SIDES, 'IDK']);
 const VALID_PHASES_SET = new Set<string>(VALID_PHASES);
