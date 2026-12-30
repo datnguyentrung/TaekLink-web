@@ -1,0 +1,5 @@
+data/datasets/bo-so-16-myahc5dt/pose_landmarks.csv filter=lfs diff=lfs merge=lfs -text
+data/datasets/bo-so-17-myahd2ub/pose_landmarks.csv filter=lfs diff=lfs merge=lfs -text
+data/datasets/bo-so-18-myahdetk/pose_landmarks.csv filter=lfs diff=lfs merge=lfs -text
+data/datasets/bo-so-19-myahe2c1/pose_landmarks.csv filter=lfs diff=lfs merge=lfs -text
+data/datasets/bo-so-20-myahe94b/pose_landmarks.csv filter=lfs diff=lfs merge=lfs -text
