@@ -1,17 +1,31 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import {
   Box,
+  Download,
   Grid3x3,
   Hand,
   Maximize2,
   Minimize2,
+  Pencil,
   RotateCcw,
+  Save,
   Scan,
   Tag,
+  Trash2,
+  Undo2,
   User,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import {
+  getLandmarkDepthInCamera,
+  getLandmarkWorldPoint,
+  resolveAffectedFrameWeights,
+  setLandmarkWorldPoint,
+  unprojectWorldDelta,
+  type EditScope,
+  type WorldLandmarkEdit,
+} from '../core/landmark-editor';
 import { formatTimestampMs } from '../core/playback-clock';
 import {
   DEFAULT_CAMERA_2D,
@@ -48,6 +62,21 @@ interface SkeletonCanvasStageProps {
   sequenceOptions?: readonly { id: string; label: string; frameCount: number }[];
   activeSequenceId?: string;
   onSelectSequence?: (id: string) => void;
+  editMode?: boolean;
+  onToggleEditMode?: () => void;
+  editScope?: EditScope;
+  onChangeEditScope?: (scope: EditScope) => void;
+  editVersion?: number;
+  canUndo?: boolean;
+  undoCount?: number;
+  onUndo?: () => void;
+  onCommitEdit?: (edits: WorldLandmarkEdit[]) => void;
+  onLiveEdit?: () => void;
+  onSaveDraft?: () => void;
+  onClearDraft?: () => void;
+  onExportZip?: () => void;
+  draftStatus?: 'idle' | 'dirty' | 'saved';
+  savedEditCount?: number;
 }
 
 const CAMERA_3D_PRESETS: readonly { id: string; label: string; yaw: number; pitch: number }[] = [
@@ -74,18 +103,42 @@ export function SkeletonCanvasStage({
   sequenceOptions,
   activeSequenceId,
   onSelectSequence,
+  editMode = false,
+  onToggleEditMode,
+  editScope = 'smooth10',
+  onChangeEditScope,
+  editVersion = 0,
+  canUndo = false,
+  undoCount = 0,
+  onUndo,
+  onCommitEdit,
+  onLiveEdit,
+  onSaveDraft,
+  onClearDraft,
+  onExportZip,
+  draftStatus = 'idle',
+  savedEditCount = 0,
 }: SkeletonCanvasStageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const projectedRef = useRef<ProjectedLandmark[]>([]);
   const dragRef = useRef<{
     pointerId: number;
-    mode: 'pan' | 'orbit';
+    mode: 'pan' | 'orbit' | 'drag-landmark';
     startX: number;
     startY: number;
     moved: boolean;
     orig2D: Camera2D;
     orig3D: Camera3D;
+    target?: SelectedLandmark;
+    depth?: number;
+    affected?: {
+      frameIdx: number;
+      frameId: string;
+      weight: number;
+      origPt: { x: number; y: number; z: number };
+      lastPt: { x: number; y: number; z: number };
+    }[];
   } | null>(null);
 
   const [camera2D, setCamera2D] = useState<Camera2D>(DEFAULT_CAMERA_2D);
@@ -152,6 +205,7 @@ export function SkeletonCanvasStage({
     showGrid,
     showIndices,
     canvasSize,
+    editVersion,
   ]);
 
   const handleZoom = useCallback(
@@ -181,6 +235,48 @@ export function SkeletonCanvasStage({
 
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    if (editMode && viewMode === '3d' && e.button === 0 && !e.shiftKey) {
+      const hit = hitTestLandmark(px, py, projectedRef.current, 16);
+      if (hit) {
+        const origPt = getLandmarkWorldPoint(sequence, frameIdx, hit);
+        if (origPt) {
+          const depth = getLandmarkDepthInCamera(
+            sequence,
+            frameIdx,
+            hit,
+            canvasSize.width,
+            canvasSize.height,
+            camera3D,
+          );
+          const weights = resolveAffectedFrameWeights(frameIdx, sequence.frameCount, editScope);
+          const affected = weights.flatMap(({ frameIdx: fIdx, weight }) => {
+            const pt = getLandmarkWorldPoint(sequence, fIdx, hit);
+            const meta = sequence.frames[fIdx];
+            if (!pt || !meta) return [];
+            return [{ frameIdx: fIdx, frameId: meta.frameId, weight, origPt: pt, lastPt: pt }];
+          });
+          onSelectLandmark(hit);
+          dragRef.current = {
+            pointerId: e.pointerId,
+            mode: 'drag-landmark',
+            startX: e.clientX,
+            startY: e.clientY,
+            moved: false,
+            orig2D: camera2D,
+            orig3D: camera3D,
+            target: hit,
+            depth,
+            affected,
+          };
+          return;
+        }
+      }
+    }
+
     const mode = viewMode === '3d' && !e.shiftKey && e.button === 0 ? 'orbit' : 'pan';
     dragRef.current = {
       pointerId: e.pointerId,
@@ -202,7 +298,34 @@ export function SkeletonCanvasStage({
     if (drag && drag.pointerId === e.pointerId) {
       const dx = e.clientX - drag.startX;
       const dy = e.clientY - drag.startY;
-      if (Math.hypot(dx, dy) > 3) drag.moved = true;
+      if (Math.hypot(dx, dy) > 2) drag.moved = true;
+
+      if (drag.mode === 'drag-landmark' && drag.target && drag.affected && drag.depth !== undefined) {
+        const delta = unprojectWorldDelta(
+          dx,
+          dy,
+          drag.depth,
+          canvasSize.width,
+          canvasSize.height,
+          drag.orig3D,
+        );
+        let changed = false;
+        for (const item of drag.affected) {
+          const nextPt = {
+            x: item.origPt.x + delta.x * item.weight,
+            y: item.origPt.y + delta.y * item.weight,
+            z: item.origPt.z + delta.z * item.weight,
+          };
+          if (setLandmarkWorldPoint(sequence, item.frameIdx, drag.target, nextPt)) {
+            item.lastPt = nextPt;
+            changed = true;
+          }
+        }
+        if (changed) {
+          onLiveEdit?.();
+        }
+        return;
+      }
 
       if (drag.mode === 'orbit') {
         setCamera3D({
@@ -235,6 +358,20 @@ export function SkeletonCanvasStage({
     if (!drag || drag.pointerId !== e.pointerId) return;
     e.currentTarget.releasePointerCapture(e.pointerId);
     dragRef.current = null;
+
+    if (drag.mode === 'drag-landmark' && drag.moved && drag.target && drag.affected?.length) {
+      if (onCommitEdit) {
+        const batch: WorldLandmarkEdit[] = drag.affected.map((item) => ({
+          frameId: item.frameId,
+          group: drag.target!.group,
+          index: drag.target!.index,
+          before: item.origPt,
+          after: item.lastPt,
+        }));
+        onCommitEdit(batch);
+      }
+      return;
+    }
 
     if (!drag.moved) {
       const rect = e.currentTarget.getBoundingClientRect();
@@ -284,6 +421,97 @@ export function SkeletonCanvasStage({
             </select>
           ) : null}
 
+          {onToggleEditMode ? (
+            <div className={styles.editToolbar} role="group" aria-label="Chỉnh sửa khung xương 3D">
+              <button
+                type="button"
+                className={`${styles.editActionBtn} ${editMode ? styles.editActionBtnActive : ''}`}
+                onClick={onToggleEditMode}
+                disabled={!canUse3D}
+                title={editMode ? 'Thoát chế độ sửa 3D' : 'Bật chế độ kéo sửa khớp 3D'}
+                data-testid="toggle-edit-3d-btn"
+              >
+                <Pencil size={12} />
+                <span>{editMode ? 'Đang sửa' : 'Sửa'}</span>
+              </button>
+
+              {editMode || savedEditCount > 0 || canUndo ? (
+                <>
+                  {editMode && onChangeEditScope ? (
+                    <select
+                      className={styles.sequenceSelect}
+                      value={editScope}
+                      onChange={(e) => onChangeEditScope(e.target.value as EditScope)}
+                      aria-label="Phạm vi áp dụng khi kéo khớp"
+                      title="Chọn số frame được kéo theo khi chỉnh 1 khớp"
+                      data-testid="edit-scope-select"
+                    >
+                      <option value="single">1 frame</option>
+                      <option value="smooth5">Mượt ±5f</option>
+                      <option value="smooth10">Mượt ±10f</option>
+                      <option value="smooth20">Mượt ±20f</option>
+                      <option value="all">Cả chuỗi</option>
+                    </select>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={styles.editActionBtn}
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    title="Hoàn tác thao tác sửa gần nhất (Ctrl+Z)"
+                    data-testid="undo-edit-btn"
+                  >
+                    <Undo2 size={12} />
+                    <span>Hoàn tác{undoCount > 0 ? ` (${undoCount})` : ''}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.editActionBtn} ${
+                      draftStatus === 'saved'
+                        ? styles.editActionBtnSaved
+                        : draftStatus === 'dirty'
+                          ? styles.editActionBtnDirty
+                          : ''
+                    }`}
+                    onClick={onSaveDraft}
+                    disabled={!canUndo && savedEditCount === 0}
+                    title="Lưu các thay đổi vào bản tạm trên trình duyệt"
+                    data-testid="save-draft-btn"
+                  >
+                    <Save size={12} />
+                    <span>
+                      {draftStatus === 'saved'
+                        ? `Đã lưu tạm${savedEditCount > 0 ? ` (${savedEditCount})` : ''}`
+                        : 'Lưu tạm'}
+                    </span>
+                  </button>
+                  {onClearDraft && (savedEditCount > 0 || canUndo) ? (
+                    <button
+                      type="button"
+                      className={styles.editActionBtn}
+                      onClick={onClearDraft}
+                      title="Xóa toàn bộ chỉnh sửa và bản lưu tạm, khôi phục dữ liệu gốc"
+                      data-testid="clear-draft-btn"
+                    >
+                      <Trash2 size={12} />
+                      <span>Xóa bản tạm</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={styles.editActionBtn}
+                    onClick={onExportZip}
+                    title="Xuất file ZIP dataset đã chỉnh sửa"
+                    data-testid="export-edited-zip-btn"
+                  >
+                    <Download size={12} />
+                    <span>Xuất ZIP</span>
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className={styles.segmentedToggle} role="group" aria-label="Chế độ góc nhìn">
             <button
               type="button"
@@ -315,7 +543,13 @@ export function SkeletonCanvasStage({
       <div ref={containerRef} className={styles.canvasContainer}>
         <canvas
           ref={canvasRef}
-          className={styles.skeletonCanvas}
+          className={`${styles.skeletonCanvas} ${
+            editMode && viewMode === '3d'
+              ? hoveredLandmark
+                ? styles.skeletonCanvasEditHover
+                : styles.skeletonCanvasEdit
+              : ''
+          }`}
           onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -343,9 +577,11 @@ export function SkeletonCanvasStage({
         ) : null}
 
         <div className={styles.canvasHint}>
-          {viewMode === '3d'
-            ? 'Kéo xoay 3D · Shift+kéo di chuyển · Cuộn để zoom · Click khớp để xem tọa độ'
-            : 'Kéo di chuyển · Cuộn để zoom · Click khớp để xem tọa độ'}
+          {editMode && viewMode === '3d'
+            ? 'Chế độ sửa 3D · Kéo khớp để dời vị trí · Kéo nền để xoay 3D · Ctrl+Z hoàn tác'
+            : viewMode === '3d'
+              ? 'Kéo xoay 3D · Shift+kéo di chuyển · Cuộn để zoom · Click khớp để xem tọa độ'
+              : 'Kéo di chuyển · Cuộn để zoom · Click khớp để xem tọa độ'}
         </div>
       </div>
 

@@ -217,7 +217,7 @@ export function LandmarkInspectorPanel({
               </span>
               <span className={styles.selectedGroup}>
                 {activeTarget.group === 'pose'
-                  ? 'Pose'
+                  ? 'Cơ thể'
                   : activeTarget.group === 'leftHand'
                     ? 'Tay trái'
                     : 'Tay phải'}
@@ -231,7 +231,7 @@ export function LandmarkInspectorPanel({
                 <span className={styles.coordVal}>z:{fmt(activeReadout.z)}</span>
               </div>
               <div>
-                <span className={styles.coordLabel}>World 3D (m)</span>
+                <span className={styles.coordLabel}>Không gian 3D (m)</span>
                 <span className={styles.coordVal}>x:{fmt(activeReadout.wx)}</span>
                 <span className={styles.coordVal}>y:{fmt(activeReadout.wy)}</span>
                 <span className={styles.coordVal}>z:{fmt(activeReadout.wz)}</span>
@@ -239,7 +239,7 @@ export function LandmarkInspectorPanel({
             </div>
             {Number.isFinite(activeReadout.visibility) ? (
               <div className={styles.visRow}>
-                <span className={styles.coordLabel}>Visibility</span>
+                <span className={styles.coordLabel}>Độ tin cậy</span>
                 <div className={styles.visTrack}>
                   <div
                     className={styles.visFill}
@@ -259,7 +259,7 @@ export function LandmarkInspectorPanel({
 
       {/* Landmark browser (scrolls internally so the page stays 1-screen) */}
       <div className={styles.inspectorListSection}>
-        <div className={styles.tabRow} role="tablist" aria-label="Nhóm landmark">
+        <div className={styles.tabRow} role="tablist" aria-label="Nhóm điểm mốc">
           <button
             type="button"
             role="tab"
@@ -267,7 +267,7 @@ export function LandmarkInspectorPanel({
             className={`${styles.tabBtn} ${activeTab === 'pose' ? styles.tabBtnActive : ''}`}
             onClick={() => setActiveTab('pose')}
           >
-            Pose (33)
+            Cơ thể (33)
           </button>
           <button
             type="button"
@@ -295,7 +295,7 @@ export function LandmarkInspectorPanel({
           placeholder="Lọc tên hoặc chỉ số..."
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
-          aria-label="Lọc danh sách landmark"
+          aria-label="Lọc danh sách điểm mốc"
         />
 
         <div className={styles.landmarkList}>

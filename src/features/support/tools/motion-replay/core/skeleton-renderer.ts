@@ -1,5 +1,4 @@
 import {
-  DrawingUtils,
   HandLandmarker,
   PoseLandmarker,
   type NormalizedLandmark,
@@ -384,7 +383,6 @@ export function renderMotionFrame(
     return [];
   }
 
-  const drawer = new DrawingUtils(ctx);
   const projected: ProjectedLandmark[] = [];
   const effectiveMode: ViewMode =
     viewMode === '3d' && (sequence.hasPoseWorld || sequence.hasHandWorld)
@@ -404,18 +402,40 @@ export function renderMotionFrame(
     edgeVisFilter: number,
   ) => {
     const validConns = filterValidConnections(landmarks, connections, edgeVisFilter);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = lineWidth;
     if (typeof edgeColor === 'string') {
       if (validConns.length > 0) {
-        drawer.drawConnectors(landmarks, validConns, { color: edgeColor, lineWidth });
+        ctx.strokeStyle = edgeColor;
+        ctx.beginPath();
+        for (let i = 0; i < validConns.length; i++) {
+          const c = validConns[i];
+          const a = landmarks[c.start];
+          const b = landmarks[c.end];
+          ctx.moveTo(a.x * width, a.y * height);
+          ctx.lineTo(b.x * width, b.y * height);
+        }
+        ctx.stroke();
       }
     } else {
       for (let i = 0; i < validConns.length; i++) {
         const c = validConns[i];
-        drawer.drawConnectors(landmarks, [c], { color: edgeColor(c), lineWidth });
+        const a = landmarks[c.start];
+        const b = landmarks[c.end];
+        ctx.strokeStyle = edgeColor(c);
+        ctx.beginPath();
+        ctx.moveTo(a.x * width, a.y * height);
+        ctx.lineTo(b.x * width, b.y * height);
+        ctx.stroke();
       }
     }
+    ctx.restore();
 
-    const visibleLandmarks: NormalizedLandmark[] = [];
+    ctx.save();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1;
     for (let i = 0; i < landmarks.length; i++) {
       const lm = landmarks[i];
       if (!Number.isFinite(lm.x) || !Number.isFinite(lm.y)) continue;
@@ -431,48 +451,42 @@ export function renderMotionFrame(
         visibility: lm.visibility,
       });
 
-      if (typeof pointColor === 'function') {
-        drawer.drawLandmarks([lm], {
-          color: '#0f172a',
-          fillColor: pointColor(i),
-          lineWidth: 1,
-          radius,
-        });
-      } else {
-        visibleLandmarks.push(lm);
-      }
+      ctx.fillStyle = typeof pointColor === 'function' ? pointColor(i) : pointColor;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
       if (showIndices && (group === 'pose' || radius >= 2.5)) {
-        ctx.save();
         ctx.font = '600 9px ui-monospace, SFMono-Regular, monospace';
         ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
         ctx.fillText(String(i), cx + radius + 3, cy - radius);
-        ctx.restore();
       }
     }
-
-    if (typeof pointColor === 'string' && visibleLandmarks.length > 0) {
-      drawer.drawLandmarks(visibleLandmarks, {
-        color: '#0f172a',
-        fillColor: pointColor,
-        lineWidth: 1,
-        radius,
-      });
-    }
+    ctx.restore();
   };
 
   if (effectiveMode === '3d') {
     const wrlPoseBase = frameIdx * POSE_LANDMARK_COUNT * POSE_WORLD_STRIDE;
     const imgPoseBase = frameIdx * POSE_LANDMARK_COUNT * POSE_IMAGE_STRIDE;
 
-    // Determine floor Y from lowest foot landmark or default 0.9m
-    let floorY = 0.92;
-    for (const ankle of [29, 30, 31, 32]) {
-      const wy = sequence.poseWorld[wrlPoseBase + ankle * POSE_WORLD_STRIDE + 1];
+    // Snap display-only floor plane to the lowest detected foot landmark (no 0.92m gap)
+    let lowestFootY = Number.NEGATIVE_INFINITY;
+    for (const footIdx of [29, 30, 31, 32]) {
+      const wy = sequence.poseWorld[wrlPoseBase + footIdx * POSE_WORLD_STRIDE + 1];
       if (Number.isFinite(wy)) {
-        floorY = Math.max(floorY, wy + 0.02);
+        lowestFootY = Math.max(lowestFootY, wy);
       }
     }
+    if (!Number.isFinite(lowestFootY)) {
+      for (const ankleIdx of [27, 28]) {
+        const wy = sequence.poseWorld[wrlPoseBase + ankleIdx * POSE_WORLD_STRIDE + 1];
+        if (Number.isFinite(wy)) {
+          lowestFootY = Math.max(lowestFootY, wy);
+        }
+      }
+    }
+    const floorY = Number.isFinite(lowestFootY) ? lowestFootY : 0.92;
 
     if (showGrid) {
       draw3DFloorAndAxes(ctx, width, height, camera3D, floorY);
@@ -500,6 +514,32 @@ export function renderMotionFrame(
         poseWorldPts[i] = null;
         poseNorm[i] = makeDummyLandmark();
       }
+    }
+
+    if (showGrid && layers.pose && sequence.hasPoseWorld) {
+      ctx.save();
+      for (const footIdx of [29, 30, 31, 32]) {
+        const pt = poseWorldPts[footIdx];
+        if (!pt) continue;
+        const ground = projectWorldPoint({ x: pt.x, y: floorY, z: pt.z }, width, height, camera3D);
+        const gap = Math.max(0, floorY - pt.y);
+        if (gap > 0.03) {
+          const footProj = projectWorldPoint(pt, width, height, camera3D);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(footProj.x, footProj.y);
+          ctx.lineTo(ground.x, ground.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle = gap <= 0.03 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(148, 163, 184, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(ground.x, ground.y, 4.5, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     if (layers.pose && sequence.hasPoseWorld) {

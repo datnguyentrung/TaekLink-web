@@ -10,6 +10,19 @@ import { MotionTimelinePanel } from '../components/MotionTimelinePanel';
 import { PlaybackTransportBar } from '../components/PlaybackTransportBar';
 import { SkeletonCanvasStage } from '../components/SkeletonCanvasStage';
 import { mergeDatasetZipsToCsvFiles } from '../core/merge-zip-datasets';
+import {
+  applySavedEntriesToSequences,
+  buildDraftStorageKey,
+  clearDraftFromTemp,
+  editKey,
+  exportEditedDatasetZip,
+  loadDraftFromTemp,
+  saveDraftToTemp,
+  setLandmarkWorldPoint,
+  type EditScope,
+  type SavedEditEntry,
+  type WorldLandmarkEdit,
+} from '../core/landmark-editor';
 import { useDatasetLoader } from '../hooks/useDatasetLoader';
 import { useMotionPlayback } from '../hooks/useMotionPlayback';
 import type { LayerVisibility, SelectedLandmark, ViewMode } from '../types';
@@ -28,6 +41,8 @@ export default function MotionReplayPage() {
     handleFiles,
     removeFile,
     clearAll,
+    retryParse,
+    getRawCsvTexts,
   } = useDatasetLoader();
 
   const [activeSequenceId, setActiveSequenceId] = useState<string>('');
@@ -39,6 +54,12 @@ export default function MotionReplayPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('2d');
   const [selectedLandmark, setSelectedLandmark] = useState<SelectedLandmark | null>(null);
   const [hoveredLandmark, setHoveredLandmark] = useState<SelectedLandmark | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [editScope, setEditScope] = useState<EditScope>('smooth10');
+  const [undoStack, setUndoStack] = useState<WorldLandmarkEdit[][]>([]);
+  const [editVersion, setEditVersion] = useState(0);
+  const [draftStatus, setDraftStatus] = useState<'idle' | 'dirty' | 'saved'>('idle');
+  const [editsMap, setEditsMap] = useState<Map<string, SavedEditEntry>>(() => new Map());
   const { full: isFullscreen, toggle: toggleFullscreen } = usePageFullscreen(
     activeTab === 'replay' && Boolean(dataset),
   );
@@ -49,12 +70,16 @@ export default function MotionReplayPage() {
     return sequences.find((s) => s.id === activeSequenceId) ?? sequences[0];
   }, [activeSequenceId, sequences]);
 
-  // Keep activeSequenceId and default viewMode synced with newly loaded datasets
+  // Keep activeSequenceId, default viewMode, and saved draft synced with newly loaded datasets
   useEffect(() => {
     if (!dataset || dataset.sequences.length === 0) {
       setActiveSequenceId('');
       setSelectedLandmark(null);
       setHoveredLandmark(null);
+      setEditMode(false);
+      setUndoStack([]);
+      setEditsMap(new Map());
+      setDraftStatus('idle');
       return;
     }
     const first = dataset.sequences[0];
@@ -66,6 +91,27 @@ export default function MotionReplayPage() {
     } else if (first.hasPoseImage && !first.hasPoseWorld) {
       setViewMode('2d');
     }
+
+    const draftKey = buildDraftStorageKey(dataset.sequences);
+    if (draftKey) {
+      const saved = loadDraftFromTemp(draftKey);
+      if (saved.length > 0) {
+        const applied = applySavedEntriesToSequences(dataset.sequences, saved);
+        if (applied > 0) {
+          const restoredMap = new Map<string, SavedEditEntry>();
+          for (const entry of saved) {
+            restoredMap.set(editKey(entry.frameId, entry.group, entry.index), entry);
+          }
+          setEditsMap(restoredMap);
+          setDraftStatus('saved');
+          setEditVersion((v) => v + 1);
+          return;
+        }
+      }
+    }
+    setUndoStack([]);
+    setEditsMap(new Map());
+    setDraftStatus('idle');
   }, [dataset]);
 
   const playback = useMotionPlayback(activeSequence);
@@ -73,6 +119,148 @@ export default function MotionReplayPage() {
   const toggleLayer = useCallback((key: keyof LayerVisibility) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
+
+  const handleToggleEditMode = useCallback(() => {
+    setEditMode((prev) => {
+      const next = !prev;
+      if (next) setViewMode('3d');
+      return next;
+    });
+  }, []);
+
+  const handleLiveEdit = useCallback(() => {
+    setEditVersion((v) => v + 1);
+  }, []);
+
+  const handleCommitEdit = useCallback((batch: WorldLandmarkEdit[]) => {
+    if (batch.length === 0) return;
+    setUndoStack((prev) => [...prev, batch]);
+    setEditsMap((prev) => {
+      const next = new Map(prev);
+      for (const edit of batch) {
+        next.set(editKey(edit.frameId, edit.group, edit.index), {
+          frameId: edit.frameId,
+          group: edit.group,
+          index: edit.index,
+          x: edit.after.x,
+          y: edit.after.y,
+          z: edit.after.z,
+        });
+      }
+      return next;
+    });
+    setDraftStatus('dirty');
+    setEditVersion((v) => v + 1);
+  }, []);
+
+  const handleUndoEdit = useCallback(() => {
+    if (!dataset) return;
+    setUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const lastBatch = prev[prev.length - 1];
+      const remaining = prev.slice(0, -1);
+
+      const frameLookup = new Map<string, { seq: (typeof dataset.sequences)[number]; idx: number }>();
+      for (const seq of dataset.sequences) {
+        for (let i = 0; i < seq.frames.length; i++) {
+          frameLookup.set(seq.frames[i].frameId, { seq, idx: i });
+        }
+      }
+
+      for (const edit of lastBatch) {
+        const loc = frameLookup.get(edit.frameId);
+        if (loc) {
+          setLandmarkWorldPoint(loc.seq, loc.idx, { group: edit.group, index: edit.index }, edit.before);
+        }
+      }
+
+      setEditsMap((prevMap) => {
+        const nextMap = new Map(prevMap);
+        const affectedKeys = new Set(lastBatch.map((e) => editKey(e.frameId, e.group, e.index)));
+        const fallbackByKey = new Map<string, WorldLandmarkEdit>();
+        for (const batch of remaining) {
+          for (const edit of batch) {
+            const k = editKey(edit.frameId, edit.group, edit.index);
+            if (affectedKeys.has(k)) fallbackByKey.set(k, edit);
+          }
+        }
+        for (const k of affectedKeys) {
+          const prevEdit = fallbackByKey.get(k);
+          if (prevEdit) {
+            nextMap.set(k, {
+              frameId: prevEdit.frameId,
+              group: prevEdit.group,
+              index: prevEdit.index,
+              x: prevEdit.after.x,
+              y: prevEdit.after.y,
+              z: prevEdit.after.z,
+            });
+          } else {
+            nextMap.delete(k);
+          }
+        }
+        return nextMap;
+      });
+      setDraftStatus(remaining.length > 0 ? 'dirty' : 'idle');
+      setEditVersion((v) => v + 1);
+      return remaining;
+    });
+  }, [dataset]);
+
+  const handleSaveDraft = useCallback(() => {
+    if (!dataset) return;
+    const draftKey = buildDraftStorageKey(dataset.sequences);
+    if (!draftKey) return;
+    const ok = saveDraftToTemp(draftKey, Array.from(editsMap.values()));
+    if (ok) {
+      setDraftStatus('saved');
+    }
+  }, [dataset, editsMap]);
+
+  const handleClearDraft = useCallback(() => {
+    if (!dataset) return;
+    const draftKey = buildDraftStorageKey(dataset.sequences);
+    if (draftKey) {
+      clearDraftFromTemp(draftKey);
+    }
+    setUndoStack([]);
+    setEditsMap(new Map());
+    setDraftStatus('idle');
+    setEditVersion((v) => v + 1);
+    void retryParse();
+  }, [dataset, retryParse]);
+
+  const handleExportEditedZip = useCallback(() => {
+    if (!dataset) return;
+    const raw = getRawCsvTexts();
+    if (!raw.framesCsv || !raw.poseCsv) return;
+    const baseName = activeSequence?.label?.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'motion_dataset';
+    exportEditedDatasetZip({
+      framesCsv: raw.framesCsv,
+      poseCsv: raw.poseCsv,
+      handCsv: raw.handCsv,
+      edits: editsMap,
+      fileName: `${baseName}_edited.zip`,
+    });
+  }, [activeSequence?.label, dataset, editsMap, getRawCsvTexts]);
+
+  useEffect(() => {
+    if (!editMode && undoStack.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (undoStack.length > 0) {
+          e.preventDefault();
+          handleUndoEdit();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editMode, handleUndoEdit, undoStack.length]);
 
   const sequenceOptions = useMemo(
     () => sequences.map((s) => ({ id: s.id, label: s.label, frameCount: s.frameCount })),
@@ -176,6 +364,7 @@ export default function MotionReplayPage() {
           onFiles={handleFiles}
           onRemoveFile={removeFile}
           onClearAll={clearAll}
+          onRetryParse={retryParse}
         />
       ) : (
         <>
@@ -199,6 +388,21 @@ export default function MotionReplayPage() {
                 sequenceOptions={sequenceOptions}
                 activeSequenceId={activeSequence.id}
                 onSelectSequence={setActiveSequenceId}
+                editMode={editMode}
+                onToggleEditMode={handleToggleEditMode}
+                editScope={editScope}
+                onChangeEditScope={setEditScope}
+                editVersion={editVersion}
+                canUndo={undoStack.length > 0}
+                undoCount={undoStack.length}
+                onUndo={handleUndoEdit}
+                onCommitEdit={handleCommitEdit}
+                onLiveEdit={handleLiveEdit}
+                onSaveDraft={handleSaveDraft}
+                onClearDraft={handleClearDraft}
+                onExportZip={handleExportEditedZip}
+                draftStatus={draftStatus}
+                savedEditCount={editsMap.size}
               />
 
               <PlaybackTransportBar

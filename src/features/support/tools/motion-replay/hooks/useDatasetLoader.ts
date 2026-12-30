@@ -45,6 +45,8 @@ export interface UseDatasetLoaderResult {
   handleFiles: (files: FileList | File[], explicitRole?: CsvFileRole) => Promise<void>;
   removeFile: (role: CsvFileRole) => void;
   clearAll: () => void;
+  retryParse: () => Promise<void>;
+  getRawCsvTexts: () => { framesCsv: string | null; poseCsv: string | null; handCsv: string | null };
   dispose: () => void;
 }
 
@@ -136,34 +138,34 @@ export function useDatasetLoader(): UseDatasetLoaderResult {
           const extracted = await getClient().extractZip(zipFile);
           const nextBuffers: Partial<Record<CsvFileRole, StoredCsvText>> = { ...buffersRef.current };
           const foundRoles: CsvFileRole[] = [];
+          const updatedSlots: Partial<Record<CsvFileRole, FileSlotState>> = {};
 
-          setSlots((prev) => {
-            const next = { ...prev };
-            for (const role of CSV_ROLE_ORDER) {
-              const entry = extracted.files[role];
-              if (!entry) continue;
-              foundRoles.push(role);
-              nextBuffers[role] = {
-                text: entry.text,
-                fileName: entry.fileName,
-                byteSize: entry.byteSize,
-                rowCount: entry.rowCount,
-                source: 'zip',
-              };
-              next[role] = {
-                role,
-                status: 'ready',
-                fileName: entry.fileName,
-                byteSize: entry.byteSize,
-                rowCount: entry.rowCount,
-                errorMessage: null,
-                source: 'zip',
-              };
-            }
-            return next;
-          });
+          for (const role of CSV_ROLE_ORDER) {
+            const entry = extracted.files[role];
+            if (!entry) continue;
+            foundRoles.push(role);
+            nextBuffers[role] = {
+              text: entry.text,
+              fileName: entry.fileName,
+              byteSize: entry.byteSize,
+              rowCount: entry.rowCount,
+              source: 'zip',
+            };
+            updatedSlots[role] = {
+              role,
+              status: 'ready',
+              fileName: entry.fileName,
+              byteSize: entry.byteSize,
+              rowCount: entry.rowCount,
+              errorMessage: null,
+              source: 'zip',
+            };
+          }
 
           buffersRef.current = nextBuffers;
+          if (foundRoles.length > 0) {
+            setSlots((prev) => ({ ...prev, ...updatedSlots }));
+          }
 
           if (foundRoles.length === 0) {
             setIsParsing(false);
@@ -296,6 +298,15 @@ export function useDatasetLoader(): UseDatasetLoaderResult {
     setIntakeNotice(null);
   }, []);
 
+  const getRawCsvTexts = useCallback(
+    () => ({
+      framesCsv: buffersRef.current.dataset_frames?.text ?? null,
+      poseCsv: buffersRef.current.pose_landmarks?.text ?? null,
+      handCsv: buffersRef.current.hand_landmarks?.text ?? null,
+    }),
+    [],
+  );
+
   return {
     slots,
     dataset,
@@ -305,6 +316,8 @@ export function useDatasetLoader(): UseDatasetLoaderResult {
     handleFiles,
     removeFile,
     clearAll,
+    retryParse: triggerAutoParse,
+    getRawCsvTexts,
     dispose,
   };
 }

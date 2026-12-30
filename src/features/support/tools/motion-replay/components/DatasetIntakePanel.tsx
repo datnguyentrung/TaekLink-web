@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   FileArchive,
   FileSpreadsheet,
+  Play,
   RefreshCw,
   Trash2,
   Upload,
@@ -33,6 +34,7 @@ interface DatasetIntakePanelProps {
   onFiles: (files: FileList | File[], explicitRole?: CsvFileRole) => Promise<void>;
   onRemoveFile: (role: CsvFileRole) => void;
   onClearAll: () => void;
+  onRetryParse?: () => Promise<void> | void;
 }
 
 export function DatasetIntakePanel({
@@ -44,6 +46,7 @@ export function DatasetIntakePanel({
   onFiles,
   onRemoveFile,
   onClearAll,
+  onRetryParse,
 }: DatasetIntakePanelProps) {
   const bulkInputRef = useRef<HTMLInputElement>(null);
   const slotInputRefs = useRef<Record<CsvFileRole, HTMLInputElement | null>>({
@@ -86,6 +89,8 @@ export function DatasetIntakePanel({
   };
 
   const hasAnyFile = CSV_ROLE_ORDER.some((r) => slots[r].status !== 'empty');
+  const canProceed =
+    slots.dataset_frames.status === 'ready' && slots.pose_landmarks.status === 'ready';
 
   const renderSlotCard = (role: CsvFileRole) => {
     const slot = slots[role];
@@ -343,8 +348,20 @@ export function DatasetIntakePanel({
           Trình phát tự khởi tạo ngay khi đủ dữ liệu — hoàn toàn cục bộ trên trình duyệt.
         </p>
         <div className={styles.dropzoneButtons}>
+          {canProceed && onRetryParse ? (
+            <Button
+              variant="primary"
+              size="lg"
+              leftIcon={<Play size={16} />}
+              onClick={() => void onRetryParse()}
+              disabled={isParsing}
+              data-testid="proceed-parse-btn"
+            >
+              Tiếp tục mở trình phát
+            </Button>
+          ) : null}
           <Button
-            variant="primary"
+            variant={canProceed && onRetryParse ? 'secondary' : 'primary'}
             size="lg"
             leftIcon={<Upload size={16} />}
             onClick={() => bulkInputRef.current?.click()}
