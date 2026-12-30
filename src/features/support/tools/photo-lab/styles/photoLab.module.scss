@@ -1942,3 +1942,413 @@
     margin-left: 0;
   }
 }
+
+/* ===== Multi-model Inference Lab ===== */
+
+.inferLabRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.inferStatusBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  border: 1px solid var(--pl-border);
+  border-radius: 12px;
+  background: var(--pl-surface);
+  color: var(--pl-muted);
+  font-size: 13px;
+}
+
+.inferErrorText {
+  color: #dc2626;
+  font-weight: 600;
+  margin: 0;
+}
+
+.inferControlBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--pl-border);
+  border-radius: 12px;
+  background: var(--pl-surface);
+}
+
+.inferControlGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.inferInlineField {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pl-muted);
+}
+
+.inferViewToggle {
+  display: inline-flex;
+  border: 1px solid var(--pl-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--pl-surface-soft);
+}
+
+.inferViewBtn {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  background: transparent;
+  color: var(--pl-muted);
+  cursor: pointer;
+}
+
+.inferViewBtnActive {
+  background: var(--pl-accent);
+  color: #fff;
+}
+
+.inferUnderlineTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--pl-border);
+  padding: 0 4px;
+}
+
+.inferUnderlineTab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--pl-muted);
+  cursor: pointer;
+  min-width: 0;
+  transition: color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    color: var(--pl-ink);
+  }
+}
+
+.inferUnderlineTabActive {
+  color: var(--pl-accent);
+  border-bottom-color: var(--pl-accent);
+}
+
+.inferUnderlineTabDisabled {
+  opacity: 0.55;
+}
+
+.inferTabTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inferTabName {
+  white-space: nowrap;
+}
+
+.inferTabMeta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--pl-muted);
+}
+
+.inferIconOk { color: #059669; }
+.inferIconErr { color: #dc2626; }
+.inferIconMuted { color: var(--pl-muted); }
+.inferIconSpin {
+  color: var(--pl-accent);
+  animation: inferSpin 1s linear infinite;
+}
+
+@keyframes inferSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.inferErrorBanner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.inferWarmupBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.inferProgressTrack {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(146, 64, 14, 0.16);
+  overflow: hidden;
+}
+
+.inferProgressFill {
+  height: 100%;
+  background: #d97706;
+  transition: width 0.15s ease;
+}
+
+.inferCardHeadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.inferDiffBadge,
+.inferLowConfBadge,
+.inferStaleBadge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.inferDiffBadge {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.inferLowConfBadge {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.inferStaleBadge {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.inferSinglePred {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.inferCompareGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.inferCompareCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.inferMiniLabel {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--pl-muted);
+}
+
+.inferTechLabel {
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.inferConfRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.inferConfBar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.inferConfFillRaw {
+  height: 100%;
+  background: #0284c7;
+}
+
+.inferConfFillSmooth {
+  height: 100%;
+  background: #059669;
+}
+
+.inferConfFillLow {
+  height: 100%;
+  background: #d97706;
+}
+
+.inferConfVal {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pl-muted);
+  min-width: 34px;
+  text-align: right;
+}
+
+.inferTelemetryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.inferTelemetryItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--pl-border);
+  background: var(--pl-surface-soft);
+  font-size: 12px;
+}
+
+.inferWarmupZone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(251, 191, 36, 0.14),
+    rgba(251, 191, 36, 0.14) 6px,
+    rgba(251, 191, 36, 0.24) 6px,
+    rgba(251, 191, 36, 0.24) 12px
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #92400e;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.inferChipLowConf {
+  background: #f59e0b;
+  color: #111827;
+}
+
+.inferChipNone {
+  background: #94a3b8;
+  color: #0f172a;
+}
+
+.inferChipText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inferPlayheadLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ef4444;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.inferSmoothingPanel {
+  padding: 12px 14px;
+  border: 1px solid var(--pl-border);
+  border-radius: 12px;
+  background: var(--pl-surface);
+}
+
+.inferHint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--pl-muted);
+}
+
+.inferSmoothingGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.inferHeadConfigCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--pl-border);
+  background: var(--pl-surface-soft);
+}
+
+.inferHeadConfigTitle {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.inferToggleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pl-muted);
+}
+
+@media (max-width: 900px) {
+  .inferSmoothingGrid,
+  .inferTelemetryGrid,
+  .inferCompareGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

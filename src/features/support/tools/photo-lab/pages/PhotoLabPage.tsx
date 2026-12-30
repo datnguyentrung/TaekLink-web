@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { AutoLabWorkspace } from '../components/AutoLabWorkspace';
 import { GpuBatchWorkspace } from '../components/GpuBatchWorkspace';
+import { MultiModelInferenceWorkspace } from '../components/inference-lab/MultiModelInferenceWorkspace';
 import { SegmentListPanel } from '../components/SegmentListPanel';
 import type { CollectorMode } from '../auto/types';
 import { VideoCutTimeline } from '../components/VideoCutTimeline';
@@ -442,6 +443,16 @@ export default function PhotoLabPage() {
             >
               GPU Batch
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'inference-lab'}
+              className={`${styles.modeTab} ${mode === 'inference-lab' ? styles.modeTabActive : ''}`}
+              onClick={() => setMode('inference-lab')}
+              data-testid="mode-inference-lab-tab"
+            >
+              Inference Lab
+            </button>
           </div>
 
           {mode === 'manual' && videoUrl ? (
@@ -470,6 +481,12 @@ export default function PhotoLabPage() {
 
       {mode === 'gpu-batch' ? (
         <GpuBatchWorkspace />
+      ) : mode === 'inference-lab' ? (
+        <MultiModelInferenceWorkspace
+          fps={fps}
+          modelVariant={modelVariant}
+          delegate={delegate}
+        />
       ) : mode === 'auto' ? (
         <AutoLabWorkspace fps={fps} modelVariant={modelVariant} delegate={delegate} />
       ) : !videoUrl ? (

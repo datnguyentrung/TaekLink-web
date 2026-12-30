@@ -35,6 +35,10 @@ export const publicRoutes: RouteObject[] = [
         lazy: lazyPage(() => import('@/features/motion-assessment/MotionLab').then((m) => m.default)),
       },
       {
+        path: ROUTES.SUPPORT_MOTION_REPLAY,
+        lazy: lazyPage(() => import('@/features/support/tools/motion-replay/pages/MotionReplayPage').then((m) => m.default)),
+      },
+      {
         path: ROUTES.SUPPORT_SPRITE_SHEET_STUDIO,
         lazy: lazyPage(() => import('@/features/support/tools/sprite-sheet-studio/pages/SpriteSheetStudioPage').then((m) => m.default)),
       },

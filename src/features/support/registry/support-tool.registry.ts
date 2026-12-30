@@ -73,6 +73,18 @@ export const supportToolRegistry: readonly SupportToolDefinition[] = [
     status: 'AVAILABLE',
     sortOrder: 6,
   },
+  {
+    id: 'motion-replay',
+    title: 'Motion Replay',
+    description:
+      'Tái hiện chuyển động khung xương 33 điểm Pose và 21 điểm Hand từ dataset CSV/ZIP theo thời gian gốc, không cần video.',
+    icon: 'motion',
+    category: 'MEDIA',
+    tags: ['CSV / ZIP', 'Pose 33', 'Hands 21', '2D / 3D'],
+    route: ROUTES.SUPPORT_MOTION_REPLAY,
+    status: 'AVAILABLE',
+    sortOrder: 7,
+  },
 ];
 
 export function getRegisteredSupportTools(): SupportToolDefinition[] {

@@ -18,7 +18,7 @@ export type ReviewStatus =
   | 'REJECTED'
   | 'UNSUPPORTED_LABEL';
 
-export type CollectorMode = 'manual' | 'auto' | 'gpu-batch';
+export type CollectorMode = 'manual' | 'auto' | 'gpu-batch' | 'inference-lab';
 
 export type DatasetExportMode = 'verified' | 'draft';
 
