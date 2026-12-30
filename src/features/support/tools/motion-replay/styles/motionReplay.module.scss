@@ -1532,3 +1532,439 @@
     display: none;
   }
 }
+
+/* Mode tabs inside topBar */
+.modeTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--mr-surface-soft);
+  border: 1px solid var(--mr-border);
+  flex-shrink: 0;
+}
+
+.modeTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mr-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    color: var(--mr-ink);
+  }
+}
+
+.modeTabActive {
+  background: var(--mr-surface);
+  color: var(--mr-ink);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Live Record + Cut + GPU Batch workspace */
+.recordWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+.recordMainCol,
+.recordSideCol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.recordStageCard,
+.recordCard {
+  background: var(--mr-surface);
+  border: 1px solid var(--mr-border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.recordStageToolbar,
+.videoControlsBar,
+.recordActionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recordToolGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.recordCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recordCardTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mr-ink);
+}
+
+.recordCardTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.recordMuted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mr-muted);
+}
+
+.cameraViewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--mr-arena);
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--mr-border);
+}
+
+.cameraVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.cameraVideoMirror {
+  transform: scaleX(-1);
+}
+
+.cameraEmptyOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(8, 10, 15, 0.86);
+  color: #e2e8f0;
+  text-align: center;
+  padding: 16px;
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+}
+
+.countdownOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 10, 15, 0.45);
+  pointer-events: none;
+
+  span {
+    font-size: clamp(56px, 9vw, 96px);
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.recBadge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.recDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ef4444;
+  animation: mrRecPulse 1s ease-in-out infinite;
+}
+
+@keyframes mrRecPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.compactToggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--mr-border);
+  background: var(--mr-surface);
+  color: var(--mr-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--mr-ink);
+    background: var(--mr-surface-soft);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.compactToggleBtnActive {
+  border-color: var(--mr-accent);
+  color: var(--mr-accent);
+  background: var(--mr-surface-soft);
+}
+
+.timecodeBadge {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-ink);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--mr-surface-soft);
+}
+
+.timelineWrap {
+  padding-top: 2px;
+}
+
+.gpuStatusOk,
+.gpuStatusWarn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.gpuStatusOk {
+  background: var(--mr-ok-bg);
+  color: var(--mr-ok);
+}
+
+.gpuStatusWarn {
+  background: var(--mr-err-bg);
+  color: var(--mr-err);
+}
+
+.gpuStatusMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  strong {
+    font-size: 12.5px;
+    color: var(--mr-ink);
+  }
+
+  span {
+    font-size: 11.5px;
+    color: var(--mr-muted);
+    word-break: break-word;
+  }
+}
+
+.configGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.configField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mr-muted);
+  min-width: 0;
+}
+
+.configSelect {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--mr-border);
+  background: var(--mr-surface);
+  color: var(--mr-ink);
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.configChecks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.configCheck {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--mr-ink);
+  cursor: pointer;
+}
+
+.gpuProgressCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--mr-surface-soft);
+  border: 1px solid var(--mr-border);
+}
+
+.gpuProgressTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+
+  strong {
+    color: var(--mr-ink);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  span {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--mr-accent);
+  }
+}
+
+.gpuProgressBar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--mr-border);
+  overflow: hidden;
+}
+
+.gpuProgressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--mr-accent);
+  transition: width 0.2s ease;
+}
+
+.gpuProgressStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 11px;
+  color: var(--mr-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.recordResultList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recordResultRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--mr-border);
+  background: var(--mr-surface-soft);
+  min-width: 0;
+}
+
+.recordResultMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  strong {
+    font-size: 12px;
+    color: var(--mr-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  span {
+    font-size: 11px;
+    color: var(--mr-muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (max-width: 1024px) {
+  .recordWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .configGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

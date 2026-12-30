@@ -232,4 +232,315 @@ test.describe('Motion Replay (/support/motion-replay)', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('supports Quay & Cắt (GPU) tab with mocked camera, cut timeline, GPU batch, and multi-segment replay', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    // Build two distinct segment ZIP fixtures
+    const makeSegmentZip = (videoId: string, seqId: string, frameCount: number) => {
+      const fLines = [
+        'frame_id,video_id,sequence_id,subject_id,frame_index,timestamp_ms,pose_detected,stance_label,stance_side,stance_phase,stance_event_id,arm_label,arm_side,arm_phase,arm_event_id,kick_label,kick_side,kick_phase,kick_event_id',
+      ];
+      const pLines = ['frame_id,landmark_index,x,y,z,world_x,world_y,world_z,visibility'];
+      for (let f = 0; f < frameCount; f++) {
+        const fid = `${videoId}_${String(f).padStart(4, '0')}`;
+        const ts = ((f * 1000) / 30).toFixed(3);
+        fLines.push(`${fid},${videoId},${seqId},SUBJ_LIVE,${f},${ts},true,,,,,,,,,,,,`);
+        for (let i = 0; i < 33; i++) {
+          pLines.push(`${fid},${i},0.5,${(0.2 + i * 0.02).toFixed(3)},0,0,0,0,0.96`);
+        }
+      }
+      return zipSync({
+        'dataset_frames.csv': strToU8(fLines.join('\n')),
+        'pose_landmarks.csv': strToU8(pLines.join('\n')),
+      });
+    };
+
+    const zip1 = makeSegmentZip('SEG_01', 'SEQ_01', 6);
+    const zip2 = makeSegmentZip('SEG_02', 'SEQ_02', 8);
+    let capturedStartBody: Record<string, unknown> | null = null;
+
+    await page.addInitScript(() => {
+      // Stub camera + MediaRecorder for deterministic E2E testing
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 180;
+      const fakeStream = canvas.captureStream(15);
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          enumerateDevices: async () => [
+            { deviceId: 'cam-1', kind: 'videoinput', label: 'Mock Webcam', groupId: 'g1', toJSON: () => ({}) },
+          ],
+          getUserMedia: async () => fakeStream,
+        },
+      });
+
+      class MockMediaRecorder {
+        static isTypeSupported(mime: string) {
+          return mime.includes('webm');
+        }
+        state: 'inactive' | 'recording' = 'inactive';
+        ondataavailable: ((e: { data: Blob }) => void) | null = null;
+        onstop: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        start() {
+          this.state = 'recording';
+        }
+        stop() {
+          this.state = 'inactive';
+          this.ondataavailable?.({ data: new Blob([new Uint8Array(64)], { type: 'video/webm' }) });
+          this.onstop?.();
+        }
+      }
+      (window as unknown as { MediaRecorder: typeof MockMediaRecorder }).MediaRecorder = MockMediaRecorder;
+    });
+
+    await page.route('**/__gpu-pose-batch/status*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          available: true,
+          pythonPath: 'python',
+          ffmpegAvailable: true,
+          cudaAvailable: true,
+          gpuName: 'NVIDIA Mock RTX',
+          vramTotalMb: 12288,
+          vramUsedMb: 512,
+          gpuUtilPercent: 5,
+          driverVersion: '560.0',
+          torchVersion: '2.5.0',
+          cudaVersion: '12.4',
+          engine: 'blazepose-full-cuda',
+        }),
+      });
+    });
+
+    await page.route('**/__gpu-pose-batch/upload*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, savedName: 'live_capture.webm', sizeBytes: 64 }),
+      });
+    });
+
+    await page.route('**/__gpu-pose-batch/start', async (route) => {
+      capturedStartBody = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          jobId: 'job_mock_1',
+          state: 'running',
+          message: 'Đang xử lý đoạn 1/2',
+          gpuName: 'NVIDIA Mock RTX',
+          gpuUtilPercent: 45,
+          vramUsedMb: 2048,
+          vramTotalMb: 12288,
+          decoderMode: 'NVDEC (CUDA)',
+          currentVideoIndex: 1,
+          totalVideos: 2,
+          completedVideosCount: 0,
+          currentFileName: 'seg_01_doan_1.mp4',
+          currentPercent: 50,
+          currentProcessedFrames: 3,
+          currentEstimatedFrames: 6,
+          currentDetectedFrames: 3,
+          fpsThroughput: 90,
+          completedZips: [],
+          error: null,
+          startedAt: new Date().toISOString(),
+          finishedAt: null,
+        }),
+      });
+    });
+
+    await page.route('**/__gpu-pose-batch/jobs/job_mock_1', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          jobId: 'job_mock_1',
+          state: 'done',
+          message: 'Hoàn tất 2/2 video',
+          gpuName: 'NVIDIA Mock RTX',
+          gpuUtilPercent: 2,
+          vramUsedMb: 512,
+          vramTotalMb: 12288,
+          decoderMode: 'NVDEC (CUDA)',
+          currentVideoIndex: 2,
+          totalVideos: 2,
+          completedVideosCount: 2,
+          currentFileName: 'seg_02_doan_2.mp4',
+          currentPercent: 100,
+          currentProcessedFrames: 8,
+          currentEstimatedFrames: 8,
+          currentDetectedFrames: 8,
+          fpsThroughput: 120,
+          completedZips: [
+            {
+              fileName: 'seg_01_doan_1.mp4',
+              zipName: 'seg_01_pose_dataset.zip',
+              zipSizeBytes: zip1.byteLength,
+              frameCount: 6,
+              detectedFrameCount: 6,
+              elapsedSec: 0.2,
+              avgFps: 30,
+              decoderMode: 'NVDEC (CUDA)',
+            },
+            {
+              fileName: 'seg_02_doan_2.mp4',
+              zipName: 'seg_02_pose_dataset.zip',
+              zipSizeBytes: zip2.byteLength,
+              frameCount: 8,
+              detectedFrameCount: 8,
+              elapsedSec: 0.2,
+              avgFps: 40,
+              decoderMode: 'NVDEC (CUDA)',
+            },
+          ],
+          error: null,
+          startedAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+        }),
+      });
+    });
+
+    await page.route('**/__gpu-pose-batch/jobs/job_mock_1/download/seg_01_pose_dataset.zip', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/zip',
+        body: Buffer.from(zip1),
+      });
+    });
+
+    await page.route('**/__gpu-pose-batch/jobs/job_mock_1/download/seg_02_pose_dataset.zip', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/zip',
+        body: Buffer.from(zip2),
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/support/motion-replay');
+
+    // Switch to Quay & Cắt (GPU) tab
+    await page.getByTestId('tab-record').click();
+    await expect(page.getByTestId('live-gpu-record-panel')).toBeVisible();
+    await expect(page.getByTestId('gpu-status-card')).toContainText('NVIDIA Mock RTX');
+
+    // Enable camera, switch countdown to 0s, record ~0.6s, stop
+    await page.getByTestId('start-camera-btn').click();
+    await expect(page.getByTestId('start-record-btn')).toBeVisible();
+    await page.getByRole('button', { name: '0s' }).click();
+    await page.getByTestId('start-record-btn').click();
+    await page.waitForTimeout(600);
+    await page.getByTestId('stop-record-btn').click();
+
+    // Trim view should appear reusing VideoCutTimeline & SegmentListPanel
+    await expect(page.getByTestId('run-gpu-analysis-btn')).toBeVisible();
+
+    // Submit to GPU Batch -> auto-loads merged 2-sequence dataset into Replay
+    await page.getByTestId('run-gpu-analysis-btn').click();
+    await expect(page.getByTestId('skeleton-canvas')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('tab-replay')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('hud-frame')).toContainText('Frame 1 / 6');
+    expect(capturedStartBody).not.toBeNull();
+    expect(Array.isArray(capturedStartBody!.segments)).toBe(true);
+    expect((capturedStartBody!.segments as unknown[]).length).toBeGreaterThanOrEqual(1);
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('falls back to Web GPU then CPU when GPU CUDA is unavailable', async ({ page }) => {
+    await page.addInitScript(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 180;
+      const fakeStream = canvas.captureStream(15);
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          enumerateDevices: async () => [
+            { deviceId: 'cam-1', kind: 'videoinput', label: 'Mock Webcam', groupId: 'g1', toJSON: () => ({}) },
+          ],
+          getUserMedia: async () => fakeStream,
+        },
+      });
+      class MockMediaRecorder {
+        static isTypeSupported(mime: string) {
+          return mime.includes('webm');
+        }
+        state: 'inactive' | 'recording' = 'inactive';
+        ondataavailable: ((e: { data: Blob }) => void) | null = null;
+        onstop: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        start() {
+          this.state = 'recording';
+        }
+        stop() {
+          this.state = 'inactive';
+          this.ondataavailable?.({ data: new Blob([new Uint8Array(64)], { type: 'video/webm' }) });
+          this.onstop?.();
+        }
+      }
+      (window as unknown as { MediaRecorder: typeof MockMediaRecorder }).MediaRecorder = MockMediaRecorder;
+    });
+
+    await page.route('**/__gpu-pose-batch/status*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          available: false,
+          pythonPath: null,
+          ffmpegAvailable: false,
+          cudaAvailable: false,
+          gpuName: null,
+          vramTotalMb: 0,
+          vramUsedMb: 0,
+          gpuUtilPercent: 0,
+          driverVersion: null,
+          torchVersion: null,
+          cudaVersion: null,
+          engine: 'blazepose-full-cuda',
+          reason: 'No CUDA device',
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/support/motion-replay');
+    await page.getByTestId('tab-record').click();
+    await expect(page.getByTestId('gpu-status-card')).toContainText('Fallback sang');
+    await expect(page.getByTestId('analysis-engine-select')).toHaveValue('auto');
+
+    await page.getByTestId('start-camera-btn').click();
+    await page.getByRole('button', { name: '0s' }).click();
+    await page.getByTestId('start-record-btn').click();
+    await page.waitForTimeout(300);
+    await page.getByTestId('stop-record-btn').click();
+
+    await expect(page.getByTestId('run-gpu-analysis-btn')).toBeEnabled();
+    await expect(page.getByTestId('run-gpu-analysis-btn')).toContainText(/Web GPU \(Fallback\)|CPU \(Fallback\)/);
+
+    await page.getByTestId('analysis-engine-select').selectOption('web-gpu');
+    await expect(page.getByTestId('run-gpu-analysis-btn')).toContainText('Web GPU (Fallback)');
+
+    await page.getByTestId('analysis-engine-select').selectOption('cpu-browser');
+    await expect(page.getByTestId('run-gpu-analysis-btn')).toContainText('CPU (Fallback)');
+  });
 });

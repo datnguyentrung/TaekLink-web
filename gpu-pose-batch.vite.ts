@@ -114,6 +114,89 @@ function readJsonBody(req: IncomingMessage, maxBytes = 2 * 1024 * 1024): Promise
   });
 }
 
+interface SegmentTrimSpec {
+  startSec: number;
+  endSec: number;
+  label?: string;
+}
+
+function sanitizeSegmentLabel(raw: string | undefined, index: number): string {
+  const cleaned = (raw ?? '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  return cleaned || `doan_${index + 1}`;
+}
+
+function runFfmpegTrim(
+  sourcePath: string,
+  outPath: string,
+  startSec: number,
+  endSec: number,
+): Promise<void> {
+  return new Promise((resolveTrim, rejectTrim) => {
+    const args = [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-y',
+      '-ss',
+      startSec.toFixed(3),
+      '-to',
+      endSec.toFixed(3),
+      '-i',
+      sourcePath,
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-crf',
+      '18',
+      '-pix_fmt',
+      'yuv420p',
+      '-movflags',
+      '+faststart',
+      '-an',
+      outPath,
+    ];
+    const child = spawn('ffmpeg', args, { windowsHide: true });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+    child.on('error', (err) => {
+      rejectTrim(new Error(`Không thể chạy ffmpeg để cắt đoạn: ${err.message}`));
+    });
+    child.on('close', (code) => {
+      if (code === 0 && existsSync(outPath)) {
+        resolveTrim();
+      } else {
+        rejectTrim(
+          new Error(stderr.trim() || `FFmpeg cắt đoạn thất bại (mã lỗi ${code ?? 'unknown'}).`),
+        );
+      }
+    });
+  });
+}
+
+async function trimVideoSegmentsWithFfmpeg(
+  sourcePath: string,
+  segments: SegmentTrimSpec[],
+  inputDir: string,
+): Promise<string[]> {
+  const outPaths: string[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const safeLabel = sanitizeSegmentLabel(seg.label, i);
+    const outName = `seg_${String(i + 1).padStart(2, '0')}_${safeLabel}.mp4`;
+    const outPath = join(inputDir, outName);
+    await runFfmpegTrim(sourcePath, outPath, seg.startSec, seg.endSec);
+    outPaths.push(outPath);
+  }
+  return outPaths;
+}
+
 function sanitizeFilename(raw: string): string {
   const base = basename(raw.replace(/\\/g, '/')).trim();
   const cleaned = base.replace(/[^a-zA-Z0-9._-]+/g, '_');
@@ -370,12 +453,38 @@ export function gpuPoseBatchPlugin(): Plugin {
               ? body.files.filter((f): f is string => typeof f === 'string').map(sanitizeFilename)
               : readdirSync(inputDir);
 
-            const inputPaths = requestedFiles
+            let inputPaths = requestedFiles
               .map((f) => join(inputDir, f))
               .filter((p) => existsSync(p));
 
             if (inputPaths.length === 0) {
               return sendJson(res, 400, { error: 'Không tìm thấy tệp video đầu vào.' });
+            }
+
+            // Optional segment trimming when a single source video is uploaded
+            if (Array.isArray(body.segments) && body.segments.length > 0 && inputPaths.length === 1) {
+              const validSegments: SegmentTrimSpec[] = [];
+              for (const rawSeg of body.segments.slice(0, 30)) {
+                if (!rawSeg || typeof rawSeg !== 'object') continue;
+                const rec = rawSeg as Record<string, unknown>;
+                const startSec = Number(rec.startSec);
+                const endSec = Number(rec.endSec);
+                if (
+                  Number.isFinite(startSec) &&
+                  Number.isFinite(endSec) &&
+                  startSec >= 0 &&
+                  endSec > startSec + 0.05
+                ) {
+                  validSegments.push({
+                    startSec,
+                    endSec,
+                    label: typeof rec.label === 'string' ? rec.label : undefined,
+                  });
+                }
+              }
+              if (validSegments.length > 0) {
+                inputPaths = await trimVideoSegmentsWithFfmpeg(inputPaths[0], validSegments, inputDir);
+              }
             }
 
             const subjectId =
