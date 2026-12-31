@@ -376,41 +376,63 @@ export default function PhotoLabPage() {
 
   const enabledCount = useMemo(() => segments.filter((s) => s.enabled).length, [segments]);
 
+  const isInferenceLab = mode === 'inference-lab';
+
   return (
-    <div className={styles.page} data-testid="photo-lab-page">
-      <header className={styles.topBar}>
+    <div
+      className={`${styles.page} ${isInferenceLab ? styles.pageViewportFit : ''}`}
+      data-testid="photo-lab-page"
+    >
+      <header className={`${styles.topBar} ${isInferenceLab ? styles.topBarCompact : ''}`}>
         <div className={styles.topBarLeft}>
           <Link to={ROUTES.SUPPORT} className={styles.backLink} aria-label="Quay lại Công cụ hỗ trợ">
-            <ArrowLeft size={16} aria-hidden="true" />
-            <span>Quay lại</span>
+            <ArrowLeft size={15} aria-hidden="true" />
+            {!isInferenceLab ? <span>Quay lại</span> : null}
           </Link>
-          <div className={styles.titleBlock}>
-            <h1 className={styles.pageTitle}>Cắt video &amp; Xuất Pose Dataset</h1>
-            {videoFile ? (
-              <p className={styles.fileMeta}>
-                {videoFile.name} · {formatBytes(videoFile.size)} · {formatTimecode(durationSec)}
-              </p>
-            ) : null}
-          </div>
+          {!isInferenceLab ? (
+            <div className={styles.titleBlock}>
+              <h1 className={styles.pageTitle}>Cắt video &amp; Xuất Pose Dataset</h1>
+              {videoFile ? (
+                <p className={styles.fileMeta}>
+                  {videoFile.name} · {formatBytes(videoFile.size)} · {formatTimecode(durationSec)}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <h1 className={styles.srOnly}>Inference Lab — Video Pose Dataset</h1>
+          )}
         </div>
 
         <div className={styles.topBarActions}>
-          <div
-            className={`${styles.gpuBadge} ${
-              delegate === 'GPU' && gpuInfo.available ? styles.gpuBadgeOk : styles.gpuBadgeWarn
-            }`}
-            data-testid="gpu-status-badge"
-            title={gpuInfo.vendor ? `${gpuInfo.vendor} — ${gpuInfo.renderer}` : gpuInfo.renderer}
-          >
-            <Cpu size={14} aria-hidden="true" />
-            <span>
-              {delegate === 'CPU'
-                ? 'Đang chọn: CPU'
-                : gpuInfo.available
-                  ? `GPU: ${gpuInfo.renderer}`
-                  : `CPU (${gpuInfo.renderer})`}
-            </span>
-          </div>
+          {!isInferenceLab ? (
+            <div
+              className={`${styles.gpuBadge} ${
+                delegate === 'GPU' && gpuInfo.available ? styles.gpuBadgeOk : styles.gpuBadgeWarn
+              }`}
+              data-testid="gpu-status-badge"
+              title={gpuInfo.vendor ? `${gpuInfo.vendor} — ${gpuInfo.renderer}` : gpuInfo.renderer}
+            >
+              <Cpu size={14} aria-hidden="true" />
+              <span>
+                {delegate === 'CPU'
+                  ? 'Đang chọn: CPU'
+                  : gpuInfo.available
+                    ? `GPU: ${gpuInfo.renderer}`
+                    : `CPU (${gpuInfo.renderer})`}
+              </span>
+            </div>
+          ) : (
+            <div
+              className={`${styles.gpuBadge} ${styles.gpuBadgeCompact} ${
+                delegate === 'GPU' && gpuInfo.available ? styles.gpuBadgeOk : styles.gpuBadgeWarn
+              }`}
+              data-testid="gpu-status-badge"
+              title={gpuInfo.vendor ? `${gpuInfo.vendor} — ${gpuInfo.renderer}` : gpuInfo.renderer}
+            >
+              <Cpu size={13} aria-hidden="true" />
+              <span>{delegate === 'CPU' ? 'CPU' : gpuInfo.available ? 'GPU' : 'CPU'}</span>
+            </div>
+          )}
 
           <div className={styles.modeSwitch} role="tablist" aria-label="Chế độ thu thập dataset">
             <button
@@ -483,7 +505,6 @@ export default function PhotoLabPage() {
         <GpuBatchWorkspace />
       ) : mode === 'inference-lab' ? (
         <MultiModelInferenceWorkspace
-          fps={fps}
           modelVariant={modelVariant}
           delegate={delegate}
         />

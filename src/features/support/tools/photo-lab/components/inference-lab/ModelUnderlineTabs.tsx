@@ -10,7 +10,7 @@ interface ModelUnderlineTabsProps {
 }
 
 /**
- * Three dynamic Underline Tabs named from backend model metadata.
+ * Underline Tabs named from backend model metadata.
  * Switching tabs only changes displayed results — never remounts video or interrupts streams.
  */
 export function ModelUnderlineTabs({
@@ -72,7 +72,7 @@ export function ModelUnderlineTabs({
                       ? `${pct}% · ${m.latestLatencyMs.toFixed(1)} ms`
                       : m.wsStatus === 'ready'
                         ? 'Sẵn sàng'
-                        : `${m.metadata.channels.length}ch · W${m.metadata.window_size}`}
+                        : `${m.metadata.fps} FPS · trễ ${m.metadata.delay_frames} frame`}
             </span>
           </button>
         );

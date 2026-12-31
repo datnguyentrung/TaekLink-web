@@ -374,3 +374,55 @@ describe('liveFrames', () => {
     expect(live[44].moving).toBe(true);
   });
 });
+
+describe('stance limits come from the rule set', () => {
+  const rulesWith = (stance: StanceName, limits: Record<string, [number, number]>) => {
+    const params = { ...DEFAULT_RULES.params };
+    for (const [key, [min, max]] of Object.entries(limits)) params[`${stance}.${key}`] = { on: true, min, max };
+    return { ...DEFAULT_RULES, params };
+  };
+  /** Naranhi seogi seen from the front, where its width can be read. */
+  const front = (limits: Record<string, [number, number]>) =>
+    classifyStance([pose(0.35, 0, 178, 178)], 0, 1, undefined, rulesWith('naranhi', limits)).issues.map((i) => i.key);
+  /** Ap kubi seen from the side, where length, weight, knees and feet can be read. */
+  const side = (limits: Record<string, [number, number]>) => {
+    const p = pose(0.28, 0.82, 125, 172, 0.7);
+    p.heelL = v(0.14, 0, 0.31);
+    p.toeL = v(0.14, 0, 0.51);
+    p.heelR = v(-0.14, 0, -0.51);
+    p.toeR = v(-0.24, 0, -0.337);
+    p.footVisL = p.footVisR = 0.9;
+    const result = classifyStance([p], Math.PI / 2, 1, undefined, rulesWith('apKubi', limits), undefined, true, 0.25, 'front');
+    expect(result.name).toBe('apKubi');
+    return result.issues.map((i) => i.key);
+  };
+
+  it('judges a changed width', () => {
+    expect(front({})).not.toContain('d01_02');
+    expect(front({ width: [6, 6] })).toContain('d01_02');
+  });
+
+  it.each<[string, [number, number], string]>([
+    ['length', [7, 7], 'd01_01'],
+    ['weight', [10, 10], 'd01_08'],
+    ['frontToe', [90, 90], 'd01_03'],
+    ['backToe', [90, 90], 'd01_04'],
+  ])('judges a changed %s limit', (key, range, fault) => {
+    expect(side({})).not.toContain(fault);
+    expect(side({ [key]: range })).toContain(fault);
+  });
+
+  it('reads the whole range, not one end of it', () => {
+    const keys = side({ length: [0, 8], weight: [0, 100], frontToe: [0, 180], backToe: [0, 180] });
+    for (const fault of ['d01_01', 'd01_03', 'd01_04', 'd01_08']) expect(keys).not.toContain(fault);
+  });
+
+  it('judges a straight knee against its own minimum', () => {
+    expect(side({ backKnee: [180, 180] })).not.toContain('d01_06');
+    expect(side({ backKnee: [150, 180] })).not.toContain('d01_06');
+    const bent = classifyStance([pose(0.35, 0, 150, 150)], 0, 1, undefined, rulesWith('naranhi', {}));
+    const loose = classifyStance([pose(0.35, 0, 150, 150)], 0, 1, undefined, rulesWith('naranhi', { knee: [160, 180] }));
+    expect(bent.issues.map((i) => i.key)).toContain('d01_05');
+    expect(loose.issues.map((i) => i.key)).not.toContain('d01_05');
+  });
+});

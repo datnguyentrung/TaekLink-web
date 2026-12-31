@@ -52,7 +52,7 @@ export function UploadPrompt({ onPick, disabled, options, ...rest }: PromptProps
       <FramingFigure />
       <ErrorNote {...rest} />
       <h2>{drag ? 'Thả video để chấm điểm' : 'Chấm bài quyền từ video'}</h2>
-      <p>Kéo thả hoặc chọn video quay toàn thân. Video được xử lý ngay trên máy bạn, không tải lên máy chủ.</p>
+      <p>Kéo thả hoặc chọn video quay toàn thân. Video không tải lên máy chủ. Khi chấm theo bài Taegeuk, chỉ tọa độ khung xương được gửi đi để nhận diện động tác.</p>
       {options}
       <button type="button" className={controls.primary} disabled={disabled} onClick={() => inputRef.current?.click()}>
         <Upload size={17} aria-hidden="true" /> Chọn video

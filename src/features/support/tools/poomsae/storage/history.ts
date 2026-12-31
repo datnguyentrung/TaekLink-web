@@ -1,4 +1,5 @@
 import type { ScoreReport } from '../core/scoring';
+import type { Decisions } from '../core/review';
 import type { SessionMode } from '../pipeline/session';
 import { STORE_RESULTS, runTx } from './db';
 
@@ -21,6 +22,10 @@ export interface HistoryEntry {
   lostFrames: number;
   /** Name of the rule set it was scored with; absent in older entries. */
   ruleSet?: string;
+  /** Decisions taken on the faults; the scores above already include them. */
+  review?: Decisions;
+  /** Steps of the form that could be read; absent when not graded with the model. */
+  coverage?: { read: number; total: number };
 }
 
 const MAX_ENTRIES = 50;
@@ -46,8 +51,18 @@ export function entryFromReport(
     topFaults: report.topFaults.map((f) => f.text),
     lostFrames: meta.lostFrames,
     ruleSet: report.detail?.ruleSet,
+    coverage: report.detail?.formCoverage,
   };
 }
+
+/** The entry after a decision: same record, new score. `reviewed` is the report with the decisions applied. */
+export const withReview = (entry: HistoryEntry, reviewed: ScoreReport, review: Decisions): HistoryEntry => ({
+  ...entry,
+  total: reviewed.total,
+  accuracy: reviewed.accuracy,
+  topFaults: reviewed.topFaults.map((f) => f.text),
+  review,
+});
 
 export async function listHistory(): Promise<HistoryEntry[]> {
   const all = await tx<HistoryEntry[]>('readonly', (s) => s.getAll());

@@ -1,0 +1,134 @@
+﻿group,target,fault_code,fault_name,metric,moment,nominal_min,nominal_max,fail_below,fail_above,unit,points,status,note
+stance,moa,d01_01,Tấn quá dài hoặc quá ngắn,ankle_length,giu_tan,0,0,0,0.2,ban_chan,0.1,co,
+stance,moa,d01_02,Tấn quá rộng hoặc quá hẹp,ankle_width,giu_tan,0.4,0.4,0.3,0.6,ban_chan,0.1,co,
+stance,moa,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,moa,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,moa,d01_08,Sai phân bổ trọng lượng,front_weight_share,giu_tan,50,50,37.5,62.5,phan_tram,0.1,co,Ước lượng từ vị trí hông
+stance,moa,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,0,8,0,13,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,moa,d01_10,Thân người không thẳng,trunk_lean,giu_tan,0,0,,11,do,0.1,co,
+stance,moa,d01_11,Sai vị trí gót chân,front_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,moa,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,naranhi,d01_01,Tấn quá dài hoặc quá ngắn,ankle_length,giu_tan,0,0,0,0.2,ban_chan,0.1,co,
+stance,naranhi,d01_02,Tấn quá rộng hoặc quá hẹp,ankle_width,giu_tan,1.4,1.4,1.2,1.6,ban_chan,0.1,co,
+stance,naranhi,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,naranhi,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,naranhi,d01_08,Sai phân bổ trọng lượng,front_weight_share,giu_tan,50,50,37.5,62.5,phan_tram,0.1,co,Ước lượng từ vị trí hông
+stance,naranhi,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,0,8,0,13,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,naranhi,d01_10,Thân người không thẳng,trunk_lean,giu_tan,0,0,,11,do,0.1,co,
+stance,naranhi,d01_11,Sai vị trí gót chân,front_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,naranhi,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,apSeogi,d01_01,Tấn quá dài hoặc quá ngắn,ankle_length,giu_tan,2,2,1.7,2.3,ban_chan,0.1,co,
+stance,apSeogi,d01_02,Tấn quá rộng hoặc quá hẹp,ankle_width,giu_tan,0.4,0.4,0.3,0.6,ban_chan,0.1,co,
+stance,apSeogi,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,apSeogi,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,30,30,19,41,do,0.1,co,
+stance,apSeogi,d01_08,Sai phân bổ trọng lượng,front_weight_share,giu_tan,50,50,37.5,62.5,phan_tram,0.1,co,Ước lượng từ vị trí hông
+stance,apSeogi,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,2,12,0,17,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,apSeogi,d01_10,Thân người không thẳng,trunk_lean,giu_tan,0,0,,11,do,0.1,co,
+stance,apSeogi,d01_11,Sai vị trí gót chân,front_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,apSeogi,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,apKubi,d01_01,Tấn quá dài hoặc quá ngắn,ankle_length,giu_tan,3,3.5,2.5,4,ban_chan,0.1,co,
+stance,apKubi,d01_02,Tấn quá rộng hoặc quá hẹp,ankle_width,giu_tan,0.9,1.4,0.7,1.6,ban_chan,0.1,co,
+stance,apKubi,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,apKubi,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,30,30,19,41,do,0.1,co,
+stance,apKubi,d01_08,Sai phân bổ trọng lượng,front_weight_share,giu_tan,70,70,57.5,82.5,phan_tram,0.1,co,Ước lượng từ vị trí hông
+stance,apKubi,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,14,34,9,39,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,apKubi,d01_10,Thân người không thẳng,trunk_lean,giu_tan,0,0,,11,do,0.1,co,
+stance,apKubi,d01_11,Sai vị trí gót chân,front_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,apKubi,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,dwitKubi,d01_01,Tấn quá dài hoặc quá ngắn,ankle_length,giu_tan,2.25,2.25,1.9,2.6,ban_chan,0.1,co,
+stance,dwitKubi,d01_02,Tấn quá rộng hoặc quá hẹp,ankle_width,giu_tan,0,0.5,0,0.7,ban_chan,0.1,co,
+stance,dwitKubi,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,dwitKubi,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,90,90,79,101,do,0.1,co,
+stance,dwitKubi,d01_08,Sai phân bổ trọng lượng,front_weight_share,giu_tan,30,30,17.5,42.5,phan_tram,0.1,co,Ước lượng từ vị trí hông
+stance,dwitKubi,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,12,32,7,37,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,dwitKubi,d01_10,Thân người không thẳng,trunk_lean,giu_tan,0,0,,11,do,0.1,co,
+stance,dwitKubi,d01_11,Sai vị trí gót chân,front_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,dwitKubi,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,juchum,d01_01,Tấn quá dài hoặc quá ngắn,ankle_length,giu_tan,0,0,0,0.2,ban_chan,0.1,co,
+stance,juchum,d01_02,Tấn quá rộng hoặc quá hẹp,ankle_width,giu_tan,2.4,2.4,2,2.8,ban_chan,0.1,co,
+stance,juchum,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,juchum,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,juchum,d01_08,Sai phân bổ trọng lượng,front_weight_share,giu_tan,50,50,37.5,62.5,phan_tram,0.1,co,Ước lượng từ vị trí hông
+stance,juchum,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,16,38,11,43,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,juchum,d01_10,Thân người không thẳng,trunk_lean,giu_tan,0,0,,11,do,0.1,co,
+stance,juchum,d01_11,Sai vị trí gót chân,front_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,juchum,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,beom,d01_01,Tấn quá dài hoặc quá ngắn,ankle_length,giu_tan,0.9,0.9,0.8,1.1,ban_chan,0.1,co,
+stance,beom,d01_02,Tấn quá rộng hoặc quá hẹp,ankle_width,giu_tan,0,0.5,0,0.7,ban_chan,0.1,co,
+stance,beom,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,beom,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,30,30,19,41,do,0.1,co,
+stance,beom,d01_08,Sai phân bổ trọng lượng,front_weight_share,giu_tan,10,10,0,22.5,phan_tram,0.1,co,Ước lượng từ vị trí hông
+stance,beom,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,12,34,7,39,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,beom,d01_10,Thân người không thẳng,trunk_lean,giu_tan,0,0,,11,do,0.1,co,
+stance,beom,d01_11,Sai vị trí gót chân,front_heel_lift,giu_tan,0.03,0.4,0.03,,ban_chan,0.1,co,Gót trước phải nhấc
+stance,beom,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,hakdari,d01_03,Sai góc mũi chân trước,front_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,hakdari,d01_04,Sai góc mũi chân sau,back_toe_angle,giu_tan,0,0,,11,do,0.1,co,
+stance,hakdari,d01_09,Trọng tâm quá cao hoặc quá thấp,pelvis_drop,giu_tan,4,22,0,27,phan_tram_chieu_dai_chan,0.1,co,"Đo độ hạ hông, không đo góc gối"
+stance,hakdari,d01_11,Sai vị trí gót chân,back_heel_lift,giu_tan,0,0,,0.1,ban_chan,0.1,co,
+stance,all,d03_04,Mất thăng bằng nghiêm trọng,hip_sway,giu_tan,0,8,,8,cm,0.3,co,"Bỏ qua moa, naranhi"
+stance,all,d03_04,Mất thăng bằng nghiêm trọng,trunk_rock,giu_tan,0,9,,9,cm,0.3,co,"Bỏ qua moa, naranhi"
+stance,all,d03_04,Mất thăng bằng nghiêm trọng,pelvis_height_vs_standing,ca_bai,55,100,55,,phan_tram,0.3,co,Hông tụt quá thấp
+arm,momtongJireugi,d01_13,Sai vị trí chuẩn bị tay,prep_wrist_height,khoi_the,,,,,cm,0.1,chua_co,
+arm,momtongJireugi,d01_16,Sai quỹ đạo đòn tay,wrist_path,duong_di,,,,,,0.1,chua_co,Đường thẳng; đỡ của DO_1TAY/DO_2TAY đi hông - vai - trước
+arm,momtongJireugi,d01_14,Sai vị trí kết thúc tay,wrist_off_centre,ket_thuc,0,9,,11,cm,0.1,khac,"Code đo lệch đường giữa, không đo cổ tay tới thân"
+arm,momtongJireugi,d01_15,Sai độ cao đòn tay,wrist_below_shoulder,ket_thuc,0,30,,32,cm,0.1,co,Chỉ trừ khi thấp quá
+arm,momtongJireugi,d01_21,Sai vị trí tay thu về,guard_hand_to_hip,ket_thuc,0,25,,27,cm,0.1,co,
+arm,momtongJireugi,d01_21,Sai vị trí tay thu về,guard_hand_height_vs_hip,ket_thuc,-12,28,-14,30,cm,0.1,co,
+arm,eolgulJireugi,d01_13,Sai vị trí chuẩn bị tay,prep_wrist_height,khoi_the,,,,,cm,0.1,chua_co,
+arm,eolgulJireugi,d01_16,Sai quỹ đạo đòn tay,wrist_path,duong_di,,,,,,0.1,chua_co,Đường thẳng; đỡ của DO_1TAY/DO_2TAY đi hông - vai - trước
+arm,eolgulJireugi,d01_14,Sai vị trí kết thúc tay,wrist_off_centre,ket_thuc,0,9,,11,cm,0.1,khac,"Code đo lệch đường giữa, không đo cổ tay tới thân"
+arm,eolgulJireugi,d01_15,Sai độ cao đòn tay,wrist_height,ket_thuc,,,,,cm,0.1,chua_co,
+arm,eolgulJireugi,d01_21,Sai vị trí tay thu về,guard_hand_to_hip,ket_thuc,0,25,,27,cm,0.1,co,
+arm,eolgulJireugi,d01_21,Sai vị trí tay thu về,guard_hand_height_vs_hip,ket_thuc,-12,28,-14,30,cm,0.1,co,
+arm,araeMakki,d01_13,Sai vị trí chuẩn bị tay,prep_wrist_height,khoi_the,,,,,cm,0.1,chua_co,
+arm,araeMakki,d01_16,Sai quỹ đạo đòn tay,wrist_path,duong_di,,,,,,0.1,chua_co,Đường thẳng; đỡ của DO_1TAY/DO_2TAY đi hông - vai - trước
+arm,araeMakki,d01_14,Sai vị trí kết thúc tay,wrist_to_body,ket_thuc,,,,,cm,0.1,chua_co,
+arm,araeMakki,d01_15,Sai độ cao đòn tay,wrist_height,ket_thuc,,,,,cm,0.1,chua_co,
+arm,araeMakki,d01_21,Sai vị trí tay thu về,guard_hand_to_hip,ket_thuc,0,25,,27,cm,0.1,co,
+arm,araeMakki,d01_21,Sai vị trí tay thu về,guard_hand_height_vs_hip,ket_thuc,-12,28,-14,30,cm,0.1,co,
+arm,eolgulMakki,d01_13,Sai vị trí chuẩn bị tay,prep_wrist_height,khoi_the,,,,,cm,0.1,chua_co,
+arm,eolgulMakki,d01_16,Sai quỹ đạo đòn tay,wrist_path,duong_di,,,,,,0.1,chua_co,Đường thẳng; đỡ của DO_1TAY/DO_2TAY đi hông - vai - trước
+arm,eolgulMakki,d01_14,Sai vị trí kết thúc tay,wrist_to_body,ket_thuc,,,,,cm,0.1,chua_co,
+arm,eolgulMakki,d01_15,Sai độ cao đòn tay,wrist_below_head_target,ket_thuc,0,7,,9,cm,0.1,co,Chỉ trừ khi thấp quá; chuẩn = đầu + 12 cm
+arm,eolgulMakki,d01_21,Sai vị trí tay thu về,guard_hand_to_hip,ket_thuc,0,25,,27,cm,0.1,co,
+arm,eolgulMakki,d01_21,Sai vị trí tay thu về,guard_hand_height_vs_hip,ket_thuc,-12,28,-14,30,cm,0.1,co,
+arm,momtongMakki,d01_13,Sai vị trí chuẩn bị tay,prep_wrist_height,khoi_the,,,,,cm,0.1,chua_co,
+arm,momtongMakki,d01_16,Sai quỹ đạo đòn tay,wrist_path,duong_di,,,,,,0.1,chua_co,Đường thẳng; đỡ của DO_1TAY/DO_2TAY đi hông - vai - trước
+arm,momtongMakki,d01_14,Sai vị trí kết thúc tay,wrist_to_body,ket_thuc,,,,,cm,0.1,chua_co,
+arm,momtongMakki,d01_15,Sai độ cao đòn tay,wrist_below_shoulder,ket_thuc,0,30,,32,cm,0.1,co,Chỉ trừ khi thấp quá
+arm,momtongMakki,d01_21,Sai vị trí tay thu về,guard_hand_to_hip,ket_thuc,0,62,,64,cm,0.1,khac,DO_2TAY (tay thủ ở ngực) chưa được xét riêng
+arm,chigi,d01_13,Sai vị trí chuẩn bị tay,prep_wrist_height,khoi_the,,,,,cm,0.1,chua_co,
+arm,chigi,d01_16,Sai quỹ đạo đòn tay,wrist_path,duong_di,,,,,,0.1,chua_co,Đường thẳng; đỡ của DO_1TAY/DO_2TAY đi hông - vai - trước
+arm,chigi,d01_14,Sai vị trí kết thúc tay,wrist_to_body,ket_thuc,,,,,cm,0.1,chua_co,
+arm,chigi,d01_15,Sai độ cao đòn tay,wrist_below_shoulder,ket_thuc,0,30,,32,cm,0.1,co,Chỉ trừ khi thấp quá
+arm,chigi,d01_21,Sai vị trí tay thu về,guard_hand_to_hip,ket_thuc,0,62,,64,cm,0.1,khac,DO_2TAY (tay thủ ở ngực) chưa được xét riêng
+kick,apChagi,d01_25,Sai độ cao đòn đá,ankle_below_standing_eye,dinh_don,0,0,,2,cm,0.1,khac,So với độ cao mắt lúc đứng thẳng đầu bài; code đã theo
+kick,apChagi,d01_27,Chân đá chưa duỗi đủ,kick_knee_angle,dinh_don,160,180,155,,do,0.1,co,
+kick,apChagi,d01_28,Sai góc xoay chân trụ,support_foot_turn,dinh_don,15,45,4,56,do,0.1,co,Chỉ chấm khi thấy rõ bàn chân trụ
+kick,apChagi,d01_32,Sai kỹ thuật thu chân,knee_above_hip,thu_chan,0,,-2,,cm,0.1,co,Đo khi gối đã gập lại
+kick,apChagi,d01_35,Mất thăng bằng nhẹ,support_foot_shift,ca_don,0,6,,6,cm,0.1,co,Xoay tại chỗ không tính
+kick,apChagi,d03_10,Sai loại đòn đá,kick_type_matches_form,ca_don,,,,,,0.3,co,So tên đòn với bài; cần chọn bài
+kick,apChagi,d03_11,Sai chân thực hiện,kick_leg_matches_form,ca_don,,,,,,0.3,co,So chân đá với bài; cần chọn bài
+kick,apChagi,d03_15,Mất thăng bằng nghiêm trọng,support_foot_shift,ca_don,0,15,,15,cm,0.3,co,Xoay tại chỗ không tính
+kick,apChagi,d03_15,Mất thăng bằng nghiêm trọng,support_knee_angle,dinh_don,140,180,135,,do,0.3,co,Gối trụ trùng. Dưới 140° thì trừ; nhìn ngang dưới 165° chỉ gợi ý chờ duyệt
+kick,dollyoChagi,d01_25,Sai độ cao đòn đá,ankle_below_standing_eye,dinh_don,0,0,,2,cm,0.1,khac,So với độ cao mắt lúc đứng thẳng đầu bài; code đã theo
+kick,dollyoChagi,d01_27,Chân đá chưa duỗi đủ,kick_knee_angle,dinh_don,160,180,155,,do,0.1,co,
+kick,dollyoChagi,d01_28,Sai góc xoay chân trụ,support_foot_turn,dinh_don,120,180,109,,do,0.1,co,Chỉ chấm khi thấy rõ bàn chân trụ
+kick,dollyoChagi,d01_32,Sai kỹ thuật thu chân,knee_above_hip,thu_chan,0,,-2,,cm,0.1,co,Đo khi gối đã gập lại
+kick,dollyoChagi,d01_35,Mất thăng bằng nhẹ,support_foot_shift,ca_don,0,6,,6,cm,0.1,co,Xoay tại chỗ không tính
+kick,dollyoChagi,d03_10,Sai loại đòn đá,kick_type_matches_form,ca_don,,,,,,0.3,co,So tên đòn với bài; cần chọn bài
+kick,dollyoChagi,d03_11,Sai chân thực hiện,kick_leg_matches_form,ca_don,,,,,,0.3,co,So chân đá với bài; cần chọn bài
+kick,dollyoChagi,d03_15,Mất thăng bằng nghiêm trọng,support_foot_shift,ca_don,0,15,,15,cm,0.3,co,Xoay tại chỗ không tính
+kick,dollyoChagi,d03_15,Mất thăng bằng nghiêm trọng,support_knee_angle,dinh_don,140,180,135,,do,0.3,co,Gối trụ trùng. Dưới 140° thì trừ; nhìn ngang dưới 165° chỉ gợi ý chờ duyệt
+kick,yeopChagi,d01_25,Sai độ cao đòn đá,ankle_below_standing_eye,dinh_don,0,0,,2,cm,0.1,khac,So với độ cao mắt lúc đứng thẳng đầu bài; code đã theo
+kick,yeopChagi,d01_27,Chân đá chưa duỗi đủ,kick_knee_angle,dinh_don,160,180,155,,do,0.1,co,
+kick,yeopChagi,d01_28,Sai góc xoay chân trụ,support_foot_turn,dinh_don,120,180,109,,do,0.1,co,Tạm hiểu dop là yeop chagi
+kick,yeopChagi,d01_32,Sai kỹ thuật thu chân,knee_above_hip,thu_chan,0,,-2,,cm,0.1,co,Đo khi gối đã gập lại
+kick,yeopChagi,d01_35,Mất thăng bằng nhẹ,support_foot_shift,ca_don,0,6,,6,cm,0.1,co,Xoay tại chỗ không tính
+kick,yeopChagi,d03_10,Sai loại đòn đá,kick_type_matches_form,ca_don,,,,,,0.3,co,So tên đòn với bài; cần chọn bài
+kick,yeopChagi,d03_11,Sai chân thực hiện,kick_leg_matches_form,ca_don,,,,,,0.3,co,So chân đá với bài; cần chọn bài
+kick,yeopChagi,d03_15,Mất thăng bằng nghiêm trọng,support_foot_shift,ca_don,0,15,,15,cm,0.3,co,Xoay tại chỗ không tính
+kick,yeopChagi,d03_15,Mất thăng bằng nghiêm trọng,support_knee_angle,dinh_don,140,180,135,,do,0.3,co,Gối trụ trùng. Dưới 140° thì trừ; nhìn ngang dưới 165° chỉ gợi ý chờ duyệt
+sequence,all,swapped,Đảo thứ tự hai bước kề nhau,adjacent_steps_swapped,ca_bai,,,,,,0.3,khac,Trừ một lần cho cả cặp; không cộng lỗi thiếu và thừa; code tự trừ khi hai nhịp đều đủ bằng chứng
+sequence,all,restarted,Dừng lại rồi làm lại,steps_repeated,ca_bai,,,,,,0.3,khac,Một lần cho cả cụm; chỉ gợi ý chờ duyệt vì đo trên video thật còn sai; kỹ thuật chấm theo lần làm cuối

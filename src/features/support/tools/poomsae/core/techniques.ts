@@ -1,16 +1,19 @@
 // Port of the Poomsae analysis spec (see docs: analysis/algorithms/poomsae-analysis.md) into TaekLink. Algorithm unchanged; module layout is TaekLink-owned.
+import { AVATAR } from './skeleton';
 import type { Run, Joints } from './skeleton';
 import type { Vec3 } from './types';
-import { jointAngle, tipSpeedRelPelvis, len, sub, clamp01 } from './geometry';
+import { jointAngle, tipSpeedRelPelvis, len, sub, clamp01, median } from './geometry';
 import { power, kickSnap } from './presentation';
-import { DEFAULT_RULES, activeParam, noiseCm, noiseDeg } from './rules';
-import { limbAngles, seenAt, MIN_VIS } from './limbs';
+import { DEFAULT_RULES, activeParam, noiseCm, noiseDeg, stanceTolerancePct } from './rules';
+import { limbAngles, seenAt, sideOn, MIN_VIS } from './limbs';
 import type { LimbJoint } from './limbs';
 import { legScale } from './stance-view';
 import type { ScoringRules } from './rules';
+import { evaluateFootOrientationReliability } from './stance-measurement';
+import { computeStanceTolerance } from './stance-spec';
 
-export interface Issue { key: string; value: number; ideal: [number, number]; unit: 'deg' | 'cm' }
-export interface Technique { name: string; limb: 'arm' | 'leg'; tip: string; t0: number; tPeak: number; /** The frame the limb stops in. */ t: number; /** Last frame of the settled window [t, tHold]: the only frames judged. */ tHold: number; /** The judged frame the faults refer to. */ tJudge: number; /** false: the name is a close call, so none of its own faults are taken. */ confident: boolean; speed: number; power: number; snap: number; extension: number; height: number; issues: Issue[]; dir?: 'an' | 'bakkat'; /** What the same movement is called with the elbow at another angle: a badly bent punch reads as a strike. */ elbowNames?: string[] }
+export interface Issue { key: string; value: number; ideal: [number, number]; unit: 'deg' | 'cm'; /** When it happened, for a fault outside the settled window. */ at?: number; /** Not checked well enough to charge: only offered to a person. */ suggest?: boolean }
+export interface Technique { name: string; limb: 'arm' | 'leg'; tip: string; t0: number; tPeak: number; /** The frame the limb stops in. */ t: number; /** Last frame of the settled window [t, tHold]: the only frames judged. */ tHold: number; /** The judged frame the faults refer to. */ tJudge: number; /** false: the name is a close call, so none of its own faults are taken. */ confident: boolean; speed: number; power: number; snap: number; extension: number; height: number; issues: Issue[]; /** Kicks: the kind of kick holds when the measures are moved by their reading error. */ nameSure?: boolean; dir?: 'an' | 'bakkat'; /** What the same movement is called with the elbow at another angle: a badly bent punch reads as a strike. */ elbowNames?: string[] }
 const KICK_UP = 0.25, MIN_ARM_PEAK = 2, MIN_KICK_PEAK = 3, REACH = 0.54, LOW_SHOULDER = 0.3;
 const iss = (key: string, value: number, ideal: [number, number], unit: 'deg' | 'cm'): Issue => ({ key, value: unit === 'deg' ? Math.round(value) : Math.round(value * 10) / 10, ideal, unit });
 const rel = (r: Run, k: number, n: keyof Joints): Vec3 => sub(r.joints[k][n], r.joints[k].pelvis);
@@ -273,21 +276,114 @@ export function kickFamily(f: { cHip: number; tilt: number; yaw: number }): 'apC
   return 'apChagi';
 }
 
-/** The faults of a kick, on the best frame of its settled window. */
-function judgeKick(r: Run, t: Technique, standingPelvisY: number, rules: ScoringRules): void {
+/** The family stays the same when the features are moved by their reading error. */
+function kickSure(f: { cHip: number; tilt: number; yaw: number }): boolean {
+  const name = kickFamily(f);
+  return [-1, 1].every((s) => [{ ...f, cHip: f.cHip + 0.05 * s }, { ...f, tilt: f.tilt + 5 * s }, { ...f, yaw: f.yaw + 5 * s }].every((n) => kickFamily(n) === name));
+}
+
+const LEG_LANDMARKS = { L: { hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 }, R: { hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 } } as const;
+
+/** Angle on the floor between where the standing foot points and where the kick goes (0 = same way). null when the foot cannot be read. */
+function supportTurn(r: Run, k: number, side: 'L' | 'R', scale: number, footUnit: number): number | null {
+  const w = r.world?.[k], stand = LEG_LANDMARKS[side === 'L' ? 'R' : 'L'], kick = LEG_LANDMARKS[side];
+  if (!w || seenAt(r, k, kick.ankle) < MIN_VIS) return null;
+  const at = (i: number, n: number): Vec3 => ({ x: r.world![i][n * 4] * scale, y: -r.world![i][n * 4 + 1] * scale, z: -r.world![i][n * 4 + 2] * scale });
+  const samples = [];
+  for (let i = Math.max(0, k - 2); i <= Math.min(r.world!.length - 1, k + 2); i++) samples.push({ heel: at(i, stand.heel), toe: at(i, stand.toe) });
+  const heel = at(k, stand.heel), toe = at(k, stand.toe);
+  if (!evaluateFootOrientationReliability({ heel, toe, vis: Math.min(seenAt(r, k, stand.heel), seenAt(r, k, stand.toe)), footUnit, camYawRad: r.heading[k], samples }).observable) return null;
+  const a = at(k, kick.ankle), l = at(k, 23), h = at(k, 24), gx = a.x - (l.x + h.x) / 2, gz = a.z - (l.z + h.z) / 2;
+  // a leg going straight up has no direction on the floor
+  if (Math.hypot(gx, gz) < 0.2) return null;
+  return (Math.abs(wrapA(Math.atan2(toe.x - heel.x, toe.z - heel.z) - Math.atan2(gx, gz))) * 180) / Math.PI;
+}
+
+/** The leg counts as folded again below this knee angle. */
+const FOLDED = 135;
+/**
+ * How high the knee was above the hip once the kicking leg had been folded again (cm). A leg that comes down without folding
+ * is read where it lands. null when the leg was not seen well enough on its way down.
+ */
+function recovery(r: Run, from: number, to: number, side: 'L' | 'R'): { at: number; high: number } | null {
+  const joint: LimbJoint = side === 'L' ? 'kneeL' : 'kneeR';
+  const high = (k: number) => (r.joints[k][('knee' + side) as keyof Joints].y - r.joints[k][('hip' + side) as keyof Joints].y) * 100;
+  let seen = 0, top: { at: number; high: number } | null = null;
+  for (let k = from; k <= to; k++) {
+    const x = limbAngles(r, k, joint);
+    if (x.vis < MIN_VIS) continue;
+    seen++;
+    if (x.bent <= FOLDED && (!top || high(k) > top.high)) top = { at: k, high: high(k) };
+  }
+  if (seen < 3 || seen < 0.8 * (to - from + 1)) return null;
+  return top ?? { at: to, high: high(to) };
+}
+
+/** The foot points must be seen this well for a shift of the standing foot. */
+const FOOT_VIS = 0.7;
+/**
+ * How far the standing foot left its place between frames h and m (cm), read on the picture with the camera's own movement taken
+ * out. Turning on the ball or the heel leaves one end where it was, so the end that moved less counts. null when it cannot be read.
+ */
+function supportShift(r: Run, h: number, m: number, side: 'L' | 'R', scale: number): { at: number; cm: number } | null {
+  const { world, image, camera } = r, f = LEG_LANDMARKS[side === 'L' ? 'R' : 'L'], part = camera?.[h]?.[2];
+  if (!world || !image || !camera || part === undefined) return null;
+  const sizes: number[] = [];
+  for (let k = h; k <= m; k++) {
+    const p = image[k], w = world[k], c = camera[k];
+    if (!p?.length || !c || c[2] !== part || [f.heel, f.toe, f.ankle, f.hip].some((i) => p[i * 3 + 1] < 0.01 || p[i * 3 + 1] > 0.985 || w[i * 4 + 3] < FOOT_VIS)) return null;
+    sizes.push((Math.hypot(w[f.hip * 4] - w[f.ankle * 4], w[f.hip * 4 + 1] - w[f.ankle * 4 + 1]) * scale) / Math.max(1e-6, Math.hypot(p[f.hip * 3] - p[f.ankle * 3], p[f.hip * 3 + 1] - p[f.ankle * 3 + 1])));
+  }
+  const size = median(sizes) * 100, moved = (k: number, i: number) => Math.hypot(image[k][i * 3] - camera[k]![0] - image[h][i * 3] + camera[h]![0], image[k][i * 3 + 1] - camera[k]![1] - image[h][i * 3 + 1] + camera[h]![1]) * size;
+  let out = { at: h, cm: 0 };
+  for (let k = h; k <= m; k++) { const cm = Math.min(moved(k, f.heel), moved(k, f.toe)); if (cm > out.cm) out = { at: k, cm }; }
+  return out;
+}
+
+/** The faults of a kick whose leg is up from frame h to m: on the best frame of its settled window, then on the way down, then the standing leg. */
+function judgeKick(r: Run, t: Technique, standingPelvisY: number, rules: ScoringRules, h: number, m: number, footUnit: number): void {
   const side = t.tip.endsWith('L') ? 'L' : 'R', joint: LimbJoint = side === 'L' ? 'kneeL' : 'kneeR', ankle = side === 'L' ? 27 : 28, frames = window_(r, t), f = faults(r, t);
   const height = activeParam(rules, `${t.name}.height`), straight = activeParam(rules, `${t.name}.knee`);
-  const under = (k: number) => (standingPelvisY - r.joints[k][t.tip as keyof Joints].y) * 100;
-  const up = height ? best(frames, (k) => seenAt(r, k, ankle) >= MIN_VIS, under) : null;
+  // measured against the eyes of the athlete standing upright, so that leaning back during the kick does not lower the mark
+  const eye = standingPelvisY + AVATAR.spine + AVATAR.chestToNeck + AVATAR.neck + AVATAR.headR;
+  const under = (k: number) => (eye - r.joints[k][t.tip as keyof Joints].y) * 100;
+  const headSeen = r.joints.slice(0, Math.round(r.rate)).some((_, k) => seenAt(r, k, 0) >= MIN_VIS);
+  const up = height && headSeen ? best(frames, (k) => seenAt(r, k, ankle) >= MIN_VIS, under) : null;
   if (height && up !== null && under(up) > height.max + noiseCm(rules)) f.add(up, iss('d01_25', under(up), [-100, height.max], 'cm'));
   const ext = straightest(r, frames, joint);
   if (ext) t.extension = ext.deg;
   if (straight && ext && ext.deg < straight.min - noiseDeg(rules)) f.add(ext.at, iss('d01_27', ext.deg, [straight.min, 180], 'deg'));
+  const scale = r.world ? legScale(r.world) : 1, turn = activeParam(rules, `${t.name}.supportTurn`);
+  if (turn) {
+    const read = new Map(frames.map((k) => [k, supportTurn(r, k, side, scale, footUnit)]));
+    const off = (k: number) => Math.max(turn.min - read.get(k)!, read.get(k)! - turn.max);
+    const at = best(frames, (k) => read.get(k) !== null, off);
+    // the direction of a foot is read as roughly as in a stance, so it gets the same margin
+    if (at !== null && off(at) > computeStanceTolerance(stanceTolerancePct(rules)).marginDeg) f.add(at, iss('d01_28', read.get(at)!, [turn.min, turn.max], 'deg'));
+  }
+  const stand = activeParam(rules, 'kickBalance.supportKnee'), knee = stand && straightest(r, frames, side === 'L' ? 'kneeR' : 'kneeL');
+  const buckled = !!stand && !!knee && knee.deg < stand.min - noiseDeg(rules);
+  if (buckled) f.add(knee.at, iss('d03_15', knee.deg, [stand.min, 180], 'deg'));
+  // From the side the picture shows the knee better than the depth estimate, which reads a bent support leg as straight
+  const side2d = activeParam(rules, 'kickBalance.supportKneeSide');
+  if (!buckled && side2d && r.image && sideOn(r, frames[0], frames[frames.length - 1])) {
+    const other = side === 'L' ? 'kneeR' : 'kneeL';
+    const read = frames.flatMap((k) => { const a = limbAngles(r, k, other); return a.a2 !== null && a.vis >= MIN_VIS ? [a.a2] : []; });
+    if (read.length >= 3 && median(read) < side2d.min - noiseDeg(rules)) f.add(frames[0], { ...iss('d03_15', median(read), [side2d.min, 180], 'deg'), suggest: true });
+  }
   f.done();
+  // what follows happens outside the settled window and carries its own time
+  const back = activeParam(rules, `${t.name}.recover`), fold = back && recovery(r, Math.min(m, frames[frames.length - 1] + 1), m, side);
+  if (back && fold && fold.high < back.min - noiseCm(rules)) t.issues.push({ ...iss('d01_32', fold.high, [back.min, back.max], 'cm'), at: time(r, fold.at) });
+  const light = activeParam(rules, 'kickBalance.shift'), strong = activeParam(rules, 'kickBalance.shiftStrong'), shift = light || strong ? supportShift(r, h, m, side, scale) : null;
+  if (!shift || buckled) return;
+  const add = (key: string, max: number) => t.issues.push({ ...iss(key, shift.cm, [0, max], 'cm'), at: time(r, shift.at) });
+  if (strong && shift.cm > strong.max) add('d03_15', strong.max);
+  else if (light && shift.cm > light.max) add('d01_35', light.max);
 }
 
 /** Kicks: ankle ≥0.3 m above the other ankle; family from lateral angle, direction and heading change. */
-export function detectKicks(r: Run, standingPelvisY: number, rules: ScoringRules = DEFAULT_RULES): (Technique & { t1: number })[] {
+export function detectKicks(r: Run, standingPelvisY: number, rules: ScoringRules = DEFAULT_RULES, footUnit = 0.25, /** Names the kick in place of the reading of its path. */ nameFor?: (tip: string, t: number) => string | null): (Technique & { t1: number })[] {
   const out: (Technique & { t1: number })[] = [], fs = r.rate, S = r.joints.length;
   for (const tip of ['ankleL', 'ankleR'] as const) {
     const side = tip.endsWith('L') ? 'L' : 'R', otherTip = side === 'L' ? 'ankleR' : 'ankleL', hipN = (side === 'L' ? 'hipL' : 'hipR') as keyof Joints, kneeN = (side === 'L' ? 'kneeL' : 'kneeR') as keyof Joints;
@@ -318,9 +414,11 @@ export function detectKicks(r: Run, standingPelvisY: number, rules: ScoringRules
       const name = feat ? kickFamily(feat) : (Math.atan2(lat, fwd) * 180) / Math.PI > 55 && (T || turn > 0.7) ? 'yeopChagi' : (T && N > 0.4) || turn > 0.7 ? 'dollyoChagi' : 'apChagi';
       const snap = kickSnap(d[k], peak);
       let end = k; while (end < m && end - k < Math.round(fs * HOLD_S) && u[end + 1] >= 0.7 * g) end++;
-      const t = { name, limb: 'leg' as const, tip, t0: time(r, h), tPeak: time(r, v), t: time(r, k), t1: time(r, m), tHold: time(r, end), tJudge: time(r, k), confident: true, speed: peak, power: power(peak, snap, 'leg'), snap, extension: knee, height: ank.y, issues: [] as Issue[] };
+      const t = { name, limb: 'leg' as const, tip, t0: time(r, h), tPeak: time(r, v), t: time(r, k), t1: time(r, m), tHold: time(r, end), tJudge: time(r, k), confident: true, speed: peak, power: power(peak, snap, 'leg'), snap, extension: knee, height: ank.y, nameSure: m < S - 1 && !!feat && kickSure(feat), issues: [] as Issue[] };
+      const given = nameFor?.(tip, t.t);
+      if (given) { t.name = given as typeof t.name; t.nameSure = true; }
       // the recording ends with the leg still up: it may yet go higher and straighter
-      if (m < S - 1) judgeKick(r, t, standingPelvisY, rules);
+      if (m < S - 1) judgeKick(r, t, standingPelvisY, rules, h, m, footUnit);
       out.push(t);
     }
   }

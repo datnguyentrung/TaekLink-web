@@ -49,4 +49,6 @@ function parseCounts(text: string): Count[] {
 }
 
 export const FORMS: PoomsaeForm[] = Object.entries(DATA).map(([id, text]) => ({ id, name: NAMES[id], counts: parseCounts(text) }));
+/** The forms offered for scoring: Taegeuk 1–8 only. The black belt forms stay readable for results saved with them. */
+export const SCORED_FORMS = FORMS.filter((f) => f.id.startsWith('taegeuk-'));
 export const findForm = (id: string | null | undefined) => FORMS.find((f) => f.id === id) ?? null;

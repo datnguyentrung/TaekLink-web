@@ -9,12 +9,15 @@ import type { FaultGroup } from '../core/rules';
 import { stanceDesc, stanceName, techGloss, techName } from '../core/names';
 import type { SessionSummary, SkeletonTrack } from '../pipeline/session';
 import { FixList } from './FixList';
+import { ReviewList } from './ReviewList';
+import type { Review } from './ReviewList';
+import { reviewable } from '../core/review';
 import { MeasurementDiagnostics } from './SessionPanel';
 import { mmss } from './format';
 import { ScoreCautions, ScoreHeadline, ScoreParts } from './ScoreSummary';
 import styles from './styles/inspector.module.scss';
 
-export type InspectorTab = 'overview' | 'deds' | 'stances' | 'techs';
+export type InspectorTab = 'overview' | 'review' | 'deds' | 'stances' | 'techs';
 
 interface Props {
   report: ScoreReport;
@@ -25,6 +28,8 @@ interface Props {
   replay?: { track: SkeletonTrack; time: number; seek: (t: number) => void };
   /** Run remarks and diagnostics, at the end of the overview. */
   footer?: ReactNode;
+  /** Decisions on the faults; absent when the report was not graded with the model. */
+  review?: Review;
 }
 
 interface Row {
@@ -81,7 +86,7 @@ const deductionGroup = (d: Deduction): FaultGroup | null => {
 };
 
 /** The one place results are read, beside the video: score on top, then tabs. Only the tab body scrolls. */
-export function Inspector({ report, summary, tab, onTabChange, replay, footer }: Props) {
+export function Inspector({ report, summary, tab, onTabChange, replay, footer, review }: Props) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const [groupFilter, setGroupFilter] = useState<'all' | FaultGroup>('all');
   const [levelFilter, setLevelFilter] = useState<'all' | 0.1 | 0.3>('all');
@@ -97,6 +102,8 @@ export function Inspector({ report, summary, tab, onTabChange, replay, footer }:
   const playing = d ? new Set(visibleAt(d.deductions, time)) : null;
   const tabs: [InspectorTab, string, number | null][] = [
     ['overview', 'Tổng quan', null],
+    // only reports graded with the model have suggestions to rule on
+    ...(review && review.base.detail?.pending ? [['review', 'Duyệt', reviewable(review.base).length] as [InspectorTab, string, number]] : []),
     ['deds', 'Lỗi', allDeds.length],
     ['stances', 'Thế tấn', d?.holds.length ?? 0],
     ['techs', 'Đòn', d?.techniques.length ?? 0],
@@ -141,6 +148,7 @@ export function Inspector({ report, summary, tab, onTabChange, replay, footer }:
             {footer}
           </>
         )}
+        {review && tab === 'review' && <ReviewList review={review} seek={replay?.seek} />}
         {d && tab === 'deds' && (
           <>
             {allDeds.length > 0 && (
@@ -236,7 +244,7 @@ export function Inspector({ report, summary, tab, onTabChange, replay, footer }:
             }))}
           />
         )}
-        <p className={styles.disclaimer}>Ước tính từ video, không phải điểm của giám khảo. Chưa gồm điểm trừ theo biên đạo bài quyền.</p>
+        <p className={styles.disclaimer}>Ước tính từ video, không phải điểm của giám khảo.{d?.form ? '' : ' Chưa gồm điểm trừ theo biên đạo bài quyền.'}</p>
       </div>
     </div>
   );

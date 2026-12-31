@@ -1,12 +1,15 @@
+import { SCORED_FORMS } from '../core/forms';
 const GPU_KEY = 'taeklink.poomsae.useGpu';
 
 const FORM_KEY = 'taeklink.poomsae.form';
 
 export function readForm(): string | null {
   try {
-    return window.localStorage.getItem(FORM_KEY) || null;
+    // a form chosen earlier may no longer be offered
+    const saved = window.localStorage.getItem(FORM_KEY);
+    return SCORED_FORMS.some((f) => f.id === saved) ? saved : SCORED_FORMS[0].id;
   } catch {
-    return null;
+    return SCORED_FORMS[0].id;
   }
 }
 

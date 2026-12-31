@@ -48,13 +48,13 @@ function stanceTimeline(read: (StanceName | null)[], rate: number, holds: readon
   return seq.map((n, i) => (last = n ?? last) ?? fallback(i));
 }
 
-export function liveFrames(r: Run, view: StanceView, standing: number, holds: readonly HeldStance[] = [], rules?: ScoringRules): LiveFrame[] {
+export function liveFrames(r: Run, view: StanceView, standing: number, holds: readonly HeldStance[] = [], rules?: ScoringRules, /** Stance names come from the holds alone, never read frame by frame. */ namedByHolds = false): LiveFrame[] {
   const planted = plantedMask(r, 1.1), half = Math.max(2, Math.round(r.rate * 0.1)), S = r.joints.length;
   const read = r.joints.map((_, i) => {
     const a = Math.max(0, i - half), b = Math.min(S - 1, i + half);
     return classifyStance(view.joints.slice(a, b + 1), median(view.heading.slice(a, b + 1)), standing, undefined, rules, undefined, true, view.footUnit, undefined, undefined, r.image?.slice(a, b + 1), view.groundPlane, view.footUnitInfo);
   });
-  const names = stanceTimeline(read.map((st, i) => (planted[i] ? st.name : null)), r.rate, holds, (i) => read[i].name);
+  const names = stanceTimeline(read.map((st, i) => (planted[i] && !namedByHolds ? st.name : null)), r.rate, holds, (i) => (namedByHolds ? 'naranhi' : read[i].name));
   const lifted = liftedMask(r);
   // the one-legged hakdari is a stance, not a kick
   for (const h of holds) if (h.stance === 'hakdari') lifted.fill(false, Math.max(0, h.k0), Math.min(S, h.k1 + 1));
@@ -62,7 +62,7 @@ export function liveFrames(r: Run, view: StanceView, standing: number, holds: re
     const floor = Math.min(j.ankleL.y, j.ankleR.y), st = read[i];
     const kneeL = shownAngle(r, i, 'kneeL'), kneeR = shownAngle(r, i, 'kneeR');
     return {
-      stance: names[i], kicking: lifted[i], moving: !planted[i], sure: planted[i] && st.sure && st.name === names[i], lead: st.lead,
+      stance: names[i], kicking: lifted[i], moving: !planted[i], sure: planted[i] && (namedByHolds || (st.sure && st.name === names[i])), lead: st.lead,
       length: r1(st.length), width: r1(st.width), frontKnee: st.lead === 'R' ? kneeR : st.lead === 'L' ? kneeL : Math.round(st.frontKnee), backKnee: st.lead === 'R' ? kneeL : st.lead === 'L' ? kneeR : Math.round(st.backKnee), weight: Math.round(st.weight * 100), drop: Math.round(st.drop), lean: Math.round(st.lean),
       kneeL, kneeR, elbowL: shownAngle(r, i, 'elbowL'), elbowR: shownAngle(r, i, 'elbowR'),
       wristL: r1((j.wristL.y - j.shoulderL.y) * 100), wristR: r1((j.wristR.y - j.shoulderR.y) * 100), ankleL: r1((j.ankleL.y - floor) * 100), ankleR: r1((j.ankleR.y - floor) * 100),

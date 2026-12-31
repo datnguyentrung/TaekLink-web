@@ -24,6 +24,9 @@ import type { CameraCapture, CameraCaptureKind, CameraHandle } from './frame-sou
 import { DEFAULT_PIPELINE_FLAGS, readPipelineFlags } from './flags';
 import type { PoomsaePipelineFlags } from './flags';
 import { createScoringClient } from './scoring-client';
+import { recognizeActions } from './model-client';
+import { findTemplate } from '../core/model/template';
+import type { FramePrediction } from '../../photo-lab/inference/types';
 import type { ScoringClient } from './scoring-client';
 import { FrameManifest, reconcileFrames } from './reconciler';
 import { PipelineTelemetry } from './telemetry';
@@ -42,6 +45,7 @@ export type SessionPhase =
   | 'analyzing'
   | 'recording'
   | 'draining'
+  | 'recognizing'
   | 'scoring'
   | 'done'
   | 'error';
@@ -93,6 +97,8 @@ export interface SessionState {
   report: ScoreReport | null;
   summary: SessionSummary | null;
   error: string | null;
+  /** The action model could not be reached after the video was analysed; `retryModel()` tries again. */
+  modelError: string | null;
   /** Non-fatal, user-visible remarks (model downgrade, backlog cap, inferred drops). */
   notices: string[];
   /** Recording seconds (live) or video seconds analysed (upload). */
@@ -188,6 +194,7 @@ const INITIAL: SessionState = {
   report: null,
   summary: null,
   error: null,
+  modelError: null,
   notices: [],
   elapsedSec: 0,
   backlogCap: 0,
@@ -243,6 +250,11 @@ export class PoomsaeSession {
   private analysisStartedAt = 0;
   private smoothedEtaSec: number | null = null;
   private samples: PoseSample[] = [];
+  /** The model's labels for the current run; they do not depend on the form or the rules. */
+  private predictions: FramePrediction[] | null = null;
+  private modelAbort: AbortController | null = null;
+  /** What is left to do once the model answers. */
+  private awaitingModel: { samples: PoseSample[]; summary: SessionSummary | null } | null = null;
   /** Follows the camera's own movement; only for the rule that needs it. */
   private follow: { read: ReturnType<typeof createGreyReader>; tracker: CameraTracker } | null = null;
   private resultSeqs: number[] = [];
@@ -448,15 +460,79 @@ export class PoomsaeSession {
     if (this.state.phase !== 'done' || this.samples.length === 0) return;
     const gen = this.generation;
     this.snapshotRules();
+    // a form chosen only now still needs the model's reading
+    if (findTemplate(this.state.formId) && !this.predictions) {
+      this.awaitingModel = { samples: this.samples, summary: this.state.summary };
+      return this.recognizeAndScore(gen);
+    }
     this.scoringClient ??= createScoringClient({ useWorker: this.flags.scoringInWorker });
     const report = await this.scoringClient.score(this.samples, {
       live: true,
       form: this.state.formId,
       viewMode: this.state.viewMode,
       ...this.scoring,
+      ...(this.predictions ? { predictions: this.predictions } : {}),
     });
     if (!this.alive(gen)) return;
     this.patch({ report });
+  }
+
+  /** Another try at the model, on the skeletons already analysed. */
+  retryModel(): void {
+    if (!this.awaitingModel || !this.state.modelError) return;
+    void this.recognizeAndScore(this.generation);
+  }
+
+  /** Asks the model (when the chosen form has a template), then scores. A model failure waits for a retry. */
+  private async recognizeAndScore(gen: number): Promise<void> {
+    const pending = this.awaitingModel;
+    if (!pending) return;
+    try {
+      if (findTemplate(this.state.formId) && !this.predictions) {
+        this.modelAbort?.abort();
+        this.modelAbort = new AbortController();
+        this.patch({ phase: 'recognizing', modelError: null, progress: 0 });
+        try {
+          const predictions = await recognizeActions(pending.samples, {
+            signal: this.modelAbort.signal,
+            onProgress: (progress) => { if (this.alive(gen)) this.patch({ progress }, false); },
+          });
+          if (!this.alive(gen)) return;
+          this.predictions = predictions;
+        } catch (error) {
+          if (!this.alive(gen)) return;
+          this.patch({ modelError: error instanceof Error ? error.message : String(error), progress: null });
+          return;
+        }
+      }
+      this.patch({ phase: 'scoring', modelError: null, progress: null });
+      // Yield so the "scoring" state can paint before scoring starts.
+      await new Promise((r) => setTimeout(r, 30));
+      if (!this.alive(gen)) return;
+      this.scoringClient ??= createScoringClient({ useWorker: this.flags.scoringInWorker });
+      const report = await this.scoringClient.score(pending.samples, {
+        live: true,
+        form: this.state.formId,
+        viewMode: this.state.viewMode,
+        ...this.scoring,
+        ...(this.predictions ? { predictions: this.predictions } : {}),
+      });
+      if (!this.alive(gen)) return;
+      this.awaitingModel = null;
+      const failure = report.failure;
+      this.releaseRunResources();
+      this.patch({
+        phase: failure && !report.detail ? 'error' : 'done',
+        reviewUrl: failure && !report.detail ? null : this.reviewUrl,
+        report,
+        summary: pending.summary,
+        estimate: null,
+        estimateAtSec: 0,
+        error: failure && !report.detail ? failure : null,
+      });
+    } catch (error) {
+      this.fail(gen, error);
+    }
   }
 
   /** The user's answer to `state.gpuPrompt`. */
@@ -677,7 +753,8 @@ export class PoomsaeSession {
   }
 
   private maybeEstimate(): void {
-    if (this.estimating || !this.isEstimating()) return;
+    // graded with the model, nothing is named or faulted before the model has read the whole video
+    if (this.estimating || !this.isEstimating() || findTemplate(this.state.formId)) return;
     const now = performance.now();
     if (now - this.lastEstimateAt < Math.max(this.config.estimateEveryMs, this.lastEstimateCost * 10)) return;
     if (this.samples.length < 60) return;
@@ -1116,10 +1193,7 @@ export class PoomsaeSession {
     this.telemetry?.markAnalysisEnd();
     this.telemetry?.stopLongTaskObserver();
     this.refreshMetrics();
-    this.patch({ phase: 'scoring', remainingFrames: 0, etaSeconds: 0 });
-    // Yield so the "scoring" state can paint before scoring starts.
-    await new Promise((r) => setTimeout(r, 30));
-    if (!this.alive(gen)) return;
+    this.patch({ remainingFrames: 0, etaSeconds: 0 });
 
     const metrics = queue.metrics();
     const baseIntegrity = checkIntegrity(metrics, this.resultSeqs, expectedFrames !== null ? { expectedFrames } : {});
@@ -1140,15 +1214,6 @@ export class PoomsaeSession {
       gapThresholdSec: reconciled.gapThresholdSec,
     };
 
-    this.scoringClient ??= createScoringClient({ useWorker: this.flags.scoringInWorker });
-    const report = await this.scoringClient.score(reconciled.samples, {
-      live: true,
-      form: this.state.formId,
-      viewMode: this.state.viewMode,
-      ...this.scoring,
-    });
-    if (!this.alive(gen)) return;
-
     const info = this.engine!.info;
     const summary: SessionSummary = {
       mode: this.state.mode!,
@@ -1166,21 +1231,11 @@ export class PoomsaeSession {
     if (this.checkpoint && this.sessionId) {
       void this.checkpoint.clear(this.sessionId).catch(() => undefined);
     }
-    const failure = report.failure;
+    // the camera, the pose model and the video are no longer needed, whatever the action model does
     this.releaseRunResources();
-    this.patch({
-      phase: failure && !report.detail ? 'error' : 'done',
-      reviewUrl: failure && !report.detail ? null : this.reviewUrl,
-      report,
-      summary,
-      estimate: null,
-      estimateAtSec: 0,
-      error: failure && !report.detail ? failure : null,
-      metrics,
-      processedFrames: metrics.processed,
-      remainingFrames: 0,
-      etaSeconds: 0,
-    });
+    this.patch({ metrics, summary, processedFrames: metrics.processed, remainingFrames: 0, etaSeconds: 0 });
+    this.awaitingModel = { samples: reconciled.samples, summary };
+    await this.recognizeAndScore(gen);
   }
 
   // ---- teardown ----------------------------------------------------------------------------------------------------
@@ -1220,6 +1275,10 @@ export class PoomsaeSession {
   }
 
   private teardown(): void {
+    this.modelAbort?.abort();
+    this.modelAbort = null;
+    this.awaitingModel = null;
+    this.predictions = null;
     this.abort?.abort();
     this.releaseRunResources();
     if (this.reviewUrl) URL.revokeObjectURL(this.reviewUrl);

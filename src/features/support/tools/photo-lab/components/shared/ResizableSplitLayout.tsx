@@ -6,6 +6,7 @@ interface ResizableSplitLayoutProps {
   rightTop: ReactNode;
   rightBottom: ReactNode;
   initialSplitPercent?: number;
+  viewportFit?: boolean;
   testId?: string;
 }
 
@@ -17,6 +18,7 @@ export function ResizableSplitLayout({
   rightTop,
   rightBottom,
   initialSplitPercent = 50,
+  viewportFit = false,
   testId,
 }: ResizableSplitLayoutProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -48,7 +50,9 @@ export function ResizableSplitLayout({
   return (
     <div
       ref={rootRef}
-      className={`${styles.reviewRoot} ${resizing ? styles.reviewRootResizing : ''}`}
+      className={`${styles.reviewRoot} ${viewportFit ? styles.reviewRootFit : ''} ${
+        resizing ? styles.reviewRootResizing : ''
+      }`}
       style={{ '--pl-split-left': `${splitPercent}%` } as React.CSSProperties}
       data-testid={testId}
     >

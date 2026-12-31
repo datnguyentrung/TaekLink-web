@@ -4,6 +4,7 @@ import type { ScoreReport } from '../core/scoring';
 import type { SessionSummary, SkeletonTrack } from '../pipeline/session';
 import { Inspector } from './Inspector';
 import type { InspectorTab } from './Inspector';
+import type { Review } from './ReviewList';
 import { ReviewPlayer } from './ReviewPlayer';
 import type { PlayerApi } from './ReviewPlayer';
 import type { Mode } from './overlay-renderer';
@@ -18,10 +19,11 @@ interface Props {
   onTabChange: (tab: InspectorTab) => void;
   initialMode?: Mode;
   footer?: ReactNode;
+  review?: Review;
 }
 
 /** After scoring: the replay on the left, everything about the score on the right. Nothing lives below the fold. */
-export function ReviewPanel({ url, report, track, summary, tab, onTabChange, initialMode, footer }: Props) {
+export function ReviewPanel({ url, report, track, summary, tab, onTabChange, initialMode, footer, review }: Props) {
   const player = useRef<PlayerApi>(null);
   const [time, setTime] = useState(0);
   const seek = (t: number) => {
@@ -34,7 +36,7 @@ export function ReviewPanel({ url, report, track, summary, tab, onTabChange, ini
       flush
       stickyArena
       arena={<ReviewPlayer ref={player} url={url} report={report} track={track} summary={summary} onTime={setTime} initialMode={initialMode} />}
-      panel={<Inspector report={report} summary={summary} tab={tab} onTabChange={onTabChange} replay={{ track, time, seek }} footer={footer} />}
+      panel={<Inspector report={report} summary={summary} tab={tab} onTabChange={onTabChange} replay={{ track, time, seek }} footer={footer} review={review} />}
     />
   );
 }

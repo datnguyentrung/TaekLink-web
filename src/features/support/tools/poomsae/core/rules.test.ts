@@ -76,7 +76,7 @@ describe('scoring rules', () => {
     expect(levelOf(DEFAULT_RULES, 'gazeOff')).toBe(0);
     expect(levelOf(DEFAULT_RULES, 'heelTurn')).toBe(0);
     expect(levelOf(DEFAULT_RULES, 'endAway')).toBe(0);
-    expect(levelOf(DEFAULT_RULES, 'swapped')).toBe(0);
+    expect(levelOf(DEFAULT_RULES, 'swapped')).toBe(3);
   });
 
   it('rejects an upside down or impossible range', () => {

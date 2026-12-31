@@ -1,36 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, FileArchive, Play, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { Ban, FileArchive, Info, Play, RefreshCw, RotateCcw, Video, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { VideoDropzone } from '../VideoDropzone';
 import { PoseVideoStage } from '../shared/PoseVideoStage';
 import { ResizableSplitLayout } from '../shared/ResizableSplitLayout';
-import { recomputeSmoothedTimeline } from '../../inference/client-temporal-smoother';
 import { exportDatasetZipFromInference } from '../../inference/export-dataset-frames';
 import { fetchInferenceModels } from '../../inference/model-ws-client';
 import { MultiModelOrchestrator } from '../../inference/multi-model-orchestrator';
+import { upsertEvent } from '../../inference/timeline-reconciler';
 import {
-  createDefaultSmoothingConfig,
+  INFERENCE_SAMPLING_FPS,
+  type FramePrediction,
   type ModelMetadata,
   type ModelRunState,
-  type PredictionResultPayload,
-  type PredictionViewMode,
-  type SmoothingConfig,
   type StreamLandmarkFrame,
 } from '../../inference/types';
 import type { PoseDelegate, PoseModelVariant } from '../../types';
-import { AdvancedSmoothingDrawer } from './AdvancedSmoothingDrawer';
 import { ModelPredictionSidebar } from './ModelPredictionSidebar';
 import { ModelPredictionTimeline } from './ModelPredictionTimeline';
-import { ModelUnderlineTabs } from './ModelUnderlineTabs';
+import { ModelSelectorDropdown } from './ModelSelectorDropdown';
 import styles from '../../styles/photoLab.module.scss';
 
 interface MultiModelInferenceWorkspaceProps {
-  fps: number;
   modelVariant: PoseModelVariant;
   delegate: PoseDelegate;
 }
-
-const SAMPLING_FPS_OPTIONS = [15, 24, 30] as const;
 
 function createInitialModelState(meta: ModelMetadata): ModelRunState {
   return {
@@ -45,13 +39,13 @@ function createInitialModelState(meta: ModelMetadata): ModelRunState {
     summary: null,
     error: meta.error,
     predictions: [],
+    events: [],
     avgE2eMs: 0,
     latestLatencyMs: 0,
   };
 }
 
 export function MultiModelInferenceWorkspace({
-  fps: initialFps,
   modelVariant,
   delegate,
 }: MultiModelInferenceWorkspaceProps) {
@@ -59,7 +53,7 @@ export function MultiModelInferenceWorkspace({
   const orchestratorRef = useRef<MultiModelOrchestrator | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const framesRef = useRef<StreamLandmarkFrame[]>([]);
-  const pendingPredsRef = useRef<Record<string, PredictionResultPayload[]>>({});
+  const pendingPredsRef = useRef<Record<string, FramePrediction[]>>({});
   const e2eSumsRef = useRef<Record<string, { sum: number; count: number }>>({});
 
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -67,27 +61,18 @@ export function MultiModelInferenceWorkspace({
   const [durationSec, setDurationSec] = useState(0);
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
 
   const [modelsLoading, setModelsLoading] = useState(true);
   const [modelsLoadError, setModelsLoadError] = useState<string | null>(null);
   const [modelStates, setModelStates] = useState<ModelRunState[]>([]);
   const [activeModelId, setActiveModelId] = useState<string>('');
 
-  const [samplingFps, setSamplingFps] = useState<number>(
-    SAMPLING_FPS_OPTIONS.includes(initialFps as 15 | 24 | 30) ? initialFps : 30,
-  );
-  const [stride, setStride] = useState<4 | 8>(4);
-  const [viewMode, setViewMode] = useState<PredictionViewMode>('smoothed');
-  const [compensateDelay, setCompensateDelay] = useState<boolean>(true);
-  const [showSmoothing, setShowSmoothing] = useState(false);
-  const [smoothingConfig, setSmoothingConfig] = useState<SmoothingConfig>(() =>
-    createDefaultSmoothingConfig(),
-  );
-
   const [running, setRunning] = useState(false);
   const [extractedCount, setExtractedCount] = useState(0);
   const [estimatedFrames, setEstimatedFrames] = useState(0);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -139,7 +124,7 @@ export function MultiModelInferenceWorkspace({
       const keys = Object.keys(pending);
       if (keys.length === 0) return;
 
-      const snapshot: Record<string, PredictionResultPayload[]> = {};
+      const snapshot: Record<string, FramePrediction[]> = {};
       for (const k of keys) {
         if (pending[k].length > 0) {
           snapshot[k] = pending[k].splice(0);
@@ -151,12 +136,10 @@ export function MultiModelInferenceWorkspace({
         prev.map((m) => {
           const incoming = snapshot[m.modelId];
           if (!incoming || incoming.length === 0) return m;
-          const last = incoming[incoming.length - 1];
           const e2e = e2eSumsRef.current[m.modelId];
           return {
             ...m,
             predictions: [...m.predictions, ...incoming],
-            latestLatencyMs: last.latency.inference_ms,
             avgE2eMs: e2e && e2e.count > 0 ? e2e.sum / e2e.count : m.avgE2eMs,
           };
         }),
@@ -225,20 +208,18 @@ export function MultiModelInferenceWorkspace({
     setGlobalError(null);
 
     const estimatedTotal =
-      durationSec > 0 ? Math.max(1, Math.floor(durationSec * samplingFps) + 1) : 0;
+      durationSec > 0 ? Math.max(1, Math.floor(durationSec * INFERENCE_SAMPLING_FPS) + 1) : 0;
 
     try {
       const result = await orchestrator.run({
         sessionId,
         videoUrl,
         videoId: videoFile?.name ?? 'video',
-        samplingFps,
+        samplingFps: INFERENCE_SAMPLING_FPS,
         totalEstimatedFrames: estimatedTotal,
-        stride,
         modelVariant,
         delegate,
         enabledModelIds: enabledIds,
-        smoothingConfig,
         signal: controller.signal,
         onExtractorMeta: (info) => {
           setEstimatedFrames(info.estimatedFrames);
@@ -259,14 +240,27 @@ export function MultiModelInferenceWorkspace({
             );
           },
           onPrediction: (modelId, pred) => {
-            if (!pendingPredsRef.current[modelId]) pendingPredsRef.current[modelId] = [];
-            pendingPredsRef.current[modelId].push(pred);
-            if (pred.status === 'ok' && pred.latency.e2e_ms !== undefined) {
+            (pendingPredsRef.current[modelId] ??= []).push(...pred.frames);
+            if (pred.latency.e2e_ms !== undefined) {
               const bucket = e2eSumsRef.current[modelId] ?? { sum: 0, count: 0 };
               bucket.sum += pred.latency.e2e_ms;
               bucket.count += 1;
               e2eSumsRef.current[modelId] = bucket;
             }
+            setModelStates((prev) =>
+              prev.map((m) =>
+                m.modelId === modelId
+                  ? { ...m, latestLatencyMs: pred.latency.inference_ms }
+                  : m,
+              ),
+            );
+          },
+          onEvent: (modelId, event) => {
+            setModelStates((prev) =>
+              prev.map((m) =>
+                m.modelId === modelId ? { ...m, events: upsertEvent(m.events, event) } : m,
+              ),
+            );
           },
           onProgress: (modelId, progress) => {
             setModelStates((prev) =>
@@ -318,17 +312,6 @@ export function MultiModelInferenceWorkspace({
     setRunning(false);
   };
 
-  // Recompute smoothed timeline instantly client-side when user adjusts Advanced Smoothing Settings
-  const handleSmoothingChange = (nextCfg: SmoothingConfig) => {
-    setSmoothingConfig(nextCfg);
-    setModelStates((prev) =>
-      prev.map((m) => ({
-        ...m,
-        predictions: recomputeSmoothedTimeline(m.predictions, m.metadata.heads, nextCfg),
-      })),
-    );
-  };
-
   const activeModel = useMemo(
     () => modelStates.find((m) => m.modelId === activeModelId) ?? modelStates[0] ?? null,
     [activeModelId, modelStates],
@@ -337,25 +320,32 @@ export function MultiModelInferenceWorkspace({
   const maxFrameIndex = useMemo(() => {
     if (framesRef.current.length > 0) return framesRef.current.length - 1;
     if (estimatedFrames > 0) return estimatedFrames - 1;
-    return Math.max(0, Math.floor(durationSec * samplingFps));
-  }, [durationSec, estimatedFrames, extractedCount, samplingFps]);
+    return Math.max(0, Math.floor(durationSec * INFERENCE_SAMPLING_FPS));
+  }, [durationSec, estimatedFrames, extractedCount]);
 
   const currentFrameIndex = useMemo(() => {
-    const idx = Math.round(currentTimeSec * samplingFps);
+    const idx = Math.round(currentTimeSec * INFERENCE_SAMPLING_FPS);
     return Math.max(0, Math.min(maxFrameIndex, idx));
-  }, [currentTimeSec, maxFrameIndex, samplingFps]);
+  }, [currentTimeSec, maxFrameIndex]);
 
   const currentPoseFrame = framesRef.current[currentFrameIndex] ?? null;
 
   const seekToFrame = useCallback(
     (frameIdx: number) => {
       const clamped = Math.max(0, Math.min(maxFrameIndex, frameIdx));
-      const sec = clamped / Math.max(1, samplingFps);
+      const sec = clamped / Math.max(1, INFERENCE_SAMPLING_FPS);
       if (videoRef.current) videoRef.current.currentTime = sec;
       setCurrentTimeSec(sec);
     },
-    [maxFrameIndex, samplingFps],
+    [maxFrameIndex],
   );
+
+  const handlePlaybackRateChange = useCallback((rate: number) => {
+    setPlaybackRate(rate);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = rate;
+    }
+  }, []);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -401,7 +391,7 @@ export function MultiModelInferenceWorkspace({
   const canExportZip = Boolean(
     activeModel &&
       framesRef.current.length > 0 &&
-      activeModel.predictions.some((p) => p.status === 'ok'),
+      activeModel.predictions.length > 0,
   );
 
   const handleExportDatasetZip = () => {
@@ -410,17 +400,38 @@ export function MultiModelInferenceWorkspace({
       model: activeModel,
       frames: framesRef.current,
       videoFileName: videoFile?.name,
-      viewMode,
-      compensateDelay,
-      stride,
-      smoothingConfig,
     });
   };
+
+  useEffect(() => {
+    if (!infoOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInfoOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [infoOpen]);
+
+  const activeProgressPct = useMemo(() => {
+    if (!activeModel) return 0;
+    if (activeModel.wsStatus === 'completed') return 100;
+    if (activeModel.progress && activeModel.progress.percent > 0) {
+      return Math.min(100, Math.round(activeModel.progress.percent));
+    }
+    const processed = activeModel.progress?.processed_frames ?? 0;
+    const total = Math.max(1, maxFrameIndex + 1);
+    return processed > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
+  }, [activeModel, maxFrameIndex]);
+
+  const activeP95Ms =
+    activeModel?.summary?.p95_infer_ms ?? activeModel?.progress?.p95_infer_ms ?? 0;
+  const activeThroughputFps =
+    activeModel?.summary?.avg_throughput_fps ?? activeModel?.progress?.throughput_fps ?? 0;
 
   if (modelsLoading) {
     return (
       <div className={styles.inferStatusBox}>
-        Đang tải metadata 3 model từ Backend Python...
+        Đang tải metadata model từ Backend Python...
       </div>
     );
   }
@@ -442,101 +453,32 @@ export function MultiModelInferenceWorkspace({
         <VideoDropzone onSelectFile={handleSelectVideo} />
       ) : (
         <>
-          <div className={styles.inferControlBar}>
+          <div className={styles.inferControlBarCompact}>
             <div className={styles.inferControlGroup}>
-              <label className={styles.inferInlineField}>
-                <span>FPS</span>
-                <select
-                  className={styles.selectInput}
-                  value={samplingFps}
-                  disabled={running}
-                  onChange={(e) => setSamplingFps(Number(e.target.value))}
-                >
-                  {SAMPLING_FPS_OPTIONS.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className={styles.inferInlineField}>
-                <span>Stride</span>
-                <select
-                  className={styles.selectInput}
-                  value={stride}
-                  disabled={running}
-                  onChange={(e) => setStride(Number(e.target.value) as 4 | 8)}
-                >
-                  <option value={4}>4 (Mịn)</option>
-                  <option value={8}>8 (Nhanh)</option>
-                </select>
-              </label>
-
-              <div className={styles.inferViewToggle} role="group" aria-label="Chế độ hiển thị dự đoán">
-                {(['raw', 'smoothed', 'compare'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={`${styles.inferViewBtn} ${viewMode === mode ? styles.inferViewBtnActive : ''}`}
-                    onClick={() => setViewMode(mode)}
-                  >
-                    {mode === 'raw' ? 'Raw' : mode === 'smoothed' ? 'Smoothed' : 'Compare'}
-                  </button>
-                ))}
-              </div>
-
-              <label
-                className={styles.checkboxRow}
-                title="Dịch mốc hiển thị về tâm cửa sổ 64-frame (+ bù trễ smoothing) để nhãn khớp chính xác với hình ảnh video"
-              >
-                <input
-                  type="checkbox"
-                  checked={compensateDelay}
-                  onChange={(e) => setCompensateDelay(e.target.checked)}
-                />
-                <span>Bù trễ đồng bộ hình</span>
-              </label>
+              <ModelSelectorDropdown
+                models={modelStates}
+                activeModelId={activeModelId}
+                totalFrames={maxFrameIndex + 1}
+                running={running}
+                onSelectModel={setActiveModelId}
+                onToggleModelEnabled={(modelId, enabled) =>
+                  setModelStates((prev) =>
+                    prev.map((item) =>
+                      item.modelId === modelId ? { ...item, enabled } : item,
+                    ),
+                  )
+                }
+              />
             </div>
 
             <div className={styles.inferControlGroup}>
-              {modelStates.map((m) => (
-                <label key={m.modelId} className={styles.checkboxRow}>
-                  <input
-                    type="checkbox"
-                    checked={m.enabled}
-                    disabled={running}
-                    onChange={(e) =>
-                      setModelStates((prev) =>
-                        prev.map((item) =>
-                          item.modelId === m.modelId
-                            ? { ...item, enabled: e.target.checked }
-                            : item,
-                        ),
-                      )
-                    }
-                  />
-                  <span>{m.modelId}</span>
-                </label>
-              ))}
-            </div>
-
-            <div className={styles.inferControlGroup}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowSmoothing((v) => !v)}
-                data-testid="toggle-smoothing-settings-btn"
-              >
-                <SlidersHorizontal size={14} /> Smoothing
-              </Button>
               {running ? (
                 <Button variant="secondary" size="sm" onClick={handleCancel}>
-                  <Ban size={14} /> Hủy
+                  <Ban size={14} aria-hidden="true" /> Hủy
                 </Button>
               ) : (
                 <Button variant="primary" size="sm" onClick={() => void handleStart()}>
-                  <Play size={14} /> Chạy 3 model
+                  <Play size={14} aria-hidden="true" /> Chạy
                 </Button>
               )}
               <Button
@@ -547,10 +489,17 @@ export function MultiModelInferenceWorkspace({
                 title="Xuất ZIP gồm dataset_frames.csv (19 cột), pose_landmarks.csv (9 cột) và inference_metadata.json"
                 data-testid="export-dataset-zip-btn"
               >
-                <FileArchive size={14} /> Xuất ZIP
+                <FileArchive size={14} aria-hidden="true" /> ZIP
               </Button>
-              <Button variant="secondary" size="sm" onClick={handleReset} disabled={running}>
-                Reset
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleReset}
+                disabled={running}
+                aria-label="Reset kết quả inference"
+                title="Reset"
+              >
+                <RotateCcw size={14} aria-hidden="true" />
               </Button>
               <Button
                 variant="ghost"
@@ -561,8 +510,21 @@ export function MultiModelInferenceWorkspace({
                   setVideoUrl(null);
                   setVideoFile(null);
                 }}
+                aria-label="Đổi video khác"
+                title="Đổi video"
               >
-                Đổi video
+                <Video size={14} aria-hidden="true" />
+              </Button>
+              <Button
+                variant={infoOpen ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setInfoOpen((v) => !v)}
+                aria-label="Xem thông số chi tiết"
+                aria-expanded={infoOpen}
+                title="Thông số chi tiết & phím tắt"
+                data-testid="inference-telemetry-toggle"
+              >
+                <Info size={14} aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -573,23 +535,11 @@ export function MultiModelInferenceWorkspace({
             </div>
           ) : null}
 
-          {showSmoothing ? (
-            <AdvancedSmoothingDrawer
-              config={smoothingConfig}
-              onChange={handleSmoothingChange}
-            />
-          ) : null}
-
-          <ModelUnderlineTabs
-            models={modelStates}
-            activeModelId={activeModelId}
-            totalFrames={maxFrameIndex + 1}
-            onSelectModel={setActiveModelId}
-          />
-
           {activeModel ? (
             <ResizableSplitLayout
               testId="inference-lab-split-layout"
+              initialSplitPercent={46}
+              viewportFit
               left={
                 <PoseVideoStage
                   videoRef={videoRef}
@@ -600,32 +550,70 @@ export function MultiModelInferenceWorkspace({
                   isPlaying={isPlaying}
                   imageLandmarks={currentPoseFrame?.imageLandmarks ?? null}
                   poseDetected={Boolean(currentPoseFrame?.poseDetected)}
+                  fillHeight
                   onLoadedMetadata={() => {
-                    if (videoRef.current && Number.isFinite(videoRef.current.duration)) {
-                      setDurationSec(videoRef.current.duration);
+                    if (videoRef.current) {
+                      videoRef.current.playbackRate = playbackRate;
+                      if (Number.isFinite(videoRef.current.duration)) {
+                        setDurationSec(videoRef.current.duration);
+                      }
                     }
                   }}
                   onTimeUpdate={setCurrentTimeSec}
                   onEnded={() => setIsPlaying(false)}
                   onTogglePlay={togglePlay}
                   onStepFrame={(dir) => seekToFrame(currentFrameIndex + dir)}
+                  playbackRate={playbackRate}
+                  onPlaybackRateChange={handlePlaybackRateChange}
+                  overlayTopRight={
+                    activeModel.wsStatus !== 'idle' ? (
+                      <button
+                        type="button"
+                        className={styles.videoMetricsPill}
+                        onClick={() => setInfoOpen(true)}
+                        title="Bấm để xem đầy đủ thông số inference"
+                        data-testid="video-metrics-pill"
+                      >
+                        <span
+                          className={`${styles.videoMetricsDot} ${
+                            activeModel.wsStatus === 'completed'
+                              ? styles.videoMetricsDotOk
+                              : activeModel.wsStatus === 'error'
+                                ? styles.videoMetricsDotErr
+                                : styles.videoMetricsDotLive
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {activeModel.wsStatus === 'streaming' ||
+                        activeModel.wsStatus === 'connecting' ? (
+                          <span>{activeProgressPct}%</span>
+                        ) : null}
+                        {activeP95Ms > 0 ? <span>{activeP95Ms.toFixed(1)}ms</span> : null}
+                        {activeThroughputFps > 0 ? (
+                          <span>{activeThroughputFps.toFixed(1)}fps</span>
+                        ) : null}
+                        {activeModel.events.length > 0 ? (
+                          <span>{activeModel.events.length}</span>
+                        ) : null}
+                      </button>
+                    ) : null
+                  }
                   extraRight={
-                    <span className={styles.pillMuted}>
-                      {extractedCount} frames đã trích xuất
-                    </span>
+                    extractedCount > 0 ? (
+                      <span
+                        className={styles.inferCompactValue}
+                        title={`${extractedCount} frames đã trích xuất`}
+                      >
+                        {extractedCount}f
+                      </span>
+                    ) : null
                   }
                 />
               }
               rightTop={
                 <ModelPredictionSidebar
                   model={activeModel}
-                  currentTimeSec={currentTimeSec}
                   currentFrameIndex={currentFrameIndex}
-                  maxFrameIndex={maxFrameIndex}
-                  viewMode={viewMode}
-                  compensateDelay={compensateDelay}
-                  stride={stride}
-                  smoothingConfig={smoothingConfig}
                 />
               }
               rightBottom={
@@ -633,14 +621,77 @@ export function MultiModelInferenceWorkspace({
                   model={activeModel}
                   currentFrameIndex={currentFrameIndex}
                   maxFrameIndex={maxFrameIndex}
-                  viewMode={viewMode}
-                  compensateDelay={compensateDelay}
-                  stride={stride}
-                  smoothingConfig={smoothingConfig}
                   onSeekFrame={seekToFrame}
                 />
               }
             />
+          ) : null}
+
+          {infoOpen && activeModel ? (
+            <div
+              className={styles.inferModalBackdrop}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Thông số inference chi tiết"
+              onClick={() => setInfoOpen(false)}
+              data-testid="model-telemetry"
+            >
+              <div
+                className={styles.inferModalCard}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className={styles.inferModalHeader}>
+                  <strong>{activeModel.metadata.display_name}</strong>
+                  <button
+                    type="button"
+                    className={styles.inferMiniIconBtn}
+                    onClick={() => setInfoOpen(false)}
+                    aria-label="Đóng thông số"
+                  >
+                    <X size={15} aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className={styles.inferTelemetryGrid}>
+                  <div className={styles.inferTelemetryItem}>
+                    <span className={styles.inferMiniLabel}>WS</span>
+                    <strong>{activeModel.wsStatus.toUpperCase()}</strong>
+                  </div>
+                  <div className={styles.inferTelemetryItem}>
+                    <span className={styles.inferMiniLabel}>Tiến độ</span>
+                    <strong>{activeProgressPct}%</strong>
+                  </div>
+                  <div className={styles.inferTelemetryItem}>
+                    <span className={styles.inferMiniLabel}>Infer p95</span>
+                    <strong>{activeP95Ms.toFixed(2)} ms</strong>
+                  </div>
+                  <div className={styles.inferTelemetryItem}>
+                    <span className={styles.inferMiniLabel}>E2E TB</span>
+                    <strong>{activeModel.avgE2eMs.toFixed(1)} ms</strong>
+                  </div>
+                  <div className={styles.inferTelemetryItem}>
+                    <span className={styles.inferMiniLabel}>Throughput</span>
+                    <strong>{activeThroughputFps.toFixed(1)} FPS</strong>
+                  </div>
+                  <div className={styles.inferTelemetryItem}>
+                    <span className={styles.inferMiniLabel}>Động tác</span>
+                    <strong>{activeModel.events.length}</strong>
+                  </div>
+                </div>
+
+                <div className={styles.inferModalMeta}>
+                  <span>Frames trích xuất: {extractedCount}</span>
+                  <span>FPS mẫu: {activeModel.metadata.fps}</span>
+                  <span>Độ trễ: {activeModel.metadata.delay_frames}f</span>
+                </div>
+
+                <div className={styles.inferModalShortcuts}>
+                  <span><kbd>Space</kbd> Phát/Dừng</span>
+                  <span><kbd>←</kbd>/<kbd>→</kbd> ±1 frame</span>
+                  <span><kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> ±5 frames</span>
+                </div>
+              </div>
+            </div>
           ) : null}
         </>
       )}

@@ -1,113 +1,74 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ZoomIn, ZoomOut } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import {
-  buildTimelineChips,
-  estimateSmoothingDelayFrames,
-  findWarmupRange,
-  getAlignedPredictionPosition,
-} from '../../inference/timeline-reconciler';
-import type {
-  ModelRunState,
-  PredictionViewMode,
-  SmoothingConfig,
-} from '../../inference/types';
+import { Eye, EyeOff, LocateFixed, ZoomIn, ZoomOut } from 'lucide-react';
+import { formatTechnique } from '../../inference/timeline-reconciler';
+import type { ModelRunState } from '../../inference/types';
 import styles from '../../styles/photoLab.module.scss';
 
 interface ModelPredictionTimelineProps {
   model: ModelRunState;
   currentFrameIndex: number;
   maxFrameIndex: number;
-  viewMode: PredictionViewMode;
-  compensateDelay: boolean;
-  stride: 4 | 8;
-  smoothingConfig: SmoothingConfig;
   onSeekFrame: (frameIndex: number) => void;
 }
 
-const TRACKS: readonly ('stance' | 'arm' | 'kick')[] = ['stance', 'arm', 'kick'];
+type TrackHead = 'stance' | 'arm' | 'kick';
+
+const TRACKS: readonly TrackHead[] = ['stance', 'arm', 'kick'];
+
+const TRACK_COLORS: Record<TrackHead, string> = {
+  stance: '#059669',
+  arm: '#0284c7',
+  kick: '#d97706',
+};
+
+const TRACK_LINE_COLORS: Record<TrackHead, string> = {
+  stance: '#34d399',
+  arm: '#38bdf8',
+  kick: '#fbbf24',
+};
+
+const TRACK_LABELS: Record<TrackHead, string> = {
+  stance: 'Tấn (STANCE)',
+  arm: 'Tay (ARM)',
+  kick: 'Chân (KICK)',
+};
 
 export function ModelPredictionTimeline({
   model,
   currentFrameIndex,
   maxFrameIndex,
-  viewMode,
-  compensateDelay,
-  stride,
-  smoothingConfig,
   onSeekFrame,
 }: ModelPredictionTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [followPlayhead, setFollowPlayhead] = useState(true);
-
-  const effectiveMode: 'raw' | 'smoothed' = viewMode === 'raw' ? 'raw' : 'smoothed';
-  const totalFrames = Math.max(1, maxFrameIndex + 1);
-
-  const alignForHead = (head: 'stance' | 'arm' | 'kick') => ({
-    compensateDelay,
-    smoothingExtraDelayFrames:
-      effectiveMode === 'smoothed'
-        ? estimateSmoothingDelayFrames(smoothingConfig, head, stride)
-        : 0,
+  const [lineVisible, setLineVisible] = useState<Record<TrackHead, boolean>>({
+    stance: true,
+    arm: true,
+    kick: true,
   });
 
-  const warmup = useMemo(
-    () =>
-      findWarmupRange(model.predictions, {
-        compensateDelay,
-        smoothingExtraDelayFrames:
-          effectiveMode === 'smoothed'
-            ? estimateSmoothingDelayFrames(smoothingConfig, 'stance', stride)
-            : 0,
-      }),
-    [compensateDelay, effectiveMode, model.predictions, smoothingConfig, stride],
-  );
+  const toggleLine = (head: TrackHead) => {
+    setLineVisible((prev) => ({ ...prev, [head]: !prev[head] }));
+  };
 
-  const chipsByHead = useMemo(
-    () => ({
-      stance: buildTimelineChips(model.predictions, 'stance', effectiveMode, alignForHead('stance')),
-      arm: buildTimelineChips(model.predictions, 'arm', effectiveMode, alignForHead('arm')),
-      kick: buildTimelineChips(model.predictions, 'kick', effectiveMode, alignForHead('kick')),
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [compensateDelay, effectiveMode, model.predictions, smoothingConfig, stride],
-  );
+  const totalFrames = Math.max(1, maxFrameIndex + 1);
 
-  // Confidence curve SVG aligned to the exact same frame coordinate as the chips
   const confSvg = useMemo(() => {
-    const okPreds = model.predictions.filter((p) => p.status === 'ok' && p.heads);
-    if (okPreds.length < 2) return null;
+    if (model.predictions.length < 2) return null;
     const W = 1000;
     const H = 88;
-    const pts = (head: 'stance' | 'arm' | 'kick') => {
-      const align = alignForHead(head);
-      return okPreds
+    const pts = (head: 'stance' | 'arm' | 'kick') =>
+      model.predictions
         .map((p) => {
-          const pos = getAlignedPredictionPosition(p, align);
-          const x = (pos.frameIndex / Math.max(1, maxFrameIndex)) * W;
-          const pair = p.heads?.[head];
-          const conf = pair
-            ? effectiveMode === 'raw'
-              ? pair.raw.confidence
-              : pair.smoothed.confidence
-            : 0;
-          const y = H - conf * (H - 10) - 5;
+          const x = (p.frame_index / Math.max(1, maxFrameIndex)) * W;
+          const y = H - (p.heads[head]?.confidence ?? 0) * (H - 10) - 5;
           return `${x.toFixed(1)},${y.toFixed(1)}`;
         })
         .join(' ');
-    };
-    return {
-      W,
-      H,
-      stance: pts('stance'),
-      arm: pts('arm'),
-      kick: pts('kick'),
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compensateDelay, effectiveMode, maxFrameIndex, model.predictions, smoothingConfig, stride]);
+    return { W, H, stance: pts('stance'), arm: pts('arm'), kick: pts('kick') };
+  }, [maxFrameIndex, model.predictions]);
 
-  // Only scroll when playhead actually exits the visible viewport (never jitter on single-frame steps)
   useEffect(() => {
     if (!followPlayhead || zoom <= 1) return;
     const el = scrollRef.current;
@@ -126,101 +87,137 @@ export function ModelPredictionTimeline({
   };
 
   const playheadPct = (currentFrameIndex / Math.max(1, maxFrameIndex)) * 100;
-  const warmupWidthPct = warmup ? ((warmup.endFrame + 1) / totalFrames) * 100 : 0;
 
   return (
-    <>
-      <div className={styles.timelineHeader}>
-        <span className={styles.sectionTitle}>
-          Confidence &amp; 3 Timeline độc lập ({effectiveMode.toUpperCase()}
-          {compensateDelay ? ' · Đã bù trễ' : ' · Causal gốc'})
-        </span>
-        <div className={styles.zoomControls}>
-          <Button
-            variant="ghost"
-            size="sm"
+    <div className={styles.inferTimelineWrap}>
+      <div className={styles.inferTimelineToolbar}>
+        <div className={styles.inferLegendCompact}>
+          <button
+            type="button"
+            className={`${styles.inferLegendBtn} ${styles.legendLower} ${
+              !lineVisible.stance ? styles.legendHidden : ''
+            }`}
+            onClick={() => toggleLine('stance')}
+            aria-pressed={lineVisible.stance}
+            title={`${lineVisible.stance ? 'Ẩn' : 'Hiện'} đường Tấn (STANCE)`}
+          >
+            ● Stance
+          </button>
+          <button
+            type="button"
+            className={`${styles.inferLegendBtn} ${styles.legendUpper} ${
+              !lineVisible.arm ? styles.legendHidden : ''
+            }`}
+            onClick={() => toggleLine('arm')}
+            aria-pressed={lineVisible.arm}
+            title={`${lineVisible.arm ? 'Ẩn' : 'Hiện'} đường Tay (ARM)`}
+          >
+            ● Arm
+          </button>
+          <button
+            type="button"
+            className={`${styles.inferLegendBtn} ${styles.legendRoot} ${
+              !lineVisible.kick ? styles.legendHidden : ''
+            }`}
+            onClick={() => toggleLine('kick')}
+            aria-pressed={lineVisible.kick}
+            title={`${lineVisible.kick ? 'Ẩn' : 'Hiện'} đường Chân (KICK)`}
+          >
+            ● Kick
+          </button>
+        </div>
+
+        <div className={styles.inferZoomBar}>
+          <button
+            type="button"
+            className={styles.inferMiniIconBtn}
             onClick={() => setZoom((z) => Math.max(1, z - 0.5))}
             disabled={zoom <= 1}
             aria-label="Thu nhỏ timeline"
+            title="Thu nhỏ"
           >
-            <ZoomOut size={14} />
-          </Button>
-          <span className={styles.zoomLabel}>{zoom.toFixed(1)}x</span>
-          <Button
-            variant="ghost"
-            size="sm"
+            <ZoomOut size={13} aria-hidden="true" />
+          </button>
+          <span className={styles.inferZoomVal}>{zoom.toFixed(1)}x</span>
+          <button
+            type="button"
+            className={styles.inferMiniIconBtn}
             onClick={() => setZoom((z) => Math.min(8, z + 0.5))}
             disabled={zoom >= 8}
             aria-label="Phóng to timeline"
+            title="Phóng to"
           >
-            <ZoomIn size={14} />
-          </Button>
-          {[1, 2, 4].map((preset) => (
-            <Button
-              key={preset}
-              variant={zoom === preset ? 'primary' : 'ghost'}
-              size="sm"
-              onClick={() => setZoom(preset)}
-            >
-              {preset}x
-            </Button>
-          ))}
-          <label className={styles.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={followPlayhead}
-              onChange={(e) => setFollowPlayhead(e.target.checked)}
-            />
-            <span>Bám playhead</span>
-          </label>
+            <ZoomIn size={13} aria-hidden="true" />
+          </button>
+
+          <div className={styles.inferZoomPresets} role="group" aria-label="Mức phóng to">
+            {[1, 2, 4].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={`${styles.inferZoomPresetBtn} ${
+                  zoom === preset ? styles.inferZoomPresetBtnActive : ''
+                }`}
+                onClick={() => setZoom(preset)}
+              >
+                {preset}x
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={`${styles.inferMiniIconBtn} ${
+              followPlayhead ? styles.inferMiniIconBtnActive : ''
+            }`}
+            onClick={() => setFollowPlayhead((v) => !v)}
+            aria-pressed={followPlayhead}
+            aria-label="Bám playhead"
+            title={followPlayhead ? 'Đang bám playhead' : 'Tắt bám playhead'}
+          >
+            <LocateFixed size={13} aria-hidden="true" />
+          </button>
         </div>
       </div>
 
-      <div className={styles.energyLegend}>
-        <span className={styles.legendUpper}>● ARM</span>
-        <span className={styles.legendLower}>● STANCE</span>
-        <span className={styles.legendRoot}>● KICK</span>
-        <span className={styles.pillMuted}>
-          Bấm biểu đồ để tua · Phím ←/→ tua từng frame (Shift+←/→ tua 5 frames)
-        </span>
-      </div>
-
-      <div ref={scrollRef} className={styles.timelineScroll}>
+      <div
+        ref={scrollRef}
+        className={`${styles.inferTimelineBody} ${
+          zoom > 1 ? styles.inferTimelineBodyScrollable : ''
+        }`}
+      >
         <div
-          className={styles.timelineScrollInner}
-          style={{ width: `${zoom * 100}%`, position: 'relative' }}
+          className={styles.inferTimelineInner}
+          style={{ width: `${zoom * 100}%` }}
         >
-          <div className={styles.trackRow}>
-            <span className={styles.trackLabel}>CONF</span>
+          <div className={styles.inferConfChartRow}>
+            <span className={styles.inferTrackTag}>CONF</span>
             <div
-              style={{ width: '100%', cursor: 'ew-resize', position: 'relative' }}
+              className={styles.inferConfChartStage}
               onClick={(e) => handleScrub(e.clientX, e.currentTarget.getBoundingClientRect())}
             >
               <svg
                 viewBox={`0 0 ${confSvg?.W ?? 1000} ${confSvg?.H ?? 88}`}
-                className={styles.energySvg}
+                className={styles.inferConfSvg}
                 preserveAspectRatio="none"
               >
-                {warmup ? (
-                  <rect
-                    x={0}
-                    y={0}
-                    width={((warmup.endFrame + 1) / totalFrames) * (confSvg?.W ?? 1000)}
-                    height={confSvg?.H ?? 88}
-                    fill="rgba(251, 191, 36, 0.16)"
-                  />
-                ) : null}
                 {confSvg ? (
                   <>
-                    <polyline points={confSvg.arm} fill="none" stroke="#38bdf8" strokeWidth="2" />
-                    <polyline points={confSvg.stance} fill="none" stroke="#34d399" strokeWidth="2" />
-                    <polyline
-                      points={confSvg.kick}
-                      fill="none"
-                      stroke="#fbbf24"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 2"
-                    />
+                    {lineVisible.arm ? (
+                      <polyline points={confSvg.arm} fill="none" stroke="#38bdf8" strokeWidth="2" />
+                    ) : null}
+                    {lineVisible.stance ? (
+                      <polyline points={confSvg.stance} fill="none" stroke="#34d399" strokeWidth="2" />
+                    ) : null}
+                    {lineVisible.kick ? (
+                      <polyline
+                        points={confSvg.kick}
+                        fill="none"
+                        stroke="#fbbf24"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 2"
+                      />
+                    ) : null}
                   </>
                 ) : null}
                 <line
@@ -235,69 +232,78 @@ export function ModelPredictionTimeline({
             </div>
           </div>
 
-          {TRACKS.map((head) => {
-            const chips = chipsByHead[head];
-            return (
-              <div key={head} className={styles.trackRow}>
-                <span className={styles.trackLabel}>{head.toUpperCase()}</span>
-                <div
-                  className={styles.trackLane}
-                  onClick={(e) => handleScrub(e.clientX, e.currentTarget.getBoundingClientRect())}
-                >
-                  {warmupWidthPct > 0 ? (
-                    <div
-                      className={styles.inferWarmupZone}
-                      style={{ width: `${warmupWidthPct}%` }}
-                      title={`Warm-up frames 0–${warmup?.endFrame}`}
+          <div className={styles.inferTrackStack}>
+            {TRACKS.map((head) => {
+              const events = model.events.filter((e) => e.group === head);
+              const isVisible = lineVisible[head];
+              return (
+                <div key={head} className={styles.inferTrackRow}>
+                  <span
+                    className={`${styles.inferTrackTag} ${!isVisible ? styles.legendHidden : ''}`}
+                    style={{ color: isVisible ? TRACK_COLORS[head] : undefined }}
+                  >
+                    <button
+                      type="button"
+                      className={styles.trackEyeBtn}
+                      onClick={() => toggleLine(head)}
+                      aria-pressed={isVisible}
+                      aria-label={`${isVisible ? 'Ẩn' : 'Hiện'} đường ${TRACK_LABELS[head]} trên biểu đồ CONF`}
+                      title={`${isVisible ? 'Ẩn' : 'Hiện'} đường ${TRACK_LABELS[head]}`}
+                      data-testid={`toggle-conf-${head}`}
+                      style={{ color: isVisible ? TRACK_LINE_COLORS[head] : undefined }}
                     >
-                      WARM-UP
-                    </div>
-                  ) : null}
-                  {chips.map((chip) => {
-                    const left = (chip.startFrame / totalFrames) * 100;
-                    // Exact non-overlapping width proportional to covered frames
-                    const width = ((chip.endFrame - chip.startFrame + 1) / totalFrames) * 100;
-                    const chipClass = chip.isLowConfidence
-                      ? styles.inferChipLowConf
-                      : chip.isNone
-                        ? styles.inferChipNone
-                        : styles.chipVerified;
-                    return (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        tabIndex={-1}
-                        className={`${styles.trackChip} ${chipClass}`}
-                        style={{
-                          left: `${left}%`,
-                          width: `${width}%`,
-                          boxSizing: 'border-box',
-                          borderRight: '1px solid rgba(255, 255, 255, 0.25)',
-                          overflow: 'hidden',
-                        }}
-                        title={`${chip.label} (${Math.round(chip.confidence * 100)}%) · f${chip.startFrame}–f${chip.endFrame}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSeekFrame(Math.round((chip.startFrame + chip.endFrame) / 2));
-                        }}
-                      >
-                        <span className={styles.inferChipText}>
-                          {chip.isLowConfidence ? 'LOW' : chip.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+                      {isVisible ? (
+                        <Eye size={13} aria-hidden="true" />
+                      ) : (
+                        <EyeOff size={13} aria-hidden="true" />
+                      )}
+                    </button>
+                    <span>{head.toUpperCase()}</span>
+                  </span>
                   <div
-                    className={styles.inferPlayheadLine}
-                    style={{ left: `${playheadPct}%` }}
-                    aria-hidden="true"
-                  />
+                    className={styles.inferTrackLane}
+                    onClick={(e) => handleScrub(e.clientX, e.currentTarget.getBoundingClientRect())}
+                  >
+                    {events.map((event) => {
+                      const left = (event.start_frame / totalFrames) * 100;
+                      const width = ((event.end_frame - event.start_frame + 1) / totalFrames) * 100;
+                      const technique = formatTechnique(event.label, event.side);
+                      return (
+                        <button
+                          key={event.start_frame}
+                          type="button"
+                          tabIndex={-1}
+                          className={`${styles.trackChip} ${styles.chipVerified}`}
+                          style={{
+                            left: `${left}%`,
+                            width: `${width}%`,
+                            boxSizing: 'border-box',
+                            borderRight: '1px solid rgba(255, 255, 255, 0.25)',
+                            overflow: 'hidden',
+                            background: TRACK_COLORS[head],
+                          }}
+                          title={`${technique} (${Math.round(event.confidence * 100)}%) · f${event.start_frame}–f${event.end_frame}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSeekFrame(Math.round((event.start_frame + event.end_frame) / 2));
+                          }}
+                        >
+                          <span className={styles.inferChipText}>{technique}</span>
+                        </button>
+                      );
+                    })}
+                    <div
+                      className={styles.inferPlayheadLine}
+                      style={{ left: `${playheadPct}%` }}
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -8,12 +8,13 @@ export const PHASE_LABEL: Record<SessionPhase, string> = {
   analyzing: 'Đang phân tích video',
   recording: 'Đang ghi và chấm điểm',
   draining: 'Đang xử lý các khung hình còn lại',
+  recognizing: 'Đang nhận diện động tác',
   scoring: 'Đang tổng hợp điểm',
   done: 'Hoàn tất',
   error: 'Có lỗi',
 };
 
-export const BUSY_PHASES: readonly SessionPhase[] = ['loading-model', 'preparing-camera', 'analyzing', 'recording', 'draining', 'scoring'];
+export const BUSY_PHASES: readonly SessionPhase[] = ['loading-model', 'preparing-camera', 'analyzing', 'recording', 'draining', 'recognizing', 'scoring'];
 
 export function formatClock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));

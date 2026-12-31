@@ -75,12 +75,13 @@ export function Stage({ session, state, emptySlot, actions, viewMode, onViewMode
   const isRecordFirstRecording = mode === 'live' && state.liveStrategy === 'record-first-offline' && phase === 'recording';
   const showLive = mode === 'live' && (phase === 'ready' || phase === 'recording' || (phase === 'draining' && state.liveStrategy === 'legacy-ram'));
   const showUploadFrame =
-    (mode === 'upload' && (phase === 'analyzing' || phase === 'draining' || phase === 'scoring' || phase === 'done')) ||
-    (mode === 'live' && state.liveStrategy === 'record-first-offline' && (phase === 'analyzing' || phase === 'draining' || phase === 'scoring' || phase === 'done'));
+    (mode === 'upload' && (phase === 'analyzing' || phase === 'draining' || phase === 'recognizing' || phase === 'scoring' || phase === 'done')) ||
+    (mode === 'live' && state.liveStrategy === 'record-first-offline' && (phase === 'analyzing' || phase === 'draining' || phase === 'recognizing' || phase === 'scoring' || phase === 'done'));
   const busyOverlay =
     phase === 'loading-model' ||
     phase === 'preparing-camera' ||
     phase === 'scoring' ||
+    (phase === 'recognizing' && !state.modelError) ||
     (phase === 'draining' && (mode === 'upload' || state.liveStrategy === 'record-first-offline'));
   const showProgressHud = phase === 'analyzing' || phase === 'draining';
   const progressPercent = state.progress !== null ? Math.round(Math.max(0, Math.min(1, state.progress)) * 100) : null;

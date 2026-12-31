@@ -3,6 +3,10 @@ import type { TimedFrame } from './smoothing';
 import { retarget } from './skeleton';
 import { analyzeRun } from './analyze';
 import { findForm } from './forms';
+import { gradeActions } from './model/adjudicate';
+import { headEvents, toActions } from './model/events';
+import { findTemplate } from './model/template';
+import type { FramePrediction } from '../../photo-lab/inference/types';
 import { liveFrames } from './live';
 import type { LiveFrame } from './live';
 import { stanceView } from './stance-view';
@@ -134,7 +138,7 @@ function liveOverAll(segments: TimedFrame[][], scored: TimedFrame[], detail: Poo
  * `running` keeps faults from being shown and then taken back: the form is left out, since half a performance lines up with
  * the wrong counts, and a movement is faulted only once it is over.
  */
-export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; /** The video is still being read: `samples` is only its beginning. */ running?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string; viewMode?: ScoringViewMode; calibration?: AthleteCalibration } = {}): ScoreReport {
+export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: boolean; /** The video is still being read: `samples` is only its beginning. */ running?: boolean; form?: string | null; rules?: ScoringRules; ruleSet?: string; viewMode?: ScoringViewMode; calibration?: AthleteCalibration; /** The model's labels for this video, timed like the samples. With them a chosen form is graded against the CSV. */ predictions?: readonly FramePrediction[] } = {}): ScoreReport {
   const frames: TimedFrame[] = [];
   for (const s of samples) {
     if (s.world.length !== NUM_LANDMARKS * STRIDE) continue;
@@ -150,7 +154,9 @@ export function scorePoomsae(samples: readonly PoseSample[], opts: { live?: bool
   }
   const seg = segments.reduce((best, cur) => (cur.length > best.length ? cur : best));
   const fs = 1 / medianDt(seg.map((f) => f.t));
-  const detail = analyzeRun(smoothedRun(seg, fs), opts.live === true, opts.running ? null : findForm(opts.form), opts.rules, opts.running, opts.viewMode, opts.calibration);
+  const template = !opts.running && opts.predictions?.length ? findTemplate(opts.form) : null;
+  const model = template ? gradeActions(toActions(opts.predictions!), template, headEvents(opts.predictions!, 'stance')) : null;
+  const detail = analyzeRun(smoothedRun(seg, fs), opts.live === true, opts.running ? null : findForm(opts.form), opts.rules, opts.running, opts.viewMode, opts.calibration, model);
   if (opts.ruleSet) detail.ruleSet = opts.ruleSet;
 
   if (opts.live === true && segments.length > 1) Object.assign(detail, liveOverAll(segments, seg, detail, fs));

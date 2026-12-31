@@ -47,3 +47,23 @@ export function sideOn(r: Run, k0: number, k1: number): boolean {
   }
   return !widths.length || median(widths) <= SIDE_ON_MAX;
 }
+
+/**
+ * How far the rear foot is turned away from the front one (deg), read from the picture over frames k0..k1: seen from the
+ * side, a foot turned towards the camera looks shorter. null unless the front foot is seen side-on and the feet apart.
+ * Rough (pose points drift on the feet), so only fit for a suggestion.
+ */
+export function rearToeTurn(r: Run, k0: number, k1: number): number | null {
+  const frames = (r.image?.slice(k0, k1 + 1) ?? []).filter((p) => p?.length);
+  if (frames.length < 3) return null;
+  const mid = (f: (p: number[]) => number) => median(frames.map(f));
+  const [a, b] = ([[29, 31, 27], [30, 32, 28]] as const).map(([heel, toe, ankle]) => ({
+    dx: mid((p) => p[toe * 3] - p[heel * 3]), dy: mid((p) => p[toe * 3 + 1] - p[heel * 3 + 1]),
+    x: mid((p) => p[ankle * 3]), vis: mid((p) => Math.min(p[heel * 3 + 2], p[toe * 3 + 2])),
+  }));
+  const [front, rear] = Math.abs(a.dx) >= Math.abs(b.dx) ? [a, b] : [b, a];
+  const sideways = Math.abs(front.dx) >= 0.012 && Math.abs(front.dy) < 0.3 * Math.abs(front.dx);
+  const apart = Math.abs(front.x - rear.x) >= 0.017 && Math.sign(front.x - rear.x) === Math.sign(front.dx);
+  if (!sideways || !apart || front.vis < 0.7 || rear.vis < 0.7) return null;
+  return (Math.acos(Math.min(1, Math.abs(rear.dx / front.dx))) * 180) / Math.PI;
+}

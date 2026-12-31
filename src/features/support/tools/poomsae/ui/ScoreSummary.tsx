@@ -71,6 +71,34 @@ export function ScoreParts({ report }: { report: ScoreReport }) {
   );
 }
 
+/** Below this share of steps read, the score is likely higher than the performance deserves. */
+const LOW_COVERAGE = 0.7;
+/** Matches MIN_AGREEMENT of the grading: below it nothing is faulted against the form. */
+const NOT_THIS_FORM = 0.5;
+
+function ModelCautions({ report }: { report: ScoreReport }) {
+  const d = report.detail!;
+  const { read, total } = d.formCoverage!;
+  const low = read < LOW_COVERAGE * total, other = (d.formAgreement ?? 0) < NOT_THIS_FORM;
+  return (
+    <>
+      <p className={styles.caution}>
+        {low && <AlertTriangle size={15} aria-hidden="true" />}
+        Theo bài {d.formName}: đọc được {read}/{total} nhịp.{low ? ' Phần không đọc được không bị trừ, nên điểm có thể cao hơn thực tế.' : ''}
+      </p>
+      {(other || d.formWarning) && (
+        <p className={styles.caution}>
+          <AlertTriangle size={15} aria-hidden="true" />
+          {d.formWarning
+            ? `Động tác khớp ${d.formWarning.name}${d.formWarning.mirrored ? ' (video soi gương)' : ''} hơn bài đã chọn, nên không tự trừ lỗi theo bài.`
+            : `Video không khớp bài ${d.formName} nên không chấm lỗi theo bài.`}
+        </p>
+      )}
+      {Boolean(d.pending?.length) && <p className={styles.caution}>{d.pending!.length} lỗi chờ duyệt, chưa tính vào điểm.</p>}
+    </>
+  );
+}
+
 /** Anything that makes the number less trustworthy. */
 export function ScoreCautions({ report, summary }: { report: ScoreReport; summary?: SessionSummary | null }) {
   const lost = summary && !summary.integrity.intact ? summary.integrity.lost : 0;
@@ -86,7 +114,8 @@ export function ScoreCautions({ report, summary }: { report: ScoreReport; summar
             : 'Chấm ở chế độ tập tự do: chưa chọn bài quyền nên không chấm lỗi theo bài.'}
         </p>
       )}
-      {form && (
+      {form && report.detail?.formCoverage && <ModelCautions report={report} />}
+      {form && !report.detail?.formCoverage && (
         <p className={styles.caution}>
           {form.share < 0.5 && <AlertTriangle size={15} aria-hidden="true" />}
           {form.share < 0.5

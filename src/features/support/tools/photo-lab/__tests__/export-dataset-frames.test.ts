@@ -1,14 +1,8 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { DATASET_FRAMES_HEADER, POSE_LANDMARKS_HEADER } from '../core/csv-builder';
-import { buildInferenceDatasetZip } from '../inference/export-dataset-frames';
-import {
-  createDefaultSmoothingConfig,
-  LOW_CONFIDENCE_LABEL,
-  type ModelRunState,
-  type PredictionResultPayload,
-  type StreamLandmarkFrame,
-} from '../inference/types';
+import { buildInferenceDatasetRows, buildInferenceDatasetZip } from '../inference/export-dataset-frames';
+import type { ModelRunState, StreamLandmarkFrame } from '../inference/types';
 
 function makeFrame(i: number, poseDetected = true): StreamLandmarkFrame {
   const img = poseDetected ? new Float32Array(33 * 4) : null;
@@ -30,91 +24,27 @@ function makeFrame(i: number, poseDetected = true): StreamLandmarkFrame {
   };
 }
 
-function makePred(
-  frameIndex: number,
-  armLabel: string,
-  armLowConf = false,
-): PredictionResultPayload {
-  return {
-    status: 'ok',
-    window_index: frameIndex,
-    frame_index: frameIndex,
-    window_start_frame: Math.max(0, frameIndex - 63),
-    window_end_frame: frameIndex,
-    covered_frame_range: [Math.max(0, frameIndex - 3), frameIndex],
-    timestamp_ms: frameIndex * (1000 / 30),
-    window_start_ms: Math.max(0, frameIndex - 63) * (1000 / 30),
-    window_end_ms: frameIndex * (1000 / 30),
-    warmup_progress: 1,
-    missing_ratio: 0,
-    latency: {
-      preprocess_ms: 0.5,
-      inference_ms: 1,
-      smoothing_ms: 0.05,
-      server_total_ms: 1.55,
-      client_sent_at_ms: null,
-    },
-    heads: {
-      stance: {
-        raw: { class_id: 2, label: 'AP_KUBI', confidence: 0.9 },
-        smoothed: {
-          class_id: 2,
-          label: 'AP_KUBI',
-          confidence: 0.9,
-          is_low_confidence: false,
-          is_stale: false,
-        },
-      },
-      arm: {
-        raw: { class_id: 0, label: armLabel, confidence: 0.8 },
-        smoothed: {
-          class_id: armLowConf ? null : 0,
-          label: armLowConf ? LOW_CONFIDENCE_LABEL : armLabel,
-          confidence: armLowConf ? 0.3 : 0.8,
-          is_low_confidence: armLowConf,
-          is_stale: false,
-        },
-      },
-      kick: {
-        raw: { class_id: 0, label: 'NONE', confidence: 0.95 },
-        smoothed: {
-          class_id: 0,
-          label: 'NONE',
-          confidence: 0.95,
-          is_low_confidence: false,
-          is_stale: false,
-        },
-      },
-    },
-  };
-}
-
 describe('export-dataset-frames (ZIP bundle)', () => {
   it('bundles 19-col dataset_frames.csv, 9-col pose_landmarks.csv, and inference_metadata.json', async () => {
     const frames = Array.from({ length: 80 }, (_, i) => makeFrame(i, i !== 70));
     const model: ModelRunState = {
-      modelId: 'E01_LSTM',
+      modelId: 'poomsae_tcn',
       enabled: true,
       metadata: {
-        model_id: 'E01_LSTM',
-        display_name: 'E01_LSTM (LSTM)',
-        arch: 'lstm',
-        version: 'v4.1',
+        model_id: 'poomsae_tcn',
+        display_name: 'poomsae_tcn (TCN)',
+        arch: 'tcn',
         runtime_backend: 'onnx_cpu',
         ready: true,
         error: null,
-        input_shape: [1, 10, 64, 33],
-        window_size: 64,
-        num_landmarks: 33,
-        channels: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-        feature_names: [],
-        outputs: [],
-        coord_mode: 'world',
-        default_stride: 4,
-        low_conf_threshold: 0.45,
+        fps: 30,
+        delay_frames: 8,
+        window_size: 256,
+        feature_dim: 313,
+        classes: {},
+        sides: ['NONE', 'LEFT', 'RIGHT'],
         max_in_flight_batches: 4,
         recommended_batch_size: 8,
-        heads: {},
       },
       wsStatus: 'completed',
       backpressure: 'ok',
@@ -123,10 +53,16 @@ describe('export-dataset-frames (ZIP bundle)', () => {
       progress: null,
       summary: null,
       error: null,
-      predictions: [
-        makePred(63, 'ARAE_MAKKI', false),
-        makePred(67, 'NONE', true),
-        makePred(71, 'NONE', false),
+      predictions: [],
+      events: [
+        {
+          group: 'stance',
+          label: 'AP_KUBI',
+          side: 'LEFT',
+          start_frame: 10,
+          end_frame: 20,
+          confidence: 0.9,
+        },
       ],
       avgE2eMs: 10,
       latestLatencyMs: 1,
@@ -136,26 +72,23 @@ describe('export-dataset-frames (ZIP bundle)', () => {
       model,
       frames,
       videoFileName: 'bai_quyen_1.mp4',
-      viewMode: 'smoothed',
-      compensateDelay: false,
-      stride: 4,
-      smoothingConfig: createDefaultSmoothingConfig(),
     });
 
     expect(bundle.frameRows).toHaveLength(80);
     expect(bundle.landmarkRows).toHaveLength(80 * 33);
-    // Warm-up frames are filled with the earliest valid prediction
-    expect(bundle.frameRows[0].stance_label).toBe('AP_KUBI');
-    expect(bundle.frameRows[0].arm_label).toBe('ARAE_MAKKI');
-    expect(bundle.frameRows[0].kick_label).toBe('NONE');
-    expect(bundle.frameRows[63].stance_label).toBe('AP_KUBI');
-    expect(bundle.frameRows[63].arm_label).toBe('ARAE_MAKKI');
-    // LOW_CONFIDENCE in smoothed falls back to model's raw argmax label (no null gaps)
-    expect(bundle.frameRows[67].arm_label).toBe('NONE');
-    expect(bundle.frameRows[67].arm_phase).toBe('NONE');
-    // True NONE preserved as 'NONE'
-    expect(bundle.frameRows[71].arm_label).toBe('NONE');
-    expect(bundle.frameRows[71].kick_label).toBe('NONE');
+    // Frames inside the action carry its label, side, phase and event id
+    expect(bundle.frameRows[10]).toMatchObject({
+      stance_label: 'AP_KUBI',
+      stance_side: 'LEFT',
+      stance_phase: 'START',
+      stance_event_id: 'ST_0001',
+    });
+    expect(bundle.frameRows[15].stance_phase).toBe('EXECUTING');
+    expect(bundle.frameRows[20].stance_phase).toBe('END');
+    // Everything outside an action is 'NONE', never a gap
+    expect(bundle.frameRows[9].stance_label).toBe('NONE');
+    expect(bundle.frameRows[21].stance_label).toBe('NONE');
+    expect(bundle.frameRows[15].arm_label).toBe('NONE');
     // Undetected pose frame stays null
     expect(bundle.frameRows[70].pose_detected).toBe(false);
     expect(bundle.frameRows[70].stance_label).toBeNull();
@@ -176,5 +109,32 @@ describe('export-dataset-frames (ZIP bundle)', () => {
     expect(lmCsvLines[0]).toBe(POSE_LANDMARKS_HEADER);
     expect(lmCsvLines).toHaveLength(80 * 33 + 1);
     expect(lmCsvLines[1].split(',')).toHaveLength(9);
+  });
+
+  it('uses the phase reported by the model instead of guessing from the action edges', () => {
+    const phases = ['PREP', 'PREP', 'EXECUTING', 'END', 'NONE'];
+    const head = { class_id: 1, label: 'DAM', side: 'LEFT', confidence: 0.9 };
+    const model = {
+      modelId: 'poomsae_tcn',
+      events: [
+        { group: 'arm', label: 'DAM', side: 'LEFT', start_frame: 0, end_frame: 5, confidence: 0.9 },
+        { group: 'stance', label: 'AP_KUBI', side: 'LEFT', start_frame: 0, end_frame: 1, confidence: 0.9 },
+      ],
+      predictions: phases.map((phase, i) => ({
+        frame_index: i,
+        timestamp_ms: i,
+        heads: { arm: { ...head, phase }, stance: { ...head, phase: i ? 'HOLD' : 'MOVING' } },
+      })),
+    } as unknown as ModelRunState;
+
+    const { frameRows } = buildInferenceDatasetRows({
+      model,
+      frames: Array.from({ length: 6 }, (_, i) => makeFrame(i)),
+    });
+
+    expect(frameRows.map((r) => r.arm_phase)).toEqual([
+      'PREPARING', 'PREPARING', 'EXECUTING', 'END', 'IDK', 'IDK',
+    ]);
+    expect(frameRows.slice(0, 3).map((r) => r.stance_phase)).toEqual(['EXECUTING', 'END', 'NONE']);
   });
 });

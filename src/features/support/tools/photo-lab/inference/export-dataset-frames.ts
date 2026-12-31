@@ -4,60 +4,59 @@ import type { ExtendedDatasetFrameRow } from '../auto/types';
 import { serializePoseLandmarksCsv } from '../core/csv-builder';
 import { formatFrameId, generateUniqueToken } from '../core/id-generator';
 import type { PoseLandmarkRow } from '../types';
-import {
-  buildTimelineChips,
-  estimateSmoothingDelayFrames,
-  type TimelineChip,
-} from './timeline-reconciler';
-import {
-  LOW_CONFIDENCE_LABEL,
-  type ModelRunState,
-  type PredictionViewMode,
-  type SmoothingConfig,
-  type StreamLandmarkFrame,
-} from './types';
+import type { ActionEvent, FramePrediction, ModelRunState, StreamLandmarkFrame } from './types';
 
-function resolvePhase(chip: TimelineChip, frameIndex: number): string {
-  if (chip.isNone) return 'NONE';
-  if (frameIndex === chip.startFrame) return 'START';
-  if (frameIndex === chip.endFrame) return 'END';
-  return 'EXECUTING';
+interface FrameLabel {
+  label: string | null;
+  side: string | null;
+  phase: string | null;
+  eventId: string | null;
 }
 
-function buildChipLookup(
-  chips: readonly TimelineChip[],
-  prefix: string,
+const NO_POSE: FrameLabel = { label: null, side: null, phase: null, eventId: null };
+const BACKGROUND: FrameLabel = { label: 'NONE', side: 'NONE', phase: 'NONE', eventId: 'NONE' };
+
+/** Phase của model -> từ vựng `*_phase` của dataset; notebook train gộp ngược lại đúng lớp cũ. */
+const DATASET_PHASE: Record<string, string> = {
+  PREP: 'PREPARING',
+  EXECUTING: 'EXECUTING',
+  END: 'END',
+  MOVING: 'EXECUTING',
+  HOLD: 'END',
+};
+
+/** Trải các động tác của một nhóm thành nhãn từng frame. */
+function labelsByFrame(
+  events: readonly ActionEvent[],
+  group: 'stance' | 'arm' | 'kick',
   totalFrames: number,
-  fillGaps: boolean,
-): (TimelineChip & { eventId: string })[] {
-  const byFrame = new Array<TimelineChip & { eventId: string }>(totalFrames);
-  if (chips.length === 0) return byFrame;
-
-  chips.forEach((chip, idx) => {
-    const eventId = `${prefix}_${String(idx + 1).padStart(4, '0')}`;
-    const start = Math.max(0, chip.startFrame);
-    const end = Math.min(totalFrames - 1, chip.endFrame);
-    for (let f = start; f <= end; f++) {
-      byFrame[f] = { ...chip, eventId };
-    }
-  });
-
-  if (fillGaps) {
-    // Extend first chip backward to frame 0 (warm-up / leading frames)
-    const firstValid = byFrame.findIndex((c) => Boolean(c));
-    if (firstValid > 0) {
-      for (let f = 0; f < firstValid; f++) {
-        byFrame[f] = byFrame[firstValid];
-      }
-    }
-    // Forward-fill any interior or trailing gaps using the previous valid chip
-    for (let f = 1; f < totalFrames; f++) {
-      if (!byFrame[f] && byFrame[f - 1]) {
-        byFrame[f] = byFrame[f - 1];
-      }
-    }
+  predictions: readonly FramePrediction[],
+): FrameLabel[] {
+  const modelPhases = new Map<number, string>();
+  for (const prediction of predictions) {
+    const phase = prediction.heads[group]?.phase;
+    if (phase) modelPhases.set(prediction.frame_index, phase);
   }
-
+  const byFrame = new Array<FrameLabel>(totalFrames).fill(BACKGROUND);
+  events
+    .filter((e) => e.group === group)
+    .forEach((event, idx) => {
+      const eventId = `${group.slice(0, 2).toUpperCase()}_${String(idx + 1).padStart(4, '0')}`;
+      const end = Math.min(totalFrames - 1, event.end_frame);
+      for (let f = Math.max(0, event.start_frame); f <= end; f++) {
+        // Model có head phase: dùng phase của model, 'IDK' khi nó không chắc là đang trong động tác.
+        // Model cũ: suy ra từ biên của động tác.
+        const phase =
+          modelPhases.size > 0
+            ? (DATASET_PHASE[modelPhases.get(f) ?? ''] ?? 'IDK')
+            : f === event.start_frame
+              ? 'START'
+              : f === event.end_frame
+                ? 'END'
+                : 'EXECUTING';
+        byFrame[f] = { label: event.label, side: event.side, phase, eventId };
+      }
+    });
   return byFrame;
 }
 
@@ -80,101 +79,30 @@ export interface BuildInferenceDatasetFramesParams {
   frames: readonly StreamLandmarkFrame[];
   videoFileName?: string;
   subjectId?: string;
-  viewMode: PredictionViewMode;
-  compensateDelay: boolean;
-  stride: 4 | 8;
-  smoothingConfig: SmoothingConfig;
 }
 
 /**
  * Builds the exact 19-column `dataset_frames.csv` rows AND 9-column `pose_landmarks.csv` rows
- * (guaranteed 33 pose landmarks per frame) from a model's prediction timeline.
- * - Fills EVERY frame where `pose_detected = true` with a concrete model label (no null gaps
- *   from warm-up, stride boundaries, or LOW_CONFIDENCE): warm-up/leading frames inherit the
- *   earliest valid prediction, and LOW_CONFIDENCE falls back to the model's raw argmax label.
- * - Preserves `NONE` as `'NONE'` (true background / inactive).
- * - Keeps `null` only when `pose_detected = false`.
+ * (guaranteed 33 pose landmarks per frame) from the actions a model reported.
+ * - Frames inside an action get its label, side, phase and event id.
+ * - Every other frame with a pose is `'NONE'`; `null` only when `pose_detected = false`.
  */
 export function buildInferenceDatasetRows(
   params: BuildInferenceDatasetFramesParams,
 ): { frameRows: ExtendedDatasetFrameRow[]; landmarkRows: PoseLandmarkRow[] } {
-  const {
-    model,
-    frames,
-    videoFileName = 'video',
-    subjectId = 'INFER_LAB',
-    viewMode,
-    compensateDelay,
-    stride,
-    smoothingConfig,
-  } = params;
+  const { model, frames, videoFileName = 'video', subjectId = 'INFER_LAB' } = params;
 
   const totalFrames = frames.length;
   if (totalFrames === 0) return { frameRows: [], landmarkRows: [] };
 
-  const effectiveMode: 'raw' | 'smoothed' = viewMode === 'raw' ? 'raw' : 'smoothed';
   const videoId = sanitizeFileSegment(videoFileName);
   const sequenceId = `${videoId}_${model.modelId}`;
 
-  const buildHead = (head: 'stance' | 'arm' | 'kick') => {
-    const align = {
-      compensateDelay,
-      smoothingExtraDelayFrames:
-        effectiveMode === 'smoothed'
-          ? estimateSmoothingDelayFrames(smoothingConfig, head, stride)
-          : 0,
-    };
-    const chips = buildTimelineChips(model.predictions, head, effectiveMode, align);
-    const rawChips =
-      effectiveMode === 'smoothed'
-        ? buildTimelineChips(model.predictions, head, 'raw', {
-            compensateDelay,
-            smoothingExtraDelayFrames: 0,
-          })
-        : chips;
-    return {
-      primary: buildChipLookup(chips, head.slice(0, 2).toUpperCase(), totalFrames, true),
-      rawFallback: buildChipLookup(rawChips, head.slice(0, 2).toUpperCase(), totalFrames, true),
-    };
-  };
-
-  const stanceByFrame = buildHead('stance');
-  const armByFrame = buildHead('arm');
-  const kickByFrame = buildHead('kick');
-
-  const resolveField = (
-    headLookup: {
-      primary: (TimelineChip & { eventId: string })[];
-      rawFallback: (TimelineChip & { eventId: string })[];
-    },
-    frameIndex: number,
-    poseDetected: boolean,
-  ): { label: string | null; side: string | null; phase: string | null; eventId: string | null } => {
-    if (!poseDetected) {
-      return { label: null, side: null, phase: null, eventId: null };
-    }
-    const chip = headLookup.primary[frameIndex];
-    const fallback = headLookup.rawFallback[frameIndex];
-    const chosen =
-      chip && !chip.isLowConfidence && chip.label !== LOW_CONFIDENCE_LABEL
-        ? chip
-        : fallback && !fallback.isLowConfidence && fallback.label !== LOW_CONFIDENCE_LABEL
-          ? fallback
-          : chip;
-
-    if (!chosen) {
-      return { label: 'NONE', side: 'NONE', phase: 'NONE', eventId: 'NONE' };
-    }
-    if (chosen.isNone) {
-      return { label: 'NONE', side: 'NONE', phase: 'NONE', eventId: 'NONE' };
-    }
-    return {
-      label: chosen.label,
-      side: 'NONE',
-      phase: resolvePhase(chosen, frameIndex),
-      eventId: chosen.eventId,
-    };
-  };
+  const stanceByFrame = labelsByFrame(model.events, 'stance', totalFrames, model.predictions);
+  const armByFrame = labelsByFrame(model.events, 'arm', totalFrames, model.predictions);
+  const kickByFrame = labelsByFrame(model.events, 'kick', totalFrames, model.predictions);
+  const resolveField = (byFrame: FrameLabel[], frameIndex: number, poseDetected: boolean) =>
+    poseDetected ? (byFrame[frameIndex] ?? BACKGROUND) : NO_POSE;
 
   const frameRows: ExtendedDatasetFrameRow[] = [];
   const landmarkRows: PoseLandmarkRow[] = [];
@@ -270,19 +198,13 @@ export function buildInferenceDatasetZip(params: BuildInferenceDatasetFramesPara
   const { frameRows, landmarkRows } = buildInferenceDatasetRows(params);
   const framesCsv = serializeExtendedDatasetFramesCsv(frameRows);
   const landmarksCsv = serializePoseLandmarksCsv(landmarkRows);
-  const effectiveMode: 'raw' | 'smoothed' = params.viewMode === 'raw' ? 'raw' : 'smoothed';
   const baseName = sanitizeFileSegment(params.videoFileName ?? 'video');
 
   const metadata = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     source: 'multi-model-inference-lab',
     modelId: params.model.modelId,
     displayName: params.model.metadata.display_name,
-    viewMode: effectiveMode,
-    compensateDelay: params.compensateDelay,
-    stride: params.stride,
-    filledAllPoseFrames: true,
-    smoothingConfig: params.smoothingConfig,
     frameCount: frameRows.length,
     landmarkRowCount: landmarkRows.length,
     exportedAt: new Date().toISOString(),
@@ -299,7 +221,7 @@ export function buildInferenceDatasetZip(params: BuildInferenceDatasetFramesPara
 
   const bytes = new Uint8Array(zipped);
   const blob = new Blob([bytes], { type: 'application/zip' });
-  const filename = `taeklink-infer-${params.model.modelId}-${effectiveMode}-${baseName}-${generateUniqueToken()}.zip`;
+  const filename = `taeklink-infer-${params.model.modelId}-${baseName}-${generateUniqueToken()}.zip`;
 
   return {
     blob,

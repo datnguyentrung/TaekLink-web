@@ -11,7 +11,7 @@ import { jointAngle as angle, median } from './geometry';
 import { isKick } from './forms';
 import type { Count, ExpectedMove, Family, PoomsaeForm } from './forms';
 
-export interface CountResult { c: number; t0: number; t1: number; status: 'match' | 'close' | 'differs' | 'unseen' | 'swapped'; expected: StanceName | null; found: StanceName; sure: boolean; expectedLead?: 'L' | 'R' | null; foundLead?: 'L' | 'R' | null; wrongLead?: boolean; wrongMove: boolean; swappedWith?: number; /** The camera can tell walking stances apart here (it sees depth), or the stance read is a certain horse stance. */ readable?: boolean; /** Which hand movements stood for the expected ones. */ picks?: { t: number; tip: string; fam: Family; /** Everything the count asks of the hands. */ among: Family[] }[] }
+export interface CountResult { c: number; t0: number; t1: number; status: 'match' | 'close' | 'differs' | 'unseen' | 'swapped'; expected: StanceName | null; found: StanceName; sure: boolean; expectedLead?: 'L' | 'R' | null; foundLead?: 'L' | 'R' | null; wrongLead?: boolean; wrongMove: boolean; swappedWith?: number; /** The camera can tell walking stances apart here (it sees depth), or the stance read is a certain horse stance. */ readable?: boolean; /** Which hand movements stood for the expected ones. */ picks?: { t: number; tip: string; fam: Family; /** Everything the count asks of the hands. */ among: Family[] }[]; /** The kicks that stood for the expected ones, where they were another kick or the other leg. */ wrongKicks?: { t: number; t1: number; fault: 'kind' | 'leg'; fam: Family; side: 'L' | 'R' | null }[] }
 export interface FormResult { id: string; name: string; counts: CountResult[]; skipped: number[]; total: number; /** share of seen counts that match or come close */ share: number }
 
 const TIPS = ['wristL', 'wristR', 'ankleL', 'ankleR'] as const;
@@ -124,9 +124,9 @@ const FAMILY_OF: Record<Technique['name'], Family> = {
   araeMakki: 'blockLow', momtongMakki: 'blockMid', eolgulMakki: 'blockHigh', momtongJireugi: 'punchMid', eolgulJireugi: 'punchHigh',
   chigi: 'strike', apChagi: 'kickFront', yeopChagi: 'kickSide', dollyoChagi: 'kickRound',
 };
-const familyOf = (t: Technique): Family => (t.name === 'momtongMakki' && t.dir ? (t.dir === 'an' ? 'blockIn' : 'blockOut') : FAMILY_OF[t.name]);
+export const familyOf = (t: Technique): Family => (t.name === 'momtongMakki' && t.dir ? (t.dir === 'an' ? 'blockIn' : 'blockOut') : FAMILY_OF[t.name]);
 const RELATED: [Family, Family][] = [['blockMid', 'blockIn'], ['blockMid', 'blockOut'], ['punchMid', 'punchHigh'], ['blockIn', 'blockOut']];
-function similarity(a: Family, b: Family): number {
+export function similarity(a: Family, b: Family): number {
   if (a === b) return 1;
   if (RELATED.some(([x, y]) => (a === x && b === y) || (a === y && b === x))) return 0.5;
   return a === 'other' || b === 'other' ? 0.25 : 0;
@@ -184,6 +184,7 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
     const inside = techniques.filter((t) => !used.has(t) && t.t > s.t[a] - 0.05 && t.t <= s.t[b] + 0.25);
     let matched = 0, partly = 0, clash = false;
     const picks: NonNullable<CountResult['picks']> = [];
+    const wrongKicks: NonNullable<CountResult['wrongKicks']> = [];
     const expected: ExpectedMove[] = [...count.kicks, ...count.hands];
     for (const move of expected) {
       let pick: Technique | null = null, score = 0;
@@ -199,6 +200,10 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
         used.add(pick);
         const hand = pick.tip.endsWith('L') ? 'L' : 'R';
         if (pick.limb === 'arm' && (!move.side || move.side === hand)) picks.push({ t: pick.t, tip: pick.tip, fam: move.fam, among: count.hands.map((h) => h.fam) });
+        if (pick.limb === 'leg' && pick.nameSure) {
+          const fault = familyOf(pick) !== move.fam ? 'kind' as const : move.side && move.side !== hand ? 'leg' as const : null;
+          if (fault) wrongKicks.push({ t: pick.t, t1: (pick as { t1?: number }).t1 ?? pick.tHold, fault, fam: move.fam, side: move.side });
+        }
         const similar = similarity(move.fam, familyOf(pick));
         if (similar >= 0.5 || isKick(move.fam) || seen === 'shows') matched++;
         else {
@@ -221,7 +226,7 @@ export function gradeForm(r: Run, view: StanceView, viewStanding: number, form: 
     return {
       from: a, to: b, frames, hand,
       result: { c: count.c, t0: s.t[lo], t1: s.t[hi], status, expected: want, found: stance.name, sure: stance.sure, expectedLead: count.lead, foundLead: stance.lead, wrongLead: Boolean(count.lead && stance.lead && stance.sure && stance.lead !== count.lead), wrongMove: status !== 'unseen' && fits >= 0.9 && matched === 0 && clash,
-        readable: (depthSeen && Math.abs(Math.sin(median(view.heading.slice(lo, hi + 1)))) >= 0.75) || (stance.name === 'juchum' && stance.sure && Math.min(stance.frontKnee, stance.backKnee) < 155), picks },
+        readable: (depthSeen && Math.abs(Math.sin(median(view.heading.slice(lo, hi + 1)))) >= 0.75) || (stance.name === 'juchum' && stance.sure && Math.min(stance.frontKnee, stance.backKnee) < 155), picks, ...(wrongKicks.length ? { wrongKicks } : {}) },
     };
   });
   markSwaps(pieces);

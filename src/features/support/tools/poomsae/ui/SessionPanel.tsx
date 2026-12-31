@@ -6,6 +6,7 @@ import { stanceName } from '../core/names';
 import { FAULTS, FAULT_BY_ID, IMPLEMENTED_FAULT_IDS } from '../core/rules';
 import { PHASE_LABEL, fmt1, mmss } from './format';
 import { findForm } from '../core/forms';
+import { findTemplate } from '../core/model/template';
 import styles from './styles/panel.module.scss';
 
 function Row({ label, value, warn }: { label: string; value: string | number; warn?: boolean }) {
@@ -317,12 +318,14 @@ const STEPS: Record<'upload' | 'live', Step[]> = {
   upload: [
     { label: 'Tải mô hình nhận diện', phases: ['loading-model'] },
     { label: 'Phân tích khung hình', phases: ['analyzing', 'draining'] },
+    { label: 'Nhận diện động tác', phases: ['recognizing'] },
     { label: 'Tổng hợp điểm', phases: ['scoring'] },
   ],
   live: [
     { label: 'Mở camera', phases: ['loading-model', 'preparing-camera'] },
     { label: 'Thực hiện bài quyền', phases: ['ready', 'recording'] },
     { label: 'Xử lý khung hình còn lại', phases: ['draining'] },
+    { label: 'Nhận diện động tác', phases: ['recognizing'] },
     { label: 'Tổng hợp điểm', phases: ['scoring'] },
   ],
 };
@@ -331,6 +334,7 @@ const STEPS_LIVE_RECORD_FIRST: Step[] = [
   { label: 'Mở camera', phases: ['preparing-camera'] },
   { label: 'Ghi hình bài quyền', phases: ['ready', 'recording'] },
   { label: 'Tải mô hình & phân tích khung hình', phases: ['loading-model', 'analyzing', 'draining'] },
+  { label: 'Nhận diện động tác', phases: ['recognizing'] },
   { label: 'Tổng hợp điểm', phases: ['scoring'] },
 ];
 
@@ -338,10 +342,11 @@ const STEPS_LIVE_RECORD_FIRST: Step[] = [
 export function RunPanel({ state }: { state: SessionState }) {
   const { phase, mode, metrics: m, estimate } = state;
   const isRecordFirst = mode === 'live' && state.liveStrategy === 'record-first-offline';
-  const steps = isRecordFirst ? STEPS_LIVE_RECORD_FIRST : STEPS[mode ?? 'upload'];
+  // the action model only runs for a form it has a template of
+  const steps = (isRecordFirst ? STEPS_LIVE_RECORD_FIRST : STEPS[mode ?? 'upload']).filter((s) => findTemplate(state.formId) || !s.phases.includes('recognizing'));
   const current = steps.findIndex((s) => s.phases.includes(phase));
   const scoring = (phase === 'analyzing' && mode === 'upload') || (phase === 'recording' && !isRecordFirst);
-  const showProgressHud = phase === 'analyzing' || phase === 'draining';
+  const showProgressHud = phase === 'analyzing' || phase === 'draining' || (phase === 'recognizing' && !state.modelError);
   const percent = showProgressHud && state.progress !== null ? Math.round(Math.max(0, Math.min(1, state.progress)) * 100) : null;
   const etaText = formatEta(state.etaSeconds);
   return (
@@ -351,6 +356,11 @@ export function RunPanel({ state }: { state: SessionState }) {
           {isRecordFirst && phase === 'recording' ? 'Đang ghi hình' : PHASE_LABEL[phase]}
         </h2>
         <p className={styles.note}>{findForm(state.formId) ? `Chấm theo bài ${findForm(state.formId)?.name}` : 'Tập tự do, không chấm theo bài'}</p>
+        {state.modelError && (
+          <p className={styles.note} role="alert">
+            Không nhận diện được động tác: {state.modelError} Video đã phân tích vẫn được giữ, bạn có thể thử lại.
+          </p>
+        )}
         {isRecordFirst && phase === 'recording' && (
           <div className={styles.recordCard} role="status" aria-live="polite">
             <span className={styles.recordBadge}>

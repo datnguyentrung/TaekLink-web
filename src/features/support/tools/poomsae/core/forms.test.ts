@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORMS } from './forms';
+import { FORMS, SCORED_FORMS } from './forms';
 import { formDeductions } from './deductions';
 import type { CountResult, FormResult } from './choreography';
 
@@ -15,6 +15,12 @@ describe('form data', () => {
       expect(form.counts.length).toBeGreaterThanOrEqual(18);
       for (const move of form.counts.flatMap((x) => [...x.kicks, ...x.hands])) expect(move.fam).toBeTruthy();
     }
+  });
+});
+
+describe('forms offered for scoring', () => {
+  it('are Taegeuk 1 to 8', () => {
+    expect(SCORED_FORMS.map((f) => f.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => `taegeuk-${n}`));
   });
 });
 

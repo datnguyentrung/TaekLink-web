@@ -1,12 +1,11 @@
 import { envConfig } from '@/config/env.config';
 import {
-  toBackendSmoothingConfig,
+  type ActionEvent,
   type BatchAckPayload,
   type ErrorPayload,
   type ModelMetadata,
   type PredictionResultPayload,
   type ProcessingProgressPayload,
-  type SmoothingConfig,
   type StreamCompletedPayload,
   type WireLandmarkFrame,
   type WsConnectionStatus,
@@ -36,6 +35,8 @@ export interface ModelWsClientCallbacks {
   onStatusChange: (status: WsConnectionStatus) => void;
   onMetadata: (meta: ModelMetadata) => void;
   onPrediction: (pred: PredictionResultPayload) => void;
+  /** `event.start` rồi `event.end` cho cùng một động tác. */
+  onEvent: (event: ActionEvent) => void;
   onProgress: (progress: ProcessingProgressPayload) => void;
   onBackpressure: (info: {
     backpressure: 'ok' | 'slow' | 'pause';
@@ -150,8 +151,6 @@ export class ModelWsClient {
     videoFps: number;
     samplingFps: number;
     totalEstimatedFrames: number;
-    stride: 4 | 8;
-    smoothingConfig: SmoothingConfig;
   }): Promise<void> {
     this.closedManually = false;
     this.setStatus('connecting');
@@ -179,9 +178,6 @@ export class ModelWsClient {
           video_fps: init.videoFps,
           sampling_fps: init.samplingFps,
           total_estimated_frames: init.totalEstimatedFrames,
-          stride: init.stride,
-          include_raw_probs: true,
-          smoothing_config: toBackendSmoothingConfig(init.smoothingConfig),
         });
       };
 
@@ -271,6 +267,11 @@ export class ModelWsClient {
           pred.latency.e2e_ms = Math.max(0, Date.now() - pred.latency.client_sent_at_ms);
         }
         this.callbacks.onPrediction(pred);
+        break;
+      }
+      case 'event.start':
+      case 'event.end': {
+        this.callbacks.onEvent(envelope.payload as unknown as ActionEvent);
         break;
       }
       case 'processing.progress': {

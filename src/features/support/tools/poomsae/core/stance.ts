@@ -60,8 +60,10 @@ export interface PoseJoints {
   footSpan2DL?: number; footSpan2DR?: number;
 }
 export type StanceName = 'moa' | 'naranhi' | 'juchum' | 'beom' | 'dwitKubi' | 'apKubi' | 'apSeogi' | 'hakdari';
-export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm'; symmetric?: boolean; side?: 'L' | 'R'; rawM?: number }
+export interface StanceIssue { key: string; value: number; ideal: [number, number]; unit: 'foot' | 'deg' | 'pct' | 'cm'; symmetric?: boolean; side?: 'L' | 'R'; rawM?: number; /** Not checked well enough to charge. */ suggest?: boolean }
 export interface StanceResult {
+  /** The name comes from the model, not from the skeleton. */
+  byModel?: boolean;
   name: StanceName;
   sure: boolean;
   length: number;
@@ -446,6 +448,11 @@ export function classifyStance(
     const r = rules.params[`${name}.${param}`];
     return r ? r.on : true;
   };
+  /** The limits of the rule set in use; a set saved without one gets the default. */
+  const limit = (param: string, nominal: number): [number, number] => {
+    const r = rules.params[`${name}.${param}`] ?? DEFAULT_RULES.params[`${name}.${param}`];
+    return r ? [r.min, r.max] : [nominal, nominal];
+  };
   const push = (key: FaultId, value: number, ideal: [number, number], unit: StanceIssue['unit'], symmetric = false, extra?: { side?: 'L' | 'R'; rawM?: number }) => {
     if (!groupOn) return;
     issues.push({
@@ -517,10 +524,11 @@ export function classifyStance(
       const refZ = isSymmetric ? 1 : fwdZ;
       const rawYaw = toeYawDeg(frontHeel, frontToe, refX, refZ, minToeLen);
       const yaw = rawYaw !== null ? Math.max(0, rawYaw - diagOffsetDeg) : null;
-      const ideal: [number, number] = [Math.max(0, spec.frontToeDeg - Math.round(tol.marginDeg)), spec.frontToeDeg + Math.round(tol.marginDeg)];
+      const [minToe, maxToe] = limit('frontToe', spec.frontToeDeg);
+      const ideal: [number, number] = [Math.max(0, minToe - Math.round(tol.marginDeg)), maxToe + Math.round(tol.marginDeg)];
       if (yaw === null) {
         record('d01_03', 'UNOBSERVABLE', { confidence: frontRel.confidence, reason: 'foot_foreshortened' });
-      } else if (Math.abs(yaw - spec.frontToeDeg) > tol.marginDeg) {
+      } else if (yaw < minToe - tol.marginDeg || yaw > maxToe + tol.marginDeg) {
         push('d01_03', yaw, ideal, 'deg', isSymmetric);
         record('d01_03', 'FAIL', { value: Math.round(yaw), ideal, unit: 'deg', confidence: frontRel.confidence });
       } else {
@@ -556,10 +564,11 @@ export function classifyStance(
           ? (Math.acos(Math.max(0, Math.min(1, backSpan2D / frontSpan2D))) * 180) / Math.PI
           : null;
       const yaw = yaw3D !== null || yaw2D !== null ? Math.max(yaw3D ?? 0, yaw2D ?? 0) : null;
-      const ideal: [number, number] = [Math.max(0, spec.backToeDeg - Math.round(tol.marginDeg)), spec.backToeDeg + Math.round(tol.marginDeg)];
+      const [minToe, maxToe] = limit('backToe', spec.backToeDeg);
+      const ideal: [number, number] = [Math.max(0, minToe - Math.round(tol.marginDeg)), maxToe + Math.round(tol.marginDeg)];
       if (yaw === null) {
         record('d01_04', 'UNOBSERVABLE', { confidence: backRel.confidence, reason: 'foot_foreshortened' });
-      } else if (Math.abs(yaw - spec.backToeDeg) > tol.marginDeg) {
+      } else if (yaw < minToe - tol.marginDeg || yaw > maxToe + tol.marginDeg) {
         push('d01_04', yaw, ideal, 'deg', isSymmetric);
         record('d01_04', 'FAIL', { value: Math.round(yaw), ideal, unit: 'deg', confidence: backRel.confidence });
       } else {
@@ -581,7 +590,7 @@ export function classifyStance(
       unseen.add('length');
       record('d01_01', 'UNOBSERVABLE', { confidence: adaptive.lengthConfidence, reason: depthOK ? 'low_length_confidence' : 'depth_unseen' });
     } else {
-      const [minL, maxL] = spec.lengthL;
+      const [minL, maxL] = limit('length', spec.lengthL[0]);
       const m = tol.marginL(maxL);
       const lo = round1(Math.max(0, minL - m)), hi = round1(maxL + m);
       const v = round1(evalLengthL);
@@ -602,7 +611,7 @@ export function classifyStance(
       unseen.add('width');
       record('d01_02', 'UNOBSERVABLE', { confidence: adaptive.widthConfidence, reason: widthOK ? 'low_width_confidence' : 'width_unseen' });
     } else {
-      const [minW, maxW] = spec.widthL;
+      const [minW, maxW] = limit('width', spec.widthL[0]);
       const m = tol.marginL(maxW);
       const lo = round1(Math.max(0, minW - m)), hi = round1(maxW + m);
       const v = round1(evalWidthL);
@@ -623,8 +632,9 @@ export function classifyStance(
     if (!depth('weight')) {
       record('d01_08', 'UNOBSERVABLE', { reason: 'depth_unseen' });
     } else {
-      const lo = Math.max(0, spec.weightFrontPct - tol.marginPct);
-      const hi = Math.min(100, spec.weightFrontPct + tol.marginPct);
+      const [minShare, maxShare] = limit('weight', spec.weightFrontPct);
+      const lo = Math.max(0, minShare - tol.marginPct);
+      const hi = Math.min(100, maxShare + tol.marginPct);
       if (share < lo || share > hi) {
         push('d01_08', share, [Math.round(lo), Math.round(hi)], 'pct');
         record('d01_08', 'FAIL', { value: Math.round(share), ideal: [Math.round(lo), Math.round(hi)], unit: 'pct', confidence: adaptive.lengthConfidence });
@@ -780,7 +790,7 @@ export function classifyStance(
   const read = (side: 'L' | 'R', angle: number): KneeRead | null => (knees ? knees[side] : { straight: angle, bent: angle, shown: angle });
   const frontRead = read(lead, front), backRead = read(rear, back);
   const clearMargin = activeParam(rules, 'camera.clearDeg')?.max ?? 0;
-  const checkKnee = (code: 'd01_05' | 'd01_06', req: 'straight' | 'bent', k: KneeRead | null, seen: boolean) => {
+  const checkKnee = (code: 'd01_05' | 'd01_06', param: 'knee' | 'backKnee', req: 'straight' | 'bent', k: KneeRead | null, seen: boolean) => {
     if (!k) {
       record(code, 'UNOBSERVABLE', { reason: 'knee_occluded' });
       return;
@@ -788,7 +798,7 @@ export function classifyStance(
     if (!seen) unseen.add('knees');
     const slack = tol.marginDeg + (seen ? 0 : clearMargin);
     if (req === 'straight') {
-      const minDeg = Math.max(0, 180 - slack);
+      const minDeg = Math.max(0, limit(param, 180)[0] - slack);
       if (k.straight < minDeg) {
         push(code, k.straight, [Math.round(minDeg), 180], 'deg');
         record(code, 'FAIL', { value: Math.round(k.straight), ideal: [Math.round(minDeg), 180], unit: 'deg', confidence: seen ? 0.85 : 0.55 });
@@ -806,8 +816,9 @@ export function classifyStance(
     }
   };
   const kneeSeen = name === 'juchum' ? widthOK : depthOK;
-  if (paramOn('knee')) checkKnee('d01_05', spec.frontKnee, frontRead, kneeSeen);
-  if (paramOn(name === 'apKubi' ? 'backKnee' : 'knee')) checkKnee('d01_06', spec.backKnee, backRead, kneeSeen);
+  const backKneeParam = name === 'apKubi' ? 'backKnee' : 'knee';
+  if (paramOn('knee')) checkKnee('d01_05', 'knee', spec.frontKnee, frontRead, kneeSeen);
+  if (paramOn(backKneeParam)) checkKnee('d01_06', backKneeParam, spec.backKnee, backRead, kneeSeen);
 
   // d01_10: trunk lean (all directions)
   if (name === 'hakdari') {
@@ -819,7 +830,7 @@ export function classifyStance(
       record('d01_10', 'UNOBSERVABLE', { reason: 'view_unseen' });
     } else {
       const measuredLean = Math.max(depthOK ? lf : 0, widthOK ? ls : 0);
-      const maxLean = spec.leanDeg + tol.marginDeg;
+      const maxLean = limit('lean', spec.leanDeg)[1] + tol.marginDeg;
       if (measuredLean > maxLean) {
         push('d01_10', measuredLean, [0, Math.round(maxLean)], 'deg');
         record('d01_10', 'FAIL', { value: Math.round(measuredLean), ideal: [0, Math.round(maxLean)], unit: 'deg', confidence: Math.max(depthOK ? 0.8 : 0, widthOK ? 0.8 : 0) });

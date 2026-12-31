@@ -31,9 +31,11 @@ const punchElbow = (p: Make) => p('elbow', 'Khuỷu tay khi đấm', '°', 'min'
 const punchCentre = (p: Make) => p('centre', 'Đấm lệch đường giữa tối đa', 'cm', 'max', 0, 9);
 const handLow = (p: Make) => p('low', 'Tay đòn thấp dưới vai tối đa', 'cm', 'max', 0, 30);
 const guard = (p: Make) => p('guard', 'Tay còn lại cách hông tối đa', 'cm', 'max', 0, 62, { hint: 'Tay còn lại được rút về hông hoặc che trước ngực, không được buông xuống hay văng ra.' });
-const kickParams = (p: Make) => [
-  p('height', 'Cổ chân thấp hơn hông tối đa', 'cm', 'max', 0, 0),
+const kickParams = (turnMin: number, turnMax: number) => (p: Make) => [
+  p('height', 'Cổ chân thấp hơn tầm mắt tối đa', 'cm', 'max', 0, 0),
   p('knee', 'Gối khi đá', '°', 'min', 160, 180),
+  p('supportTurn', 'Mũi chân trụ xoay so với hướng đá', '°', 'both', turnMin, turnMax, { hint: 'Chỉ chấm khi máy thấy rõ hướng bàn chân trụ.' }),
+  p('recover', 'Gối cao hơn hông khi thu chân ít nhất', 'cm', 'min', 0, 300),
 ];
 
 export const CATALOG: GroupSpec[] = [
@@ -110,14 +112,20 @@ export const CATALOG: GroupSpec[] = [
   group('eolgulMakki', 'Eolgul makki (đỡ thượng đẳng)', 'technique', (p) => [p('height', 'Đỡ thấp hơn vị trí chuẩn tối đa', 'cm', 'max', 0, 7), ...hikite(p)]),
   group('momtongMakki', 'Momtong makki (đỡ trung đẳng)', 'technique', (p) => [p('elbow', 'Khuỷu tay đỡ', '°', 'both', 80, 135), handLow(p), guard(p)]),
   group('chigi', 'Chigi (chém, đánh)', 'technique', (p) => [handLow(p), guard(p)]),
-  group('apChagi', 'Ap chagi (đá trước)', 'technique', kickParams),
-  group('yeopChagi', 'Yeop chagi (đá ngang)', 'technique', kickParams),
-  group('dollyoChagi', 'Dollyo chagi (đá vòng)', 'technique', kickParams),
+  group('apChagi', 'Ap chagi (đá trước)', 'technique', kickParams(15, 45)),
+  group('yeopChagi', 'Yeop chagi (đá ngang)', 'technique', kickParams(120, 180)),
+  group('dollyoChagi', 'Dollyo chagi (đá vòng)', 'technique', kickParams(120, 180)),
 
   group('stability', 'Vững tấn', 'common', (p) => [
     p('sway', 'Chao đảo (lỗi nhẹ) từ trên', 'cm', 'max', 0, 2.5), p('swayStrong', 'Chao đảo mạnh từ trên', 'cm', 'max', 0, 8),
     p('rock', 'Lắc thân trên (lỗi nhẹ) từ trên', 'cm', 'max', 0, 3), p('rockStrong', 'Lắc thân mạnh từ trên', 'cm', 'max', 0, 9),
     p('footShift', 'Chân xê dịch tối đa', 'cm', 'max', 0, 3.5),
+  ], false),
+  group('kickBalance', 'Vững chân trụ khi đá', 'common', (p) => [
+    p('shift', 'Chân trụ xê dịch (lỗi nhẹ) từ trên', 'cm', 'max', 0, 6, { hint: 'Xoay tại chỗ không tính: chỉ tính khi cả mũi và gót chân trụ đều rời chỗ.' }),
+    p('shiftStrong', 'Chân trụ xê dịch mạnh từ trên', 'cm', 'max', 0, 15),
+    p('supportKnee', 'Gối chân trụ khi đá', '°', 'min', 140, 180),
+    p('supportKneeSide', 'Gối chân trụ khi đá, nhìn ngang (chỉ gợi ý chờ duyệt)', '°', 'min', 170, 180),
   ], false),
   group('run', 'Cả bài', 'common', (p) => [
     p('balance', 'Mất thăng bằng khi hông thấp hơn (so với lúc đứng)', '%', 'min', 55, 100),
@@ -258,13 +266,14 @@ export const FAULT_BY_ID: ReadonlyMap<FaultId, FaultSpec> = new Map(FAULTS.map((
 export const isFaultId = (key: string): key is FaultId => FAULT_BY_ID.has(key as FaultId);
 export const canonicalFaultId = (key: string): string => (isFaultId(key) ? key : LEGACY_FAULT_ALIAS[key] ?? key);
 
-/** Canonical faults that currently have an active runtime detector (24 / 50; 16 / 16 Stance group). */
+/** Canonical faults that currently have an active runtime detector (30 / 50; 16 / 16 Stance group). */
 export const IMPLEMENTED_FAULT_IDS: ReadonlySet<FaultId> = new Set<FaultId>([
   'd01_01', 'd01_02', 'd01_03', 'd01_04', 'd01_05', 'd01_06', 'd01_07', 'd01_08', 'd01_09', 'd01_10', 'd01_11', 'd01_12',
   'd01_14', 'd01_15', 'd01_17', 'd01_21',
-  'd01_25', 'd01_27',
+  'd01_25', 'd01_27', 'd01_28', 'd01_32', 'd01_35',
   'd03_01', 'd03_02', 'd03_03', 'd03_04',
-  'd03_05', 'd03_08',
+  'd03_05', 'd03_08', 'd03_13',
+  'd03_10', 'd03_11', 'd03_15',
 ]);
 
 export const PARAMS: ReadonlyMap<string, ParamSpec> = new Map(CATALOG.flatMap((g) => g.params.map((p) => [p.id, p])));
@@ -274,7 +283,8 @@ export const DEFAULT_RULES: ScoringRules = {
   groups: Object.fromEntries(CATALOG.filter((g) => g.switchable).map((g) => [g.id, true])),
   detect: Object.fromEntries(CATALOG.filter((g) => g.switchable && g.section === 'stance').map((g) => [g.id, true])),
   params: Object.fromEntries([...PARAMS.values()].map((p) => [p.id, defaultParam(p)])),
-  levels: Object.fromEntries(FAULTS.map((f) => [f.id, f.level])),
+  // the two sequence faults are not in the 50-fault catalogue
+  levels: { ...Object.fromEntries(FAULTS.map((f) => [f.id, f.level])), swapped: 3, restarted: 3 },
 };
 
 /** Whether a stance/group is allowed to be output by recognition (default: true). */
@@ -303,7 +313,7 @@ export function stanceTolerancePct(rules: ScoringRules): number {
   return rule && rule.on ? Math.max(0, Math.min(50, rule.max)) : 0;
 }
 
-export const levelOf = (rules: ScoringRules, key: string): Level => rules.levels[canonicalFaultId(key)] ?? 0;
+export const levelOf = (rules: ScoringRules, key: string): Level => rules.levels[canonicalFaultId(key)] ?? DEFAULT_RULES.levels[canonicalFaultId(key)] ?? 0;
 
 /** Valid as typed: finite, inside what the field allows, and not upside down. */
 export function paramError(p: ParamSpec, min: number, max: number): string | null {

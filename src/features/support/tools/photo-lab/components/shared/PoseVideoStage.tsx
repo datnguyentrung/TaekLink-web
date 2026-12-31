@@ -27,8 +27,14 @@ interface PoseVideoStageProps {
   onEnded: () => void;
   onTogglePlay: () => void;
   onStepFrame?: (dir: -1 | 1) => void;
+  playbackRate?: number;
+  onPlaybackRateChange?: (rate: number) => void;
   extraRight?: React.ReactNode;
+  overlayTopRight?: React.ReactNode;
+  fillHeight?: boolean;
 }
+
+const INFERENCE_PLAYBACK_RATES = [0.25, 0.5, 1, 2] as const;
 
 /**
  * Shared single `<video>` + `<canvas>` skeleton overlay stage reused across tabs.
@@ -48,7 +54,11 @@ export function PoseVideoStage({
   onEnded,
   onTogglePlay,
   onStepFrame,
+  playbackRate = 1,
+  onPlaybackRateChange,
   extraRight,
+  overlayTopRight,
+  fillHeight = false,
 }: PoseVideoStageProps) {
   const overlayRef = useRef<HTMLCanvasElement>(null);
 
@@ -124,12 +134,12 @@ export function PoseVideoStage({
   }, [imageLandmarks, poseDetected, videoRef]);
 
   return (
-    <div className={styles.reviewVideoCard}>
-      <div className={styles.videoOverlayStage}>
+    <div className={`${styles.reviewVideoCard} ${fillHeight ? styles.reviewVideoCardFill : ''}`}>
+      <div className={`${styles.videoOverlayStage} ${fillHeight ? styles.videoOverlayStageFill : ''}`}>
         <video
           ref={videoRef}
           src={videoUrl}
-          className={styles.videoEl}
+          className={`${styles.videoEl} ${fillHeight ? styles.videoElFill : ''}`}
           muted
           playsInline
           onLoadedMetadata={onLoadedMetadata}
@@ -139,12 +149,20 @@ export function PoseVideoStage({
           onEnded={onEnded}
         />
         <canvas ref={overlayRef} className={styles.poseOverlayCanvas} />
+        {overlayTopRight ? (
+          <div className={styles.videoCornerOverlay}>{overlayTopRight}</div>
+        ) : null}
       </div>
-      <div className={styles.transportRow}>
+      <div className={`${styles.transportRow} ${fillHeight ? styles.transportRowCompact : ''}`}>
         <div className={styles.transportGroup}>
-          <Button variant="secondary" size="sm" onClick={onTogglePlay}>
-            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-            <span>{isPlaying ? 'Tạm dừng' : 'Phát'}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onTogglePlay}
+            aria-label={isPlaying ? 'Tạm dừng' : 'Phát'}
+          >
+            {isPlaying ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+            {!fillHeight ? <span>{isPlaying ? 'Tạm dừng' : 'Phát'}</span> : null}
           </Button>
           {onStepFrame ? (
             <>
@@ -154,7 +172,7 @@ export function PoseVideoStage({
                 onClick={() => onStepFrame(-1)}
                 aria-label="Lùi 1 frame"
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={14} aria-hidden="true" />
               </Button>
               <Button
                 variant="ghost"
@@ -162,15 +180,36 @@ export function PoseVideoStage({
                 onClick={() => onStepFrame(1)}
                 aria-label="Tiến 1 frame"
               >
-                <ChevronRight size={14} />
+                <ChevronRight size={14} aria-hidden="true" />
               </Button>
             </>
           ) : null}
         </div>
         <span className={styles.timeReadout}>
-          {formatTimecode(currentTimeSec)} · Frame {currentFrameIndex}/{maxFrameIndex}
+          {formatTimecode(currentTimeSec)} · {currentFrameIndex}/{maxFrameIndex}
         </span>
-        {extraRight ?? <span />}
+        <div className={styles.transportRightGroup}>
+          {onPlaybackRateChange ? (
+            <div className={styles.inferZoomPresets} role="group" aria-label="Tốc độ phát video">
+              {INFERENCE_PLAYBACK_RATES.map((rate) => (
+                <button
+                  key={rate}
+                  type="button"
+                  className={`${styles.inferZoomPresetBtn} ${
+                    playbackRate === rate ? styles.inferZoomPresetBtnActive : ''
+                  }`}
+                  onClick={() => onPlaybackRateChange(rate)}
+                  aria-pressed={playbackRate === rate}
+                  data-testid={`playback-rate-${rate}`}
+                  title={`Tốc độ phát ${rate}x`}
+                >
+                  {rate}x
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {extraRight ?? null}
+        </div>
       </div>
     </div>
   );

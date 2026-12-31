@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MultiModelOrchestrator } from '../inference/multi-model-orchestrator';
 import { ModelWsClient } from '../inference/model-ws-client';
-import { createDefaultSmoothingConfig } from '../inference/types';
 
 function createFakeWs(failOnOpen = false) {
   const sent: string[] = [];
@@ -63,7 +62,7 @@ function createFakeWs(failOnOpen = false) {
 describe('MultiModelOrchestrator', () => {
   it('fans out a single pose extraction to healthy models even if one model fails to connect', async () => {
     const orchestrator = new MultiModelOrchestrator();
-    const sentByModel: Record<string, number> = { E01_LSTM: 0, E03_Transformer: 0 };
+    const sentByModel: Record<string, number> = { model_a: 0, model_b: 0 };
     const extractMock = vi.fn(async (opts) => {
       for (let i = 0; i < 10; i++) {
         await opts.onFrame(
@@ -86,14 +85,12 @@ describe('MultiModelOrchestrator', () => {
       videoUrl: 'blob:test',
       videoId: 'v.mp4',
       samplingFps: 30,
-      stride: 4,
       modelVariant: 'full',
       delegate: 'CPU',
-      enabledModelIds: ['E01_LSTM', 'E03_Transformer', 'E06_Hybrid_Joint_Bone'],
-      smoothingConfig: createDefaultSmoothingConfig(),
+      enabledModelIds: ['model_a', 'model_b', 'model_down'],
       extractFn: extractMock,
       createClientFn: (modelId, sessionId, cbs) => {
-        const fake = createFakeWs(modelId === 'E06_Hybrid_Joint_Bone');
+        const fake = createFakeWs(modelId === 'model_down');
         const origSend = fake.send.bind(fake);
         fake.send = (data: string) => {
           const parsed = JSON.parse(data);
@@ -114,6 +111,7 @@ describe('MultiModelOrchestrator', () => {
             onStatusChange: (s) => cbs.onStatusChange(modelId, s),
             onMetadata: (m) => cbs.onMetadata(modelId, m),
             onPrediction: (p) => cbs.onPrediction(modelId, p),
+            onEvent: (e) => cbs.onEvent(modelId, e),
             onProgress: (p) => cbs.onProgress(modelId, p),
             onBackpressure: (b) => cbs.onBackpressure(modelId, b),
             onCompleted: (c) => cbs.onCompleted(modelId, c),
@@ -126,6 +124,7 @@ describe('MultiModelOrchestrator', () => {
         onStatusChange: () => undefined,
         onMetadata: () => undefined,
         onPrediction: () => undefined,
+        onEvent: () => undefined,
         onProgress: () => undefined,
         onBackpressure: () => undefined,
         onCompleted: () => undefined,
@@ -136,8 +135,49 @@ describe('MultiModelOrchestrator', () => {
     // MediaPipe extraction ran ONCE
     expect(extractMock).toHaveBeenCalledTimes(1);
     // Both healthy models received all 10 frames (including flushed tail batch of 2)
-    expect(sentByModel.E01_LSTM).toBe(10);
-    expect(sentByModel.E03_Transformer).toBe(10);
+    expect(sentByModel.model_a).toBe(10);
+    expect(sentByModel.model_b).toBe(10);
     orchestrator.closeAll();
+  });
+
+  it('delivers per-frame predictions and action events from the server', async () => {
+    const onPrediction = vi.fn();
+    const onEvent = vi.fn();
+    const fake = createFakeWs();
+    const client = new ModelWsClient({
+      modelId: 'poomsae_tcn',
+      sessionId: 's',
+      createWebSocket: () => {
+        queueMicrotask(() => fake.triggerOpen());
+        return fake as unknown as WebSocket;
+      },
+      callbacks: {
+        onStatusChange: () => undefined,
+        onMetadata: () => undefined,
+        onPrediction,
+        onEvent,
+        onProgress: () => undefined,
+        onBackpressure: () => undefined,
+        onCompleted: () => undefined,
+        onError: () => undefined,
+      },
+    });
+    await client.connectAndInit({
+      videoId: 'v',
+      videoFps: 30,
+      samplingFps: 30,
+      totalEstimatedFrames: 0,
+    });
+
+    const event = { group: 'kick', label: 'AP_CHAGI', side: 'LEFT', start_frame: 1, end_frame: 9 };
+    const push = (type: string, payload: unknown) =>
+      fake.onmessage?.({ data: JSON.stringify({ type, session_id: 's', seq: 3, payload }) });
+    push('prediction.result', { frames: [], latency: { client_sent_at_ms: null } });
+    push('event.start', event);
+    push('event.end', event);
+
+    expect(onPrediction).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledTimes(2);
+    client.close();
   });
 });

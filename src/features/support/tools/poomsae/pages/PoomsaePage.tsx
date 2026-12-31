@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Play, RefreshCw, RotateCcw, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '@/constants/route.constants';
@@ -7,7 +7,9 @@ import { activeSet, editActive, selectSet } from '../storage/rule-sets';
 import { stanceTolerancePct } from '../core/rules';
 import { RuleSetSelect } from '../ui/RuleSetSelect';
 import { useSession } from '../hooks/useSession';
-import { clearHistory, entryFromReport, listHistory, saveHistory } from '../storage/history';
+import { clearHistory, entryFromReport, listHistory, saveHistory, withReview } from '../storage/history';
+import { applyReview } from '../core/review';
+import type { Decision, Decisions } from '../core/review';
 import { writeForm, writeUseGpu } from '../storage/preferences';
 import { clearRecordings, listRecordingIds, loadRecording, saveRecording } from '../storage/recordings';
 import type { ScoreReport } from '../core/scoring';
@@ -61,7 +63,25 @@ export function PoomsaePage() {
   const labelRef = useRef('Video');
   const uploadRef = useRef<File | null>(null);
   const savedFor = useRef<unknown>(null);
+  const entryRef = useRef<HistoryEntry | null>(null);
+  const [decisions, setDecisions] = useState<Decisions>({});
   const { phase, report, summary } = state;
+  const baseReport = replay?.report ?? report;
+  const reviewed = useMemo(() => baseReport && applyReview(baseReport, decisions), [baseReport, decisions]);
+  const decide = useCallback(
+    (id: string, decision: Decision) => {
+      const next = { ...decisions, [id]: decision };
+      setDecisions(next);
+      const entry = entryRef.current;
+      if (!entry || !baseReport) return;
+      entryRef.current = withReview(entry, applyReview(baseReport, next), next);
+      void saveHistory(entryRef.current)
+        .then(listHistory)
+        .then(setHistory)
+        .catch(() => undefined);
+    },
+    [decisions, baseReport],
+  );
   const busy = BUSY_PHASES.includes(phase);
 
   useEffect(() => {
@@ -83,6 +103,8 @@ export function PoomsaePage() {
     if (replayUrl.current) URL.revokeObjectURL(replayUrl.current);
     replayUrl.current = null;
     setReplay(null);
+    entryRef.current = null;
+    setDecisions({});
   }, []);
 
   // A finished run: show the result once and keep it on this device, with its video so it can be replayed.
@@ -95,6 +117,8 @@ export function PoomsaePage() {
       label: state.mode === 'live' ? 'Camera trực tiếp' : labelRef.current,
       lostFrames: summary?.integrity.lost ?? 0,
     });
+    entryRef.current = entry;
+    setDecisions({});
     void saveHistory(entry)
       .then(listHistory)
       .then(setHistory)
@@ -135,6 +159,8 @@ export function PoomsaePage() {
           setResultTab('overview');
           setTab(history.find((h) => h.id === id)?.mode ?? 'live');
           setReplay({ id, url, report: rec.report, track: rec.track });
+          entryRef.current = history.find((h) => h.id === id) ?? null;
+          setDecisions(entryRef.current?.review ?? {});
         })
         .catch(() => undefined);
     },
@@ -235,6 +261,19 @@ export function PoomsaePage() {
         <X size={20} className={controls.compactIcon} aria-hidden="true" />
         <span className={controls.label}>Hủy phân tích</span>
       </button>
+    ) : phase === 'recognizing' ? (
+      <>
+        {state.modelError && (
+          <button type="button" className={controls.primary} data-role="main" onClick={() => session.retryModel()}>
+            <RefreshCw size={18} aria-hidden="true" />
+            <span>Thử lại</span>
+          </button>
+        )}
+        <button type="button" className={controls.quiet} data-role="close" onClick={retry} aria-label="Hủy chấm điểm" title="Hủy chấm điểm">
+          <X size={20} className={controls.compactIcon} aria-hidden="true" />
+          <span className={controls.label}>Hủy chấm điểm</span>
+        </button>
+      </>
     ) : phase === 'ready' ? (
       <>
         <button type="button" className={controls.primary} data-role="main" onClick={() => session.startLive()} aria-label="Bắt đầu chấm điểm" title="Bắt đầu chấm điểm">
@@ -266,13 +305,13 @@ export function PoomsaePage() {
     </>
   );
 
-  const inspectorProps = { tab: resultTab, onTabChange: setResultTab };
+  const inspectorProps = { tab: resultTab, onTabChange: setResultTab, review: baseReport ? { base: baseReport, decisions, decide } : undefined };
   let content;
   if (replay) {
-    content = <ReviewPanel key={replay.id} url={replay.url} report={replay.report} track={replay.track} initialMode={viewMode} {...inspectorProps} />;
+    content = <ReviewPanel key={replay.id} url={replay.url} report={reviewed!} track={replay.track} initialMode={viewMode} {...inspectorProps} />;
   } else if (phase === 'done' && state.reviewUrl && report?.detail) {
     content = (
-      <ReviewPanel key={state.reviewUrl} url={state.reviewUrl} report={report} track={session.getSkeletonTrack()} summary={summary} initialMode={viewMode} footer={runRemarks} {...inspectorProps} />
+      <ReviewPanel key={state.reviewUrl} url={state.reviewUrl} report={reviewed!} track={session.getSkeletonTrack()} summary={summary} initialMode={viewMode} footer={runRemarks} {...inspectorProps} />
     );
   } else {
     const showResult = phase === 'done' && report;
@@ -284,7 +323,7 @@ export function PoomsaePage() {
           busy || phase === 'ready' ? (
             <RunPanel state={state} />
           ) : showResult ? (
-            <Inspector report={report} summary={summary} footer={runRemarks} {...inspectorProps} />
+            <Inspector report={reviewed!} summary={summary} footer={runRemarks} {...inspectorProps} />
           ) : (
             <IdlePanel setup={setupControls} />
           )
@@ -361,7 +400,7 @@ export function PoomsaePage() {
 
       <ResultModal
         open={modalOpen && phase === 'done'}
-        report={report}
+        report={reviewed}
         summary={summary}
         onClose={() => setModalOpen(false)}
         onDetail={showDetail}

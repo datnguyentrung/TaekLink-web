@@ -2,10 +2,10 @@ import { extractPoseStream } from '../core/pose-stream-extractor';
 import type { PoseDelegate, PoseModelVariant } from '../types';
 import { ModelWsClient } from './model-ws-client';
 import type {
+  ActionEvent,
   ModelMetadata,
   PredictionResultPayload,
   ProcessingProgressPayload,
-  SmoothingConfig,
   StreamCompletedPayload,
   StreamLandmarkFrame,
   WireLandmarkFrame,
@@ -16,6 +16,7 @@ export interface OrchestratorModelCallbacks {
   onStatusChange: (modelId: string, status: WsConnectionStatus) => void;
   onMetadata: (modelId: string, meta: ModelMetadata) => void;
   onPrediction: (modelId: string, pred: PredictionResultPayload) => void;
+  onEvent: (modelId: string, event: ActionEvent) => void;
   onProgress: (modelId: string, progress: ProcessingProgressPayload) => void;
   onBackpressure: (
     modelId: string,
@@ -31,11 +32,9 @@ export interface RunMultiModelOptions {
   videoId: string;
   samplingFps: number;
   totalEstimatedFrames?: number;
-  stride: 4 | 8;
   modelVariant: PoseModelVariant;
   delegate: PoseDelegate;
   enabledModelIds: readonly string[];
-  smoothingConfig: SmoothingConfig;
   signal?: AbortSignal;
   /** Optional DI for unit tests. */
   extractFn?: typeof extractPoseStream;
@@ -46,7 +45,7 @@ export interface RunMultiModelOptions {
 }
 
 /**
- * Fans out a single MediaPipe Pose Landmarker extraction stream to up to 3 independent ModelWsClients.
+ * Fans out a single MediaPipe Pose Landmarker extraction stream to one ModelWsClient per enabled model.
  * If one model fails to connect or errors out, the remaining models continue unaffected.
  * Never drops frames under backpressure — pauses extraction only while an active client is saturated.
  */
@@ -66,11 +65,9 @@ export class MultiModelOrchestrator {
       videoId,
       samplingFps,
       totalEstimatedFrames = 0,
-      stride,
       modelVariant,
       delegate,
       enabledModelIds,
-      smoothingConfig,
       signal,
       extractFn = extractPoseStream,
       onFrameExtracted,
@@ -95,6 +92,7 @@ export class MultiModelOrchestrator {
                 onStatusChange: (s) => modelCallbacks.onStatusChange(modelId, s),
                 onMetadata: (m) => modelCallbacks.onMetadata(modelId, m),
                 onPrediction: (p) => modelCallbacks.onPrediction(modelId, p),
+                onEvent: (e) => modelCallbacks.onEvent(modelId, e),
                 onProgress: (p) => modelCallbacks.onProgress(modelId, p),
                 onBackpressure: (b) => modelCallbacks.onBackpressure(modelId, b),
                 onCompleted: (c) => modelCallbacks.onCompleted(modelId, c),
@@ -107,8 +105,6 @@ export class MultiModelOrchestrator {
           videoFps: samplingFps,
           samplingFps,
           totalEstimatedFrames,
-          stride,
-          smoothingConfig,
         });
         return modelId;
       }),
